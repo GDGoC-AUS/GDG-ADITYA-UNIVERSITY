@@ -31,6 +31,18 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   CORS_ORIGINS: string = 'http://localhost:3000,http://127.0.0.1:3000';
+
+  @IsString()
+  @IsOptional()
+  NEXT_PUBLIC_SUPABASE_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
 export function validate(config: Record<string, unknown>) {

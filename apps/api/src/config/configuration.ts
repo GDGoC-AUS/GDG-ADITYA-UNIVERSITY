@@ -11,6 +11,11 @@ export interface AppConfig {
   cors: {
     origins: string[];
   };
+  supabase: {
+    url: string | undefined;
+    anonKey: string | undefined;
+    serviceRoleKey: string | undefined;
+  };
 }
 
 export default (): AppConfig => ({
@@ -27,5 +32,10 @@ export default (): AppConfig => ({
     origins: process.env.CORS_ORIGINS
       ? process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim())
       : ['http://localhost:3000', 'http://127.0.0.1:3000']
+  },
+  supabase: {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY
   }
 });
