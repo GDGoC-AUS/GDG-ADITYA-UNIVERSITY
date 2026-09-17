@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  # Backend NestJS API Service
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    container_name: gdg_api
+    restart: unless-stopped
+    ports:
+      - '3001:3001'
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/gdg_aditya?schema=public}
+      - DIRECT_URL=${DIRECT_URL:-postgresql://postgres:postgres@postgres:5432/gdg_aditya?schema=public}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+    depends_on:
+      - redis
+    networks:
+      - gdg_network
+
+  # Frontend Next.js Web Service
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    container_name: gdg_web
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - NEXT_PUBLIC_API_URL=http://localhost:3001
+    depends_on:
+      - api
+    networks:
+      - gdg_network
+
+  # Redis (BullMQ queue ready for async background workloads)
+  redis:
+    image: redis:7-alpine
+    container_name: gdg_redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    networks:
+      - gdg_network
+
+  # Optional local PostgreSQL (for offline development without Supabase)
+  postgres:
+    image: postgres:16-alpine
+    container_name: gdg_postgres
+    restart: unless-stopped
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: gdg_aditya
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - gdg_network
+
+networks:
+  gdg_network:
+    driver: bridge
+
+volumes:
+  redis_data:
+  postgres_data:

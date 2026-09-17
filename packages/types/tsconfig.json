@@ -1,0 +1,9 @@
+{
+  "extends": "@gdg/config/tsconfig.package.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "rootDir": "./src"
+  },
+  "include": ["src/**/*"]
+}

@@ -1,0 +1,1068 @@
+// =============================================================================
+// GDG on Campus - Aditya University Event Management Platform
+// Phase 2: Production-Grade PostgreSQL Database Architecture
+// =============================================================================
+//
+// Prisma schema defining all core domain models, relationships, indexes,
+// and constraints for the event management platform.
+//
+// Design principles:
+//   - UUID primary keys for all entities
+//   - Soft deletion via archivedAt where appropriate
+//   - Strong foreign keys with intentional cascade behavior
+//   - Database-level unique constraints (not just app-level)
+//   - Composite indexes aligned with expected query patterns
+//   - Enum types for finite state machines
+//   - JSON fields for flexible metadata (audit logs, payment gateway data)
+//   - Created/updated timestamps on every mutable entity
+//
+// =============================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearchPostgres"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum UserRole {
+  PARTICIPANT
+  ADMIN
+  ORGANIZER
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum EventMode {
+  ONLINE
+  OFFLINE
+  HYBRID
+}
+
+enum EventCapacityType {
+  PARTICIPANTS
+  TEAMS
+}
+
+enum RegistrationStatus {
+  PENDING
+  CONFIRMED
+  WAITLISTED
+  CANCELLED
+  REJECTED
+}
+
+enum RegistrationFieldType {
+  TEXT
+  NUMBER
+  DROPDOWN
+  CHECKBOX
+  RADIO
+  FILE_UPLOAD
+}
+
+enum TeamMemberRole {
+  LEADER
+  MEMBER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  CREATED
+  PAYMENT_PENDING
+  SUCCESS
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum TicketStatus {
+  ACTIVE
+  USED
+  CANCELLED
+  EXPIRED
+}
+
+enum SponsorTier {
+  TITLE
+  PLATINUM
+  GOLD
+  SILVER
+  BRONZE
+  COMMUNITY
+}
+
+enum CertificateType {
+  PARTICIPATION
+  WINNER
+  RUNNER_UP
+  SPEAKER
+  MENTOR
+  ORGANIZER
+  VOLUNTEER
+  JUDGE
+  SPECIAL
+}
+
+enum CertificateStatus {
+  PENDING
+  ISSUED
+  REVOKED
+}
+
+enum NotificationCategory {
+  EVENTS
+  HACKATHONS
+  ANNOUNCEMENTS
+  NEWSLETTERS
+  REMINDERS
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// =============================================================================
+// SYSTEM
+// =============================================================================
+
+/// Baseline system health model retained from Phase 1.
+model SystemHealth {
+  id        String   @id @default(uuid())
+  status    String   @default("HEALTHY")
+  checkedAt DateTime @default(now()) @map("checked_at")
+
+  @@map("system_health")
+}
+
+// =============================================================================
+// USERS & PROFILES
+// =============================================================================
+
+/// Core user/profile model. Authentication provider details will be
+/// integrated in a later phase; this model stores identity and profile data.
+model User {
+  id                 String    @id @default(uuid())
+  email              String    @unique
+  name               String
+  profilePhoto       String?   @map("profile_photo")
+  role               UserRole  @default(PARTICIPANT)
+  emailVerified      Boolean   @default(false) @map("email_verified")
+  bio                String?
+  phone              String?
+  college            String?
+  graduationYear     Int?      @map("graduation_year")
+  githubUrl          String?   @map("github_url")
+  linkedinUrl        String?   @map("linkedin_url")
+  twitterUrl         String?   @map("twitter_url")
+  websiteUrl         String?   @map("website_url")
+  lastLoginAt        DateTime? @map("last_login_at")
+  archivedAt         DateTime? @map("archived_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  organizedEvents    Event[]              @relation("EventOrganizer")
+  registrations      Registration[]
+  teamMemberships    TeamMember[]
+  sentInvitations    TeamInvitation[]     @relation("InvitationSender")
+  receivedInvitations TeamInvitation[]    @relation("InvitationRecipient")
+  payments           Payment[]
+  tickets            Ticket[]
+  checkIns           CheckIn[]           @relation("CheckInScanner")
+  judgingAssignments  Judge[]
+  judgingScores       JudgingScore[]
+  certificates       Certificate[]
+  notifications      Notification[]
+  notificationPreferences NotificationPreference[]
+  announcements      Announcement[]       @relation("AnnouncementAuthor")
+  auditLogs          AuditLog[]
+
+  @@index([email])
+  @@index([role])
+  @@index([archivedAt])
+  @@map("users")
+}
+
+// =============================================================================
+// EVENTS
+// =============================================================================
+
+/// Primary event model representing all GDG community events, hackathons,
+/// workshops, speaker sessions, etc.
+model Event {
+  id                    String            @id @default(uuid())
+  title                 String
+  slug                  String            @unique
+  description           String?
+  shortDescription      String?           @map("short_description")
+  eventType             String            @map("event_type")
+  status                EventStatus       @default(DRAFT)
+  mode                  EventMode         @default(OFFLINE)
+  registrationOpenAt    DateTime?         @map("registration_open_at")
+  registrationCloseAt   DateTime?         @map("registration_close_at")
+  capacity              Int?
+  capacityType          EventCapacityType @default(PARTICIPANTS) @map("capacity_type")
+  fee                   Decimal?          @db.Decimal(10, 2)
+  currency              String            @default("INR")
+  isFeatured            Boolean           @default(false) @map("is_featured")
+  publishedAt           DateTime?         @map("published_at")
+  coverImage            String?           @map("cover_image")
+  bannerImage           String?           @map("banner_image")
+  minTeamSize           Int?              @map("min_team_size")
+  maxTeamSize           Int?              @map("max_team_size")
+  archivedAt            DateTime?         @map("archived_at")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  // Foreign keys
+  organizerId           String            @map("organizer_id")
+  venueId               String?           @map("venue_id")
+
+  // Relations
+  organizer             User              @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: Restrict)
+  venue                 Venue?            @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  schedules             EventSchedule[]
+  links                 EventLink[]
+  registrationForm      RegistrationForm?
+  registrations         Registration[]
+  teams                 Team[]
+  payments              Payment[]
+  eventSpeakers         EventSpeaker[]
+  eventMentors          EventMentor[]
+  eventSponsors         EventSponsor[]
+  galleries             EventGallery[]
+  judgingCriteria        JudgingCriteria[]
+  judges                Judge[]
+  eventResults          EventResult[]
+  certificateTemplates  CertificateTemplate[]
+  certificates          Certificate[]
+  notifications         Notification[]
+  announcements         Announcement[]
+
+  @@index([slug])
+  @@index([status])
+  @@index([eventType])
+  @@index([status, registrationOpenAt])
+  @@index([isFeatured, status])
+  @@index([archivedAt])
+  @@index([organizerId])
+  @@map("events")
+}
+
+/// Scheduled time blocks within an event (sessions, breaks, etc.)
+model EventSchedule {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  startTime   DateTime @map("start_time")
+  endTime     DateTime @map("end_time")
+  location    String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId     String   @map("event_id")
+
+  // Relations
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, startTime])
+  @@map("event_schedules")
+}
+
+/// Physical location for offline/hybrid events.
+model Venue {
+  id          String   @id @default(uuid())
+  name        String
+  address     String?
+  building    String?
+  room        String?
+  floor       String?
+  directions  String?
+  mapsUrl     String?  @map("maps_url")
+  capacity    Int?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  events      Event[]
+
+  @@map("venues")
+}
+
+/// External links associated with an event (meeting URLs, resources, etc.)
+/// Stored without assuming a specific video/platform provider.
+model EventLink {
+  id        String   @id @default(uuid())
+  label     String
+  url       String
+  type      String?
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Foreign keys
+  eventId   String   @map("event_id")
+
+  // Relations
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+  @@map("event_links")
+}
+
+// =============================================================================
+// REGISTRATION SYSTEM
+// =============================================================================
+
+/// Registration form definition for an event. One form per event.
+model RegistrationForm {
+  id            String              @id @default(uuid())
+  title         String?
+  description   String?
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId       String              @unique @map("event_id")
+
+  // Relations
+  event         Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  fields        RegistrationField[]
+
+  @@map("registration_forms")
+}
+
+/// A single field in a registration form.
+model RegistrationField {
+  id            String                @id @default(uuid())
+  label         String
+  fieldType     RegistrationFieldType @map("field_type")
+  placeholder   String?
+  helpText      String?               @map("help_text")
+  isRequired    Boolean               @default(false) @map("is_required")
+  options       Json?
+  validationRules Json?               @map("validation_rules")
+  sortOrder     Int                   @default(0) @map("sort_order")
+  createdAt     DateTime              @default(now()) @map("created_at")
+  updatedAt     DateTime              @updatedAt @map("updated_at")
+
+  // Foreign keys
+  formId        String                @map("form_id")
+
+  // Relations
+  form          RegistrationForm      @relation(fields: [formId], references: [id], onDelete: Cascade)
+  answers       RegistrationAnswer[]
+  uploadedFiles RegistrationFile[]
+
+  @@index([formId, sortOrder])
+  @@map("registration_fields")
+}
+
+/// Individual event registration (for a user, optionally linked to a team).
+model Registration {
+  id                String             @id @default(uuid())
+  status            RegistrationStatus @default(PENDING)
+  registrationNumber String?           @unique @map("registration_number")
+  notes             String?
+  cancelledAt       DateTime?          @map("cancelled_at")
+  confirmedAt       DateTime?          @map("confirmed_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId           String             @map("event_id")
+  userId            String             @map("user_id")
+  teamId            String?            @map("team_id")
+
+  // Relations
+  event             Event              @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  team              Team?              @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  answers           RegistrationAnswer[]
+  payments          Payment[]
+  tickets           Ticket[]
+  files             RegistrationFile[]
+
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@index([userId])
+  @@index([status])
+  @@index([teamId])
+  @@map("registrations")
+}
+
+/// Answer to a specific registration form field.
+model RegistrationAnswer {
+  id               String            @id @default(uuid())
+  value            String?
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  // Foreign keys
+  registrationId   String            @map("registration_id")
+  fieldId          String            @map("field_id")
+
+  // Relations
+  registration     Registration      @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  field            RegistrationField @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+
+  @@unique([registrationId, fieldId])
+  @@index([registrationId])
+  @@map("registration_answers")
+}
+
+/// File uploaded as part of a registration form response.
+/// Binary data stored externally (Supabase Storage); only metadata here.
+model RegistrationFile {
+  id               String            @id @default(uuid())
+  storagePath      String            @map("storage_path")
+  originalFilename String            @map("original_filename")
+  mimeType         String            @map("mime_type")
+  fileSize         Int               @map("file_size")
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  // Foreign keys
+  registrationId   String            @map("registration_id")
+  fieldId          String            @map("field_id")
+
+  // Relations
+  registration     Registration      @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  field            RegistrationField @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+
+  @@index([registrationId])
+  @@map("registration_files")
+}
+
+// =============================================================================
+// TEAMS
+// =============================================================================
+
+/// Team for team-based events/hackathons.
+model Team {
+  id            String           @id @default(uuid())
+  name          String
+  description   String?
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId       String           @map("event_id")
+
+  // Relations
+  event         Event            @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  members       TeamMember[]
+  invitations   TeamInvitation[]
+  registrations Registration[]
+  scores        JudgingScore[]
+  results       EventResult[]
+
+  @@unique([eventId, name])
+  @@index([eventId])
+  @@map("teams")
+}
+
+/// Membership record associating a user with a team.
+model TeamMember {
+  id        String         @id @default(uuid())
+  role      TeamMemberRole @default(MEMBER)
+  joinedAt  DateTime       @default(now()) @map("joined_at")
+
+  // Foreign keys
+  teamId    String         @map("team_id")
+  userId    String         @map("user_id")
+
+  // Relations
+  team      Team           @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@map("team_members")
+}
+
+/// Invitation to join a team.
+model TeamInvitation {
+  id          String           @id @default(uuid())
+  status      InvitationStatus @default(PENDING)
+  message     String?
+  respondedAt DateTime?        @map("responded_at")
+  expiresAt   DateTime?        @map("expires_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  // Foreign keys
+  teamId      String           @map("team_id")
+  senderId    String           @map("sender_id")
+  recipientId String           @map("recipient_id")
+
+  // Relations
+  team        Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sender      User             @relation("InvitationSender", fields: [senderId], references: [id], onDelete: Restrict)
+  recipient   User             @relation("InvitationRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, recipientId])
+  @@index([recipientId, status])
+  @@map("team_invitations")
+}
+
+// =============================================================================
+// PAYMENTS
+// =============================================================================
+
+/// Payment record for a paid event registration.
+/// Gateway-neutral schema (initially Cashfree, but provider-replaceable).
+/// Sensitive card data is NEVER stored here.
+model Payment {
+  id                  String        @id @default(uuid())
+  amount              Decimal       @db.Decimal(10, 2)
+  currency            String        @default("INR")
+  status              PaymentStatus @default(CREATED)
+  gateway             String        @default("cashfree")
+  gatewayOrderId      String?       @unique @map("gateway_order_id")
+  gatewayPaymentId    String?       @unique @map("gateway_payment_id")
+  gatewaySignature    String?       @map("gateway_signature")
+  idempotencyKey      String?       @unique @map("idempotency_key")
+  failureReason       String?       @map("failure_reason")
+  failureCode         String?       @map("failure_code")
+  gatewayResponse     Json?         @map("gateway_response")
+  refundId            String?       @map("refund_id")
+  refundedAt          DateTime?     @map("refunded_at")
+  paidAt              DateTime?     @map("paid_at")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  // Foreign keys
+  registrationId      String        @map("registration_id")
+  eventId             String        @map("event_id")
+  userId              String        @map("user_id")
+
+  // Relations
+  registration        Registration  @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  event               Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  user                User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  events              PaymentEvent[]
+
+  @@index([registrationId])
+  @@index([eventId])
+  @@index([userId])
+  @@index([status])
+  @@index([gatewayOrderId])
+  @@map("payments")
+}
+
+/// Immutable ledger of payment state transitions for auditing.
+model PaymentEvent {
+  id          String   @id @default(uuid())
+  fromStatus  String?  @map("from_status")
+  toStatus    String   @map("to_status")
+  metadata    Json?
+  occurredAt  DateTime @default(now()) @map("occurred_at")
+
+  // Foreign keys
+  paymentId   String   @map("payment_id")
+
+  // Relations
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, occurredAt])
+  @@map("payment_events")
+}
+
+// =============================================================================
+// TICKETS & CHECK-IN
+// =============================================================================
+
+/// Ticket issued upon confirmed registration.
+model Ticket {
+  id               String       @id @default(uuid())
+  ticketNumber     String       @unique @map("ticket_number")
+  qrToken          String       @unique @map("qr_token")
+  status           TicketStatus @default(ACTIVE)
+  issuedAt         DateTime     @default(now()) @map("issued_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  // Foreign keys
+  registrationId   String       @map("registration_id")
+  userId           String       @map("user_id")
+
+  // Relations
+  registration     Registration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  user             User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  checkIns         CheckIn[]
+
+  @@index([registrationId])
+  @@index([userId])
+  @@index([qrToken])
+  @@map("tickets")
+}
+
+/// Check-in record — one entry per scan. Duplicate prevention via
+/// the unique constraint on [ticketId] (one check-in per ticket).
+model CheckIn {
+  id            String   @id @default(uuid())
+  scannedAt     DateTime @default(now()) @map("scanned_at")
+  deviceInfo    String?  @map("device_info")
+  sessionInfo   String?  @map("session_info")
+
+  // Foreign keys
+  ticketId      String   @unique @map("ticket_id")
+  scannedById   String   @map("scanned_by_id")
+
+  // Relations
+  ticket        Ticket   @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  scannedBy     User     @relation("CheckInScanner", fields: [scannedById], references: [id], onDelete: Restrict)
+
+  @@index([scannedAt])
+  @@index([scannedById])
+  @@map("check_ins")
+}
+
+// =============================================================================
+// SPEAKERS, MENTORS & SPONSORS
+// =============================================================================
+
+/// Speaker profile (reusable across events).
+model Speaker {
+  id            String         @id @default(uuid())
+  name          String
+  email         String?
+  bio           String?
+  photo         String?
+  designation   String?
+  company       String?
+  websiteUrl    String?        @map("website_url")
+  linkedinUrl   String?        @map("linkedin_url")
+  twitterUrl    String?        @map("twitter_url")
+  githubUrl     String?        @map("github_url")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  // Relations
+  eventSpeakers EventSpeaker[]
+
+  @@map("speakers")
+}
+
+/// Junction: speaker participation in a specific event.
+model EventSpeaker {
+  id          String   @id @default(uuid())
+  topic       String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Foreign keys
+  eventId     String   @map("event_id")
+  speakerId   String   @map("speaker_id")
+
+  // Relations
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  speaker     Speaker  @relation(fields: [speakerId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, speakerId])
+  @@map("event_speakers")
+}
+
+/// Mentor profile (reusable across events).
+model Mentor {
+  id           String        @id @default(uuid())
+  name         String
+  email        String?
+  bio          String?
+  photo        String?
+  designation  String?
+  company      String?
+  websiteUrl   String?       @map("website_url")
+  linkedinUrl  String?       @map("linkedin_url")
+  twitterUrl   String?       @map("twitter_url")
+  githubUrl    String?       @map("github_url")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  eventMentors EventMentor[]
+
+  @@map("mentors")
+}
+
+/// Junction: mentor participation in a specific event.
+model EventMentor {
+  id          String   @id @default(uuid())
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Foreign keys
+  eventId     String   @map("event_id")
+  mentorId    String   @map("mentor_id")
+
+  // Relations
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  mentor      Mentor   @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, mentorId])
+  @@map("event_mentors")
+}
+
+/// Sponsor organization profile (reusable across events).
+model Sponsor {
+  id            String         @id @default(uuid())
+  name          String
+  description   String?
+  logo          String?
+  websiteUrl    String?        @map("website_url")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  // Relations
+  eventSponsors EventSponsor[]
+
+  @@map("sponsors")
+}
+
+/// Junction: sponsor involvement in a specific event with tier and ordering.
+model EventSponsor {
+  id          String      @id @default(uuid())
+  tier        SponsorTier @default(COMMUNITY)
+  sortOrder   Int         @default(0) @map("sort_order")
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  // Foreign keys
+  eventId     String      @map("event_id")
+  sponsorId   String      @map("sponsor_id")
+
+  // Relations
+  event       Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sponsor     Sponsor     @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, sponsorId])
+  @@map("event_sponsors")
+}
+
+// =============================================================================
+// EVENT GALLERY
+// =============================================================================
+
+/// Gallery collection for an event.
+model EventGallery {
+  id          String         @id @default(uuid())
+  title       String?
+  description String?
+  sortOrder   Int            @default(0) @map("sort_order")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId     String         @map("event_id")
+
+  // Relations
+  event       Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  images      GalleryImage[]
+
+  @@index([eventId])
+  @@map("event_galleries")
+}
+
+/// Individual image in an event gallery.
+model GalleryImage {
+  id              String       @id @default(uuid())
+  imageUrl        String       @map("image_url")
+  thumbnailUrl    String?      @map("thumbnail_url")
+  altText         String?      @map("alt_text")
+  caption         String?
+  sortOrder       Int          @default(0) @map("sort_order")
+  width           Int?
+  height          Int?
+  fileSize        Int?         @map("file_size")
+  mimeType        String?      @map("mime_type")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  // Foreign keys
+  galleryId       String       @map("gallery_id")
+
+  // Relations
+  gallery         EventGallery @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+
+  @@index([galleryId, sortOrder])
+  @@map("gallery_images")
+}
+
+// =============================================================================
+// HACKATHON JUDGING
+// =============================================================================
+
+/// Criterion against which teams are scored in a hackathon/competition.
+model JudgingCriteria {
+  id          String         @id @default(uuid())
+  name        String
+  description String?
+  maxScore    Int            @default(10) @map("max_score")
+  weight      Decimal        @default(1.0) @db.Decimal(5, 2)
+  sortOrder   Int            @default(0) @map("sort_order")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId     String         @map("event_id")
+
+  // Relations
+  event       Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  scores      JudgingScore[]
+
+  @@unique([eventId, name])
+  @@index([eventId])
+  @@map("judging_criteria")
+}
+
+/// Judge assignment to an event.
+model Judge {
+  id          String         @id @default(uuid())
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  // Foreign keys
+  eventId     String         @map("event_id")
+  userId      String         @map("user_id")
+
+  // Relations
+  event       Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user        User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  scores      JudgingScore[]
+
+  @@unique([eventId, userId])
+  @@map("judges")
+}
+
+/// Individual score given by a judge for a team on a specific criterion.
+/// The unique constraint ensures one judge cannot score the same
+/// team-criterion combination more than once.
+model JudgingScore {
+  id           String          @id @default(uuid())
+  score        Decimal         @db.Decimal(5, 2)
+  comment      String?
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  // Foreign keys
+  judgeId      String          @map("judge_id")
+  teamId       String          @map("team_id")
+  criteriaId   String          @map("criteria_id")
+  userId       String          @map("user_id")
+
+  // Relations
+  judge        Judge           @relation(fields: [judgeId], references: [id], onDelete: Restrict)
+  team         Team            @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  criteria     JudgingCriteria @relation(fields: [criteriaId], references: [id], onDelete: Restrict)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([judgeId, teamId, criteriaId])
+  @@index([teamId])
+  @@index([criteriaId])
+  @@map("judging_scores")
+}
+
+/// Finalized event result / leaderboard entry.
+model EventResult {
+  id             String   @id @default(uuid())
+  rank           Int
+  totalScore     Decimal? @map("total_score") @db.Decimal(10, 2)
+  weightedScore  Decimal? @map("weighted_score") @db.Decimal(10, 2)
+  prize          String?
+  remarks        String?
+  isFinalized    Boolean  @default(false) @map("is_finalized")
+  finalizedAt    DateTime? @map("finalized_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId        String   @map("event_id")
+  teamId         String   @map("team_id")
+
+  // Relations
+  event          Event    @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  team           Team     @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@unique([eventId, teamId])
+  @@unique([eventId, rank])
+  @@index([eventId, isFinalized])
+  @@map("event_results")
+}
+
+// =============================================================================
+// CERTIFICATES
+// =============================================================================
+
+/// Configurable certificate template for an event.
+model CertificateTemplate {
+  id            String        @id @default(uuid())
+  name          String
+  description   String?
+  templateData  Json?         @map("template_data")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId       String        @map("event_id")
+
+  // Relations
+  event         Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  certificates  Certificate[]
+
+  @@index([eventId])
+  @@map("certificate_templates")
+}
+
+/// Issued certificate for a user.
+model Certificate {
+  id                  String            @id @default(uuid())
+  certificateNumber   String            @unique @map("certificate_number")
+  verificationToken   String            @unique @map("verification_token")
+  type                CertificateType   @default(PARTICIPATION)
+  status              CertificateStatus @default(PENDING)
+  pdfUrl              String?           @map("pdf_url")
+  issuedAt            DateTime?         @map("issued_at")
+  revokedAt           DateTime?         @map("revoked_at")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+
+  // Foreign keys
+  eventId             String            @map("event_id")
+  userId              String            @map("user_id")
+  templateId          String?           @map("template_id")
+
+  // Relations
+  event               Event             @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  user                User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  template            CertificateTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@unique([eventId, userId, type])
+  @@index([userId])
+  @@index([verificationToken])
+  @@map("certificates")
+}
+
+// =============================================================================
+// NOTIFICATIONS
+// =============================================================================
+
+/// Notification sent to a user.
+model Notification {
+  id         String               @id @default(uuid())
+  title      String
+  message    String
+  category   NotificationCategory
+  isRead     Boolean              @default(false) @map("is_read")
+  readAt     DateTime?            @map("read_at")
+  actionUrl  String?              @map("action_url")
+  createdAt  DateTime             @default(now()) @map("created_at")
+
+  // Foreign keys
+  userId     String               @map("user_id")
+  eventId    String?              @map("event_id")
+
+  // Relations
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event      Event?               @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead])
+  @@index([userId, category])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+/// User preferences for notification categories.
+model NotificationPreference {
+  id         String               @id @default(uuid())
+  category   NotificationCategory
+  enabled    Boolean              @default(true)
+  createdAt  DateTime             @default(now()) @map("created_at")
+  updatedAt  DateTime             @updatedAt @map("updated_at")
+
+  // Foreign keys
+  userId     String               @map("user_id")
+
+  // Relations
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+  @@map("notification_preferences")
+}
+
+// =============================================================================
+// ANNOUNCEMENTS
+// =============================================================================
+
+/// Platform or event-specific announcement.
+model Announcement {
+  id            String             @id @default(uuid())
+  title         String
+  content       String
+  status        AnnouncementStatus @default(DRAFT)
+  isPinned      Boolean            @default(false) @map("is_pinned")
+  publishedAt   DateTime?          @map("published_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  // Foreign keys
+  authorId      String             @map("author_id")
+  eventId       String?            @map("event_id")
+
+  // Relations
+  author        User               @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  event         Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+  @@index([eventId])
+  @@map("announcements")
+}
+
+// =============================================================================
+// AUDIT LOGS
+// =============================================================================
+
+/// Immutable audit trail for administrative/important actions.
+model AuditLog {
+  id          String   @id @default(uuid())
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  metadata    Json?
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  occurredAt  DateTime @default(now()) @map("occurred_at")
+
+  // Foreign keys
+  userId      String   @map("user_id")
+
+  // Relations
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@index([occurredAt])
+  @@map("audit_logs")
+}
