@@ -26,6 +26,34 @@ export class EmailService {
     await this.send(to, subject, body);
   }
 
+  async sendRegistrationConfirmation(
+    to: string,
+    name: string,
+    eventTitle: string,
+    registrationNumber: string
+  ): Promise<void> {
+    await this.send(
+      to,
+      `Registration confirmed: ${eventTitle}`,
+      `Hello ${name},\n\nYour registration for ${eventTitle} is confirmed. Your registration number is ${registrationNumber}.\n\nKeep this email for check-in.\n\nGDG on Campus Team`
+    );
+  }
+
+  async sendTeamInvitation(
+    to: string,
+    recipientName: string,
+    senderName: string,
+    teamName: string,
+    eventTitle: string,
+    message?: string
+  ): Promise<void> {
+    await this.send(
+      to,
+      `You're invited to join ${teamName}`,
+      `Hello ${recipientName},\n\n${senderName} invited you to join team ${teamName} for ${eventTitle}.${message ? `\n\nMessage: ${message}` : ''}\n\nSign in to your dashboard to respond.\n\nGDG on Campus Team`
+    );
+  }
+
   /**
    * Format OTP email body
    */
@@ -68,6 +96,17 @@ Aditya University
     // sgMail.setApiKey(process.env.SENDGRID_API_KEY);
     // await sgMail.send({ to, from: 'noreply@gdg.example.com', subject, text: body });
 
-    this.logger.warn('Email sending not configured for production. Email not sent.');
+    const apiKey = this.configService.get<string>('resendApiKey');
+    const from = this.configService.get<string>('emailFrom');
+    if (!apiKey || !from) {
+      this.logger.error('Email delivery is not configured');
+      return;
+    }
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], subject, text: body })
+    });
+    if (!response.ok) throw new Error(`Email provider rejected the message (${response.status})`);
   }
 }

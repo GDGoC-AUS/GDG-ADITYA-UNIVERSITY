@@ -43,6 +43,14 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   SUPABASE_SERVICE_ROLE_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  RESEND_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  EMAIL_FROM?: string;
 }
 
 export function validate(config: Record<string, unknown>) {

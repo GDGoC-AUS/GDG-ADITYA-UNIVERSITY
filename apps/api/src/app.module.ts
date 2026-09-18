@@ -5,6 +5,11 @@ import { validate } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
+import { EventsModule } from './events/events.module';
+import { RegistrationsModule } from './registrations/registrations.module';
+import { TeamsModule } from './teams/teams.module';
+import { VenuesModule } from './venues/venues.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -15,7 +20,12 @@ import { AuthModule } from './auth/auth.module';
     }),
     PrismaModule,
     HealthModule,
-    AuthModule
+    AuthModule,
+    EventsModule,
+    RegistrationsModule,
+    TeamsModule,
+    VenuesModule,
+    StorageModule
   ]
 })
 export class AppModule {}

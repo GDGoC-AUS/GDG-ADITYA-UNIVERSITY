@@ -16,6 +16,8 @@ export interface AppConfig {
     anonKey: string | undefined;
     serviceRoleKey: string | undefined;
   };
+  resendApiKey: string | undefined;
+  emailFrom: string | undefined;
 }
 
 export default (): AppConfig => ({
@@ -37,5 +39,7 @@ export default (): AppConfig => ({
     url: process.env.NEXT_PUBLIC_SUPABASE_URL,
     anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY
-  }
+  },
+  resendApiKey: process.env.RESEND_API_KEY,
+  emailFrom: process.env.EMAIL_FROM
 });
