@@ -19,7 +19,7 @@ export default function NewEventPage() {
     setLoading(true);
     setError('');
     try {
-      const token = localStorage.getItem('token') || '';
+      const token = localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
       const res = await fetch('/api/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

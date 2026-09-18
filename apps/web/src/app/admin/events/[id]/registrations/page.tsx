@@ -9,7 +9,9 @@ export default function RegistrationsPage({ params }: { params: Promise<{ id: st
 
   useEffect(() => {
     fetch(`/api/registrations/event/${id}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` }
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('sessionToken') || localStorage.getItem('token') || ''}`
+      }
     })
       .then(async (r) => {
         if (!r.ok) {

@@ -76,65 +76,48 @@ export class OtpService {
    * Verify OTP code
    */
   async verify(userId: string, code: string): Promise<boolean> {
-    // Find the most recent unused OTP for this user
-    const otpRecords = await this.prisma.$queryRaw<
-      Array<{
-        id: string;
-        code: string;
-        expires_at: Date;
-        attempts: number;
-        used: boolean;
-      }>
-    >`
-      SELECT id, code, expires_at, attempts, used
-      FROM otp_codes
-      WHERE user_id = ${userId}
-        AND used = false
-        AND expires_at > NOW()
-      ORDER BY created_at DESC
-      LIMIT 1
-    `;
+    return this.prisma.$transaction(async (tx) => {
+      const otpRecords = await tx.$queryRaw<Array<{ id: string; code: string; attempts: number }>>`
+        SELECT id, code, attempts
+        FROM otp_codes
+        WHERE user_id = ${userId}
+          AND used = false
+          AND expires_at > NOW()
+        ORDER BY created_at DESC
+        LIMIT 1
+        FOR UPDATE
+      `;
 
-    if (otpRecords.length === 0) {
-      this.logger.warn(`No valid OTP found for user ${userId}`);
-      return false;
-    }
+      if (otpRecords.length === 0) {
+        this.logger.warn(`No valid OTP found for user ${userId}`);
+        return false;
+      }
 
-    const otp = otpRecords[0];
+      const otp = otpRecords[0];
+      if (otp.attempts >= OTP_MAX_ATTEMPTS) {
+        await tx.$executeRaw`UPDATE otp_codes SET used = true WHERE id = ${otp.id}`;
+        return false;
+      }
 
-    // Check if max attempts exceeded
-    if (otp.attempts >= OTP_MAX_ATTEMPTS) {
-      this.logger.warn(`Max OTP attempts exceeded for user ${userId}`);
-      await this.prisma.$executeRaw`
+      await tx.$executeRaw`
         UPDATE otp_codes
-        SET used = true
+        SET attempts = attempts + 1
         WHERE id = ${otp.id}
       `;
-      return false;
-    }
 
-    // Increment attempts
-    await this.prisma.$executeRaw`
-      UPDATE otp_codes
-      SET attempts = attempts + 1
-      WHERE id = ${otp.id}
-    `;
+      const expectedHash = crypto.createHash('sha256').update(code).digest('hex');
+      const valid =
+        otp.code.length === expectedHash.length &&
+        crypto.timingSafeEqual(Buffer.from(otp.code), Buffer.from(expectedHash));
+      if (!valid) {
+        this.logger.warn(`Invalid OTP code attempt for user ${userId}`);
+        return false;
+      }
 
-    // Verify code
-    if (otp.code !== code) {
-      this.logger.warn(`Invalid OTP code attempt for user ${userId}`);
-      return false;
-    }
-
-    // Mark as used
-    await this.prisma.$executeRaw`
-      UPDATE otp_codes
-      SET used = true
-      WHERE id = ${otp.id}
-    `;
-
-    this.logger.log(`OTP verified successfully for user ${userId}`);
-    return true;
+      await tx.$executeRaw`UPDATE otp_codes SET used = true WHERE id = ${otp.id}`;
+      this.logger.log(`OTP verified successfully for user ${userId}`);
+      return true;
+    });
   }
 
   /**

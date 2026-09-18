@@ -11,7 +11,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
   useEffect(() => {
     fetch(`/api/events/${id}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` }
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('sessionToken') || localStorage.getItem('token') || ''}`
+      }
     })
       .then(async (r) => {
         if (!r.ok) {

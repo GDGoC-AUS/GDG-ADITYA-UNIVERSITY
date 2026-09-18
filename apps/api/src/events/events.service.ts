@@ -5,9 +5,10 @@ import {
   ForbiddenException
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateEventDto } from './dto/create-event.dto';
+import { CreateEventDto, CreateEventLinkDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
-import { EventStatus, UserRole, Prisma } from '@prisma/client';
+import { EventMode, EventStatus, Prisma } from '@prisma/client';
+import { UserRole } from '@gdg/types';
 import { StorageService } from '../storage/storage.service';
 
 @Injectable()
@@ -50,7 +51,11 @@ export class EventsService {
   /**
    * Validate event mode-specific fields
    */
-  private validateModeFields(mode: string, venueId: string | undefined, links: any[]): void {
+  private validateModeFields(
+    mode: string,
+    venueId: string | undefined,
+    links: CreateEventLinkDto[]
+  ): void {
     if (mode === 'ONLINE' || mode === 'HYBRID') {
       const hasOnlineLink = links.some((link) => link.type === 'meeting' || link.type === 'stream');
       if (!hasOnlineLink && mode === 'ONLINE') {
@@ -90,7 +95,14 @@ export class EventsService {
     storage: StorageService
   ): Promise<any> {
     await this.assertCanManage(id, userId, userRole);
-    if (!storagePath.startsWith(`events/${id}/`))
+    const storedFilename = storagePath.startsWith(`events/${id}/`)
+      ? storagePath.slice(`events/${id}/`.length)
+      : '';
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[a-z0-9]{1,10})?$/i.test(
+        storedFilename
+      )
+    )
       throw new BadRequestException('Invalid event image path');
     return this.prisma.event.update({
       where: { id },
@@ -273,7 +285,17 @@ export class EventsService {
       }
     });
 
-    if (!event) {
+    if (
+      !event ||
+      event.archivedAt ||
+      !(<EventStatus[]>[
+        EventStatus.PUBLISHED,
+        EventStatus.REGISTRATION_OPEN,
+        EventStatus.REGISTRATION_CLOSED,
+        EventStatus.ONGOING,
+        EventStatus.COMPLETED
+      ]).includes(event.status)
+    ) {
       throw new NotFoundException('Event not found');
     }
 
@@ -315,12 +337,18 @@ export class EventsService {
 
     // Filter by mode
     if (params.mode) {
-      where.mode = params.mode as any;
+      if (!Object.values(EventMode).includes(params.mode as EventMode)) {
+        throw new BadRequestException('Invalid event mode');
+      }
+      where.mode = params.mode as EventMode;
     }
 
     // Filter by status
     if (params.status) {
-      where.status = params.status as any;
+      if (!Object.values(EventStatus).includes(params.status as EventStatus)) {
+        throw new BadRequestException('Invalid event status');
+      }
+      where.status = params.status as EventStatus;
     } else {
       // Default: show published events
       where.status = { in: ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'] };
@@ -473,7 +501,7 @@ export class EventsService {
     // Validate status transition
     this.validateStatusTransition(event.status, newStatus);
 
-    const updateData: any = {
+    const updateData: Prisma.EventUpdateInput = {
       status: newStatus
     };
 

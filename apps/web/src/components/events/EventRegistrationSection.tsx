@@ -3,6 +3,7 @@
 import { FormEvent, useState } from 'react';
 import {
   createRegistration,
+  cancelRegistration,
   fetchRegistrationForm,
   RegistrationField,
   uploadRegistrationFile
@@ -69,8 +70,10 @@ export default function EventRegistrationSection({
     }
     setLoading(true);
     setMessage('');
+    let registrationId: string | undefined;
+    let token = '';
     try {
-      const token = localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
+      token = localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
       if (!token) throw new Error('Please sign in to register');
       const registration = await createRegistration(
         {
@@ -89,6 +92,7 @@ export default function EventRegistrationSection({
         },
         token
       );
+      registrationId = registration.id;
       await Promise.all(
         Object.entries(files).map(([fieldId, file]) =>
           uploadRegistrationFile(registration.id, fieldId, file, token)
@@ -96,6 +100,9 @@ export default function EventRegistrationSection({
       );
       setMessage(`Registration confirmed. Your number is ${registration.registrationNumber}.`);
     } catch (error) {
+      if (registrationId && token) {
+        await cancelRegistration(registrationId, token).catch(() => undefined);
+      }
       setMessage((error as Error).message || 'Registration failed');
     } finally {
       setLoading(false);

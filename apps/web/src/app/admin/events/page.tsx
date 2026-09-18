@@ -11,7 +11,9 @@ export default function AdminEventsPage() {
 
   useEffect(() => {
     fetch('/api/events/management', {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('sessionToken') || localStorage.getItem('token') || ''}`
+      }
     })
       .then(async (r) => {
         if (!r.ok) {

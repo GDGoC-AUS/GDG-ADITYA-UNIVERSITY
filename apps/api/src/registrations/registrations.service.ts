@@ -13,6 +13,18 @@ import { EmailService } from '../auth/email.service';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 
+type RegistrationFieldForValidation = Prisma.RegistrationFieldGetPayload<{
+  select: {
+    id: true;
+    label: true;
+    fieldType: true;
+    isRequired: true;
+    options: true;
+    validationRules: true;
+  };
+}>;
+type RegistrationAnswerInput = CreateRegistrationDto['answers'][number];
+
 @Injectable()
 export class RegistrationsService {
   constructor(
@@ -20,22 +32,25 @@ export class RegistrationsService {
     private emailService: EmailService
   ) {}
 
-  /**
-   * Generate unique registration number
-   */
   private async generateRegistrationNumber(
     eventId: string,
     client: Prisma.TransactionClient = this.prisma
   ): Promise<string> {
-    const count = await client.registration.count({
-      where: { eventId }
-    });
     const event = await client.event.findUnique({
       where: { id: eventId },
       select: { slug: true }
     });
     const prefix = event?.slug.substring(0, 8).toUpperCase() || 'REG';
-    return `${prefix}-${(count + 1).toString().padStart(6, '0')}`;
+    // Keep the public PREFIX-000001 format while serializing the allocation
+    // across transactions that can otherwise observe the same next number.
+    await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
+    const rows = await client.$queryRaw<Array<{ nextNumber: bigint }>>`
+      SELECT COALESCE(MAX(CAST(SUBSTRING(registration_number FROM '-([0-9]+)$') AS BIGINT)), 0) + 1 AS "nextNumber"
+      FROM registrations
+      WHERE registration_number ~ ${`^${prefix}-[0-9]+$`}
+    `;
+    const nextNumber = rows[0]?.nextNumber ?? 1n;
+    return `${prefix}-${nextNumber.toString().padStart(6, '0')}`;
   }
 
   /**
@@ -62,211 +77,312 @@ export class RegistrationsService {
   /**
    * Validate form answers
    */
-  private validateAnswers(fields: any[], answers: any[]): void {
-    const answerMap = new Map(answers.map((a) => [a.fieldId, a.value]));
+  private validateAnswers(
+    fields: RegistrationFieldForValidation[],
+    answers: RegistrationAnswerInput[]
+  ): void {
+    if (!Array.isArray(answers)) {
+      throw new BadRequestException('Answers must be an array');
+    }
 
-    // Check required fields
-    for (const field of fields) {
-      if (field.isRequired && (!answerMap.has(field.id) || answerMap.get(field.id) === '')) {
-        throw new BadRequestException(`Required field "${field.label}" is missing`);
+    const fieldsById = new Map(fields.map((field) => [field.id, field]));
+    const answerMap = new Map<string, string | undefined>();
+
+    for (const answer of answers) {
+      if (
+        !answer ||
+        typeof answer.fieldId !== 'string' ||
+        answer.fieldId.trim() === '' ||
+        (answer.value !== undefined && typeof answer.value !== 'string')
+      ) {
+        throw new BadRequestException('Malformed registration answer');
       }
 
-      const value = answerMap.get(field.id);
+      const field = fieldsById.get(answer.fieldId);
+      if (!field) {
+        throw new BadRequestException(`Field "${answer.fieldId}" does not belong to this form`);
+      }
+      if (answerMap.has(answer.fieldId)) {
+        throw new BadRequestException(`Field "${field.label}" was submitted more than once`);
+      }
+      answerMap.set(answer.fieldId, answer.value);
+    }
 
-      // Validate field type-specific rules
-      if (value !== undefined && value !== '') {
-        switch (field.fieldType) {
-          case 'NUMBER':
-            if (isNaN(Number(value))) {
-              throw new BadRequestException(`Field "${field.label}" must be a number`);
-            }
-            break;
-          case 'DROPDOWN':
-          case 'RADIO':
-            if (field.options && !field.options.includes(value)) {
-              throw new BadRequestException(`Invalid option for field "${field.label}"`);
-            }
-            break;
+    for (const field of fields) {
+      const value = answerMap.get(field.id);
+      const isBlank = value === undefined || value.trim() === '';
+      if (field.isRequired && isBlank && field.fieldType !== 'FILE_UPLOAD') {
+        throw new BadRequestException(`Required field "${field.label}" is missing`);
+      }
+      if (isBlank) {
+        continue;
+      }
+
+      const options = Array.isArray(field.options)
+        ? field.options.filter((option): option is string => typeof option === 'string')
+        : [];
+      if (
+        (field.fieldType === 'DROPDOWN' || field.fieldType === 'RADIO') &&
+        (!options.length || !options.includes(value))
+      ) {
+        throw new BadRequestException(`Invalid option for field "${field.label}"`);
+      }
+      if (field.fieldType === 'CHECKBOX' && value !== 'true' && value !== 'false') {
+        throw new BadRequestException(`Field "${field.label}" must be a checkbox value`);
+      }
+      if (field.fieldType === 'FILE_UPLOAD') {
+        throw new BadRequestException(`Field "${field.label}" must be uploaded separately`);
+      }
+      if (field.fieldType === 'NUMBER' && !this.isStrictNumber(value)) {
+        throw new BadRequestException(`Field "${field.label}" must be a number`);
+      }
+
+      if (field.fieldType === 'TEXT' || field.fieldType === 'NUMBER') {
+        const rules = this.getValidationRules(field.validationRules);
+        if (rules.min !== undefined) {
+          const meetsMinimum =
+            field.fieldType === 'NUMBER' ? Number(value) >= rules.min : value.length >= rules.min;
+          if (!meetsMinimum) {
+            throw new BadRequestException(`Field "${field.label}" is below the minimum`);
+          }
+        }
+        if (rules.max !== undefined) {
+          const meetsMaximum =
+            field.fieldType === 'NUMBER' ? Number(value) <= rules.max : value.length <= rules.max;
+          if (!meetsMaximum) {
+            throw new BadRequestException(`Field "${field.label}" exceeds the maximum`);
+          }
+        }
+        if (rules.pattern !== undefined) {
+          let matches = false;
+          try {
+            matches = new RegExp(rules.pattern).test(value);
+          } catch {
+            throw new BadRequestException(`Field "${field.label}" has invalid validation rules`);
+          }
+          if (!matches) {
+            throw new BadRequestException(`Field "${field.label}" has an invalid format`);
+          }
         }
       }
     }
+  }
+
+  private isStrictNumber(value: string): boolean {
+    return (
+      /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()) &&
+      Number.isFinite(Number(value))
+    );
+  }
+
+  private getValidationRules(value: Prisma.JsonValue | null): {
+    min?: number;
+    max?: number;
+    pattern?: string;
+  } {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return {};
+    }
+    const rules = value as { min?: unknown; max?: unknown; pattern?: unknown };
+    return {
+      ...(typeof rules.min === 'number' && Number.isFinite(rules.min) ? { min: rules.min } : {}),
+      ...(typeof rules.max === 'number' && Number.isFinite(rules.max) ? { max: rules.max } : {}),
+      ...(typeof rules.pattern === 'string' ? { pattern: rules.pattern } : {})
+    };
+  }
+
+  private isRetryableTransactionError(error: unknown): boolean {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      (error.code === 'P2034' || error.code === 'P2002')
+    );
   }
 
   /**
    * Create registration with capacity check (transaction-safe)
    */
   async create(dto: CreateRegistrationDto, userId: string): Promise<any> {
-    // Use serializable transaction for capacity safety
-    return this.prisma
-      .$transaction(
-        async (tx) => {
-          // Fetch event with lock
-          const event = await tx.event.findUnique({
-            where: { id: dto.eventId },
-            include: {
-              registrationForm: {
-                include: {
-                  fields: true
-                }
-              }
-            }
-          });
-
-          if (!event) {
-            throw new NotFoundException('Event not found');
-          }
-
-          // Validate registration is open
-          this.validateRegistrationOpen(event);
-
-          // Check if user already registered
-          const existingReg = await tx.registration.findUnique({
-            where: {
-              eventId_userId: {
-                eventId: dto.eventId,
-                userId
-              }
-            }
-          });
-
-          if (existingReg) {
-            throw new ConflictException('You are already registered for this event');
-          }
-
-          // Check capacity based on type
-          if (event.capacity) {
-            if (event.capacityType === 'PARTICIPANTS') {
-              const confirmedCount = await tx.registration.count({
-                where: {
-                  eventId: dto.eventId,
-                  status: { in: [RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING] }
-                }
-              });
-
-              if (confirmedCount >= event.capacity) {
-                throw new BadRequestException('Event has reached maximum capacity');
-              }
-            } else if (event.capacityType === 'TEAMS' && dto.teamId) {
-              const teamCount = await tx.team.count({
-                where: {
-                  eventId: dto.eventId
-                }
-              });
-
-              if (teamCount >= event.capacity) {
-                throw new BadRequestException('Event has reached maximum team capacity');
-              }
-            }
-          }
-
-          // Validate team if provided
-          if (dto.teamId) {
-            const team = await tx.team.findUnique({
-              where: { id: dto.teamId },
+    let registration: { event: { title: string }; registrationNumber: string | null } | null = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        registration = await this.prisma.$transaction(
+          async (tx) => {
+            // Fetch event with lock
+            const event = await tx.event.findUnique({
+              where: { id: dto.eventId },
               include: {
-                members: true
+                registrationForm: {
+                  include: {
+                    fields: true
+                  }
+                }
               }
             });
 
-            if (!team || team.eventId !== dto.eventId) {
-              throw new BadRequestException('Invalid team for this event');
+            if (!event) {
+              throw new NotFoundException('Event not found');
             }
 
-            // Check if user is a member
-            const isMember = team.members.some((m) => m.userId === userId);
-            if (!isMember) {
-              throw new BadRequestException('You are not a member of this team');
+            // Validate registration is open
+            this.validateRegistrationOpen(event);
+
+            // Serialize all capacity decisions for this event before counting.
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration-capacity:${dto.eventId}`}))`;
+
+            // Check if user already registered
+            const existingReg = await tx.registration.findUnique({
+              where: {
+                eventId_userId: {
+                  eventId: dto.eventId,
+                  userId
+                }
+              }
+            });
+
+            if (existingReg) {
+              throw new ConflictException('You are already registered for this event');
             }
 
-            // Check max team size
-            if (event.maxTeamSize) {
-              const teamRegistrations = await tx.registration.count({
-                where: {
-                  teamId: dto.teamId,
-                  status: { in: [RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING] }
+            // Check capacity based on type
+            if (event.capacity) {
+              if (event.capacityType === 'PARTICIPANTS') {
+                const confirmedCount = await tx.registration.count({
+                  where: {
+                    eventId: dto.eventId,
+                    status: { in: [RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING] }
+                  }
+                });
+
+                if (confirmedCount >= event.capacity) {
+                  throw new BadRequestException('Event has reached maximum capacity');
+                }
+              } else if (event.capacityType === 'TEAMS' && dto.teamId) {
+                const teamCount = await tx.team.count({
+                  where: {
+                    eventId: dto.eventId
+                  }
+                });
+
+                if (teamCount >= event.capacity) {
+                  throw new BadRequestException('Event has reached maximum team capacity');
+                }
+              }
+            }
+
+            // Validate team if provided
+            if (dto.teamId) {
+              const team = await tx.team.findUnique({
+                where: { id: dto.teamId },
+                include: {
+                  members: true
                 }
               });
 
-              if (teamRegistrations >= event.maxTeamSize) {
-                throw new BadRequestException('Team has reached maximum size');
+              if (!team || team.eventId !== dto.eventId) {
+                throw new BadRequestException('Invalid team for this event');
+              }
+
+              // Check if user is a member
+              const isMember = team.members.some((m) => m.userId === userId);
+              if (!isMember) {
+                throw new BadRequestException('You are not a member of this team');
+              }
+
+              // Check max team size
+              if (event.maxTeamSize) {
+                const teamRegistrations = await tx.registration.count({
+                  where: {
+                    teamId: dto.teamId,
+                    status: { in: [RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING] }
+                  }
+                });
+
+                if (teamRegistrations >= event.maxTeamSize) {
+                  throw new BadRequestException('Team has reached maximum size');
+                }
               }
             }
-          }
 
-          // Validate form answers
-          if (event.registrationForm?.fields) {
-            this.validateAnswers(event.registrationForm.fields, dto.answers);
-          }
+            // Validate form answers
+            this.validateAnswers(event.registrationForm?.fields ?? [], dto.answers);
 
-          // Generate registration number
-          const registrationNumber = await this.generateRegistrationNumber(dto.eventId, tx);
+            // Generate registration number
+            const registrationNumber = await this.generateRegistrationNumber(dto.eventId, tx);
 
-          // Create registration
-          const registration = await tx.registration.create({
-            data: {
-              eventId: dto.eventId,
-              userId,
-              teamId: dto.teamId,
-              status: event.fee ? RegistrationStatus.PENDING : RegistrationStatus.CONFIRMED,
-              registrationNumber,
-              confirmedAt: event.fee ? null : new Date()
-            }
-          });
-
-          // Save answers
-          if (dto.answers.length > 0) {
-            await tx.registrationAnswer.createMany({
-              data: dto.answers.map((answer) => ({
-                registrationId: registration.id,
-                fieldId: answer.fieldId,
-                value: answer.value
-              }))
+            // Create registration
+            const registration = await tx.registration.create({
+              data: {
+                eventId: dto.eventId,
+                userId,
+                teamId: dto.teamId,
+                status: event.fee ? RegistrationStatus.PENDING : RegistrationStatus.CONFIRMED,
+                registrationNumber,
+                confirmedAt: event.fee ? null : new Date()
+              }
             });
-          }
 
-          const result = await tx.registration.findUnique({
-            where: { id: registration.id },
-            include: {
-              event: {
-                select: {
-                  id: true,
-                  title: true,
-                  slug: true,
-                  eventType: true,
-                  mode: true
-                }
-              },
-              team: true,
-              answers: {
-                include: {
-                  field: true
+            // Save answers
+            if (dto.answers.length > 0) {
+              await tx.registrationAnswer.createMany({
+                data: dto.answers.map((answer) => ({
+                  registrationId: registration.id,
+                  fieldId: answer.fieldId,
+                  value: answer.value
+                }))
+              });
+            }
+
+            const result = await tx.registration.findUnique({
+              where: { id: registration.id },
+              include: {
+                event: {
+                  select: {
+                    id: true,
+                    title: true,
+                    slug: true,
+                    eventType: true,
+                    mode: true
+                  }
+                },
+                team: true,
+                answers: {
+                  include: {
+                    field: true
+                  }
                 }
               }
-            }
-          });
-          return result;
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          timeout: 10000
+            });
+            return result;
+          },
+          {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            timeout: 10000
+          }
+        );
+        break;
+      } catch (error) {
+        if (!this.isRetryableTransactionError(error) || attempt === 3) {
+          throw error;
         }
-      )
-      .then(async (registration) => {
-        if (registration) {
-          const user = await this.prisma.user.findUnique({
-            where: { id: userId },
-            select: { email: true, name: true }
-          });
-          if (user)
-            await this.emailService.sendRegistrationConfirmation(
-              user.email,
-              user.name,
-              registration.event.title,
-              registration.registrationNumber || ''
-            );
-        }
-        return registration;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 25));
+      }
+    }
+
+    if (registration) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true, name: true }
       });
+      if (user) {
+        await this.emailService.sendRegistrationConfirmation(
+          user.email,
+          user.name,
+          registration.event.title,
+          registration.registrationNumber || ''
+        );
+      }
+    }
+    return registration;
   }
 
   async assertCanUploadFile(
@@ -292,8 +408,19 @@ export class RegistrationsService {
   ): Promise<any> {
     await this.assertCanUploadFile(registrationId, dto.fieldId, userId);
     const requiredPrefix = `registrations/${registrationId}/${dto.fieldId}/`;
-    if (!dto.storagePath.startsWith(requiredPrefix))
+    const storedFilename = dto.storagePath.startsWith(requiredPrefix)
+      ? dto.storagePath.slice(requiredPrefix.length)
+      : '';
+    if (
+      !storedFilename ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[a-z0-9]{1,10})?$/i.test(
+        storedFilename
+      ) ||
+      dto.originalFilename.includes('/') ||
+      dto.originalFilename.includes('\\')
+    ) {
       throw new BadRequestException('Invalid storage path');
+    }
     const existing = await this.prisma.registrationFile.findFirst({
       where: { registrationId, fieldId: dto.fieldId }
     });

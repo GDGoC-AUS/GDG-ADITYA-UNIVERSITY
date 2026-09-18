@@ -86,6 +86,12 @@ export async function createRegistration(
   return response.json();
 }
 
+export async function cancelRegistration(registrationId: string, token: string) {
+  return apiJson(`/api/registrations/${registrationId}/cancel`, token, {
+    method: 'PATCH'
+  });
+}
+
 export async function uploadRegistrationFile(
   registrationId: string,
   fieldId: string,

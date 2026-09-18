@@ -1,4 +1,4 @@
-import { IsString, MaxLength, IsOptional } from 'class-validator';
+import { IsString, MaxLength, IsOptional, IsIn } from 'class-validator';
 
 export class CreateTeamDto {
   @IsString()
@@ -29,5 +29,6 @@ export class InviteTeamMemberDto {
 
 export class RespondToInvitationDto {
   @IsString()
+  @IsIn(['true', 'false'])
   accept!: string; // 'true' or 'false'
 }

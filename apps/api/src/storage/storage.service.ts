@@ -27,7 +27,16 @@ export class StorageService {
     file: { name: string; type: string; size: number },
     imageOnly = false
   ): void {
-    if (!file.name || file.size <= 0 || file.size > MAX_FILE_SIZE) {
+    if (
+      typeof file.name !== 'string' ||
+      !file.name ||
+      file.name.includes('/') ||
+      file.name.includes('\\') ||
+      typeof file.type !== 'string' ||
+      !Number.isFinite(file.size) ||
+      file.size <= 0 ||
+      file.size > MAX_FILE_SIZE
+    ) {
       throw new BadRequestException('Files must be between 1 byte and 10 MB');
     }
     if (imageOnly && !file.type.startsWith('image/')) {
@@ -41,9 +50,8 @@ export class StorageService {
     file: { name: string; type: string; size: number }
   ): Promise<{ path: string; signedUrl: string; token: string }> {
     this.validateFile(file);
-    const extension = file.name.includes('.')
-      ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
-      : '';
+    const extensionMatch = file.name.match(/\.([a-z0-9]{1,10})$/i);
+    const extension = extensionMatch ? `.${extensionMatch[1].toLowerCase()}` : '';
     const path = `registrations/${registrationId}/${fieldId}/${crypto.randomUUID()}${extension}`;
     const { data, error } = await this.getClient()
       .storage.from(REGISTRATION_BUCKET)
@@ -58,9 +66,8 @@ export class StorageService {
     file: { name: string; type: string; size: number }
   ): Promise<{ path: string; signedUrl: string; token: string }> {
     this.validateFile(file, true);
-    const extension = file.name.includes('.')
-      ? file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
-      : '';
+    const extensionMatch = file.name.match(/\.([a-z0-9]{1,10})$/i);
+    const extension = extensionMatch ? `.${extensionMatch[1].toLowerCase()}` : '';
     const path = `events/${eventId}/${crypto.randomUUID()}${extension}`;
     const { data, error } = await this.getClient()
       .storage.from(EVENT_IMAGE_BUCKET)

@@ -21,6 +21,7 @@ import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { UserRole } from '@gdg/types';
 import { StorageService } from '../storage/storage.service';
+import { AuthUser } from '../auth/auth.service';
 
 @Controller('registrations')
 export class RegistrationsController {
@@ -35,7 +36,7 @@ export class RegistrationsController {
    */
   @Post()
   @UseGuards(AuthGuard)
-  create(@Body() createRegistrationDto: CreateRegistrationDto, @CurrentUser() user: any) {
+  create(@Body() createRegistrationDto: CreateRegistrationDto, @CurrentUser() user: AuthUser) {
     return this.registrationsService.create(createRegistrationDto, user.id);
   }
 
@@ -44,7 +45,7 @@ export class RegistrationsController {
   async createFileUploadUrl(
     @Param('id') registrationId: string,
     @Body() body: { fieldId: string; name: string; type: string; size: number },
-    @CurrentUser() user: any
+    @CurrentUser() user: AuthUser
   ) {
     await this.registrationsService.assertCanUploadFile(registrationId, body.fieldId, user.id);
     return this.storageService.createRegistrationUpload(registrationId, body.fieldId, body);
@@ -55,7 +56,7 @@ export class RegistrationsController {
   finalizeFile(
     @Param('id') registrationId: string,
     @Body() dto: FinalizeRegistrationFileDto,
-    @CurrentUser() user: any
+    @CurrentUser() user: AuthUser
   ) {
     return this.registrationsService.finalizeFile(registrationId, dto, user.id);
   }
@@ -65,7 +66,7 @@ export class RegistrationsController {
    */
   @Get('my-registrations')
   @UseGuards(AuthGuard)
-  findMyRegistrations(@CurrentUser() user: any) {
+  findMyRegistrations(@CurrentUser() user: AuthUser) {
     return this.registrationsService.findByUser(user.id);
   }
 
@@ -75,7 +76,7 @@ export class RegistrationsController {
   @Get('event/:eventId')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  findByEvent(@Param('eventId') eventId: string, @CurrentUser() user: any) {
+  findByEvent(@Param('eventId') eventId: string, @CurrentUser() user: AuthUser) {
     return this.registrationsService.findByEvent(eventId, user.id, user.role);
   }
 
@@ -89,7 +90,7 @@ export class RegistrationsController {
   @Header('Content-Disposition', 'attachment; filename="registrations.csv"')
   async exportRegistrations(
     @Param('eventId') eventId: string,
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Res() res: Response
   ) {
     const csv = await this.registrationsService.exportRegistrations(eventId, user.id, user.role);
@@ -102,7 +103,7 @@ export class RegistrationsController {
   async exportDocument(
     @Param('eventId') eventId: string,
     @Param('format') format: 'xlsx' | 'pdf',
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthUser,
     @Res() res: Response
   ) {
     if (format !== 'xlsx' && format !== 'pdf') throw new Error('Unsupported export format');
@@ -127,7 +128,7 @@ export class RegistrationsController {
    */
   @Get(':id')
   @UseGuards(AuthGuard)
-  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+  findOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.registrationsService.findOne(id, user.id, user.role);
   }
 
@@ -136,7 +137,7 @@ export class RegistrationsController {
    */
   @Patch(':id/cancel')
   @UseGuards(AuthGuard)
-  cancel(@Param('id') id: string, @CurrentUser() user: any) {
+  cancel(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.registrationsService.cancel(id, user.id, user.role);
   }
 
@@ -146,7 +147,7 @@ export class RegistrationsController {
   @Post('forms')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  createForm(@Body() createFormDto: CreateRegistrationFormDto, @CurrentUser() user: any) {
+  createForm(@Body() createFormDto: CreateRegistrationFormDto, @CurrentUser() user: AuthUser) {
     return this.registrationFormsService.create(createFormDto, user.id, user.role);
   }
 
@@ -167,7 +168,7 @@ export class RegistrationsController {
   updateForm(
     @Param('eventId') eventId: string,
     @Body() updateFormDto: UpdateRegistrationFormDto,
-    @CurrentUser() user: any
+    @CurrentUser() user: AuthUser
   ) {
     return this.registrationFormsService.update(eventId, updateFormDto, user.id, user.role);
   }
@@ -178,7 +179,7 @@ export class RegistrationsController {
   @Delete('forms/event/:eventId')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  removeForm(@Param('eventId') eventId: string, @CurrentUser() user: any) {
+  removeForm(@Param('eventId') eventId: string, @CurrentUser() user: AuthUser) {
     return this.registrationFormsService.remove(eventId, user.id, user.role);
   }
 }

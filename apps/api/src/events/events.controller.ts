@@ -20,6 +20,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { UserRole } from '@gdg/types';
 import { EventStatus } from '@prisma/client';
 import { StorageService } from '../storage/storage.service';
+import { AuthUser } from '../auth/auth.service';
 
 @Controller('events')
 export class EventsController {
@@ -34,7 +35,7 @@ export class EventsController {
   @Post()
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  create(@Body() createEventDto: CreateEventDto, @CurrentUser() user: any) {
+  create(@Body() createEventDto: CreateEventDto, @CurrentUser() user: AuthUser) {
     return this.eventsService.create(createEventDto, user.id);
   }
 
@@ -44,7 +45,7 @@ export class EventsController {
   async createCoverUploadUrl(
     @Param('id') eventId: string,
     @Body() file: { name: string; type: string; size: number },
-    @CurrentUser() user: any
+    @CurrentUser() user: AuthUser
   ) {
     await this.eventsService.assertCanManage(eventId, user.id, user.role);
     return this.storageService.createEventImageUpload(eventId, file);
@@ -56,7 +57,7 @@ export class EventsController {
   finalizeCover(
     @Param('id') eventId: string,
     @Body('storagePath') storagePath: string,
-    @CurrentUser() user: any
+    @CurrentUser() user: AuthUser
   ) {
     return this.eventsService.setCoverImage(
       eventId,
@@ -97,7 +98,7 @@ export class EventsController {
   @Get('management')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  findForManagement(@CurrentUser() user: any) {
+  findForManagement(@CurrentUser() user: AuthUser) {
     return this.eventsService.findForManagement(user.id, user.role);
   }
 
@@ -115,7 +116,7 @@ export class EventsController {
   @Get(':id')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+  findOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.eventsService.findOneForManagement(id, user.id, user.role);
   }
 
@@ -128,7 +129,7 @@ export class EventsController {
   update(
     @Param('id') id: string,
     @Body() updateEventDto: UpdateEventDto,
-    @CurrentUser() user: any
+    @CurrentUser() user: AuthUser
   ) {
     return this.eventsService.update(id, updateEventDto, user.id, user.role);
   }
@@ -139,7 +140,11 @@ export class EventsController {
   @Patch(':id/status')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  updateStatus(@Param('id') id: string, @Body('status') status: string, @CurrentUser() user: any) {
+  updateStatus(
+    @Param('id') id: string,
+    @Body('status') status: string,
+    @CurrentUser() user: AuthUser
+  ) {
     if (!Object.values(EventStatus).includes(status as EventStatus)) {
       throw new BadRequestException('Invalid event status');
     }
@@ -152,7 +157,7 @@ export class EventsController {
   @Delete(':id')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  remove(@Param('id') id: string, @CurrentUser() user: any) {
+  remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.eventsService.remove(id, user.id, user.role);
   }
 }

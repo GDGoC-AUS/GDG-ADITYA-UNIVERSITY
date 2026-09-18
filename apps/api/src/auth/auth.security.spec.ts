@@ -1,0 +1,72 @@
+import { Test } from '@nestjs/testing';
+import * as crypto from 'crypto';
+import { AuthService } from './auth.service';
+import { OtpService } from './otp.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { ConfigService } from '@nestjs/config';
+import { EmailService } from './email.service';
+import { SessionService } from './session.service';
+
+describe('authentication security', () => {
+  it('does not allow OTP verification for participants or archived users', async () => {
+    const otpService = { verify: jest.fn() };
+    const prisma = {
+      user: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValueOnce({ id: 'participant-1', role: 'PARTICIPANT', archivedAt: null })
+          .mockResolvedValueOnce({ id: 'admin-1', role: 'ADMIN', archivedAt: new Date() })
+      }
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: ConfigService, useValue: { get: jest.fn() } },
+        { provide: PrismaService, useValue: prisma },
+        { provide: OtpService, useValue: otpService },
+        { provide: SessionService, useValue: {} }
+      ]
+    }).compile();
+    const service = module.get(AuthService);
+
+    await expect(service.verifyOtp('participant-1', '123456')).rejects.toThrow(
+      'Invalid OTP verification request'
+    );
+    await expect(service.verifyOtp('admin-1', '123456')).rejects.toThrow(
+      'Invalid OTP verification request'
+    );
+    expect(otpService.verify).not.toHaveBeenCalled();
+  });
+
+  it('verifies the hashed OTP inside a transaction', async () => {
+    const code = '123456';
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          id: 'otp-1',
+          code: crypto.createHash('sha256').update(code).digest('hex'),
+          attempts: 0
+        }
+      ]),
+      $executeRaw: jest.fn().mockResolvedValue(1)
+    };
+    const prisma = {
+      $transaction: jest
+        .fn()
+        .mockImplementation(async (callback: (client: unknown) => unknown) => callback(tx))
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        OtpService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: EmailService, useValue: {} }
+      ]
+    }).compile();
+    const service = module.get(OtpService);
+
+    await expect(service.verify('admin-1', code)).resolves.toBe(true);
+    expect(prisma.$transaction).toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+  });
+});

@@ -21,14 +21,14 @@ export class VenuesController {
 
   @Post()
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.ADMIN)
   create(@Body() createVenueDto: any) {
     return this.venuesService.create(createVenueDto);
   }
 
   @Patch(':id')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.ADMIN)
   update(@Param('id') id: string, @Body() updateVenueDto: any) {
     return this.venuesService.update(id, updateVenueDto);
   }

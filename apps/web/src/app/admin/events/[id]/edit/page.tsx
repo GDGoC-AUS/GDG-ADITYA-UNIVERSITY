@@ -17,7 +17,9 @@ export default function EventEditPage({ params }: { params: Promise<{ id: string
 
   useEffect(() => {
     fetch(`/api/events/${id}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` }
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('sessionToken') || localStorage.getItem('token') || ''}`
+      }
     })
       .then(async (r) => {
         if (!r.ok) throw new Error('Not found');
@@ -37,7 +39,7 @@ export default function EventEditPage({ params }: { params: Promise<{ id: string
     setLoading(true);
     setError('');
     try {
-      const token = localStorage.getItem('token') || '';
+      const token = localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
       const res = await fetch(`/api/events/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

@@ -7,7 +7,8 @@ import {
   ValidateNested,
   MaxLength,
   IsNumber,
-  Min
+  Min,
+  IsObject
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -18,6 +19,20 @@ export enum RegistrationFieldType {
   CHECKBOX = 'CHECKBOX',
   RADIO = 'RADIO',
   FILE_UPLOAD = 'FILE_UPLOAD'
+}
+
+export class RegistrationValidationRulesDto {
+  @IsOptional()
+  @IsNumber()
+  min?: number;
+
+  @IsOptional()
+  @IsNumber()
+  max?: number;
+
+  @IsOptional()
+  @IsString()
+  pattern?: string;
 }
 
 export class CreateRegistrationFieldDto {
@@ -43,10 +58,14 @@ export class CreateRegistrationFieldDto {
 
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   options?: string[];
 
   @IsOptional()
-  validationRules?: any;
+  @IsObject()
+  @ValidateNested()
+  @Type(() => RegistrationValidationRulesDto)
+  validationRules?: RegistrationValidationRulesDto;
 
   @IsNumber()
   @Min(0)

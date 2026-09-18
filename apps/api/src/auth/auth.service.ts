@@ -120,18 +120,18 @@ export class AuthService {
    * Verify OTP for admin/organizer login
    */
   async verifyOtp(userId: string, code: string): Promise<{ sessionToken: string; user: AuthUser }> {
-    const valid = await this.otpService.verify(userId, code);
-
-    if (!valid) {
-      throw new UnauthorizedException('Invalid or expired OTP');
-    }
-
     const user = await this.prisma.user.findUnique({
       where: { id: userId }
     });
 
-    if (!user) {
-      throw new UnauthorizedException('User not found');
+    if (!user || user.archivedAt || (user.role !== 'ADMIN' && user.role !== 'ORGANIZER')) {
+      throw new UnauthorizedException('Invalid OTP verification request');
+    }
+
+    const valid = await this.otpService.verify(userId, code);
+
+    if (!valid) {
+      throw new UnauthorizedException('Invalid or expired OTP');
     }
 
     const sessionToken = await this.sessionService.createSession(userId, '');

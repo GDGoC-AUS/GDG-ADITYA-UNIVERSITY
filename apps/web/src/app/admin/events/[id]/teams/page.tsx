@@ -9,7 +9,9 @@ export default function TeamsPage({ params }: { params: Promise<{ id: string }> 
 
   useEffect(() => {
     fetch(`/api/teams/event/${id}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` }
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('sessionToken') || localStorage.getItem('token') || ''}`
+      }
     })
       .then(async (r) => {
         if (!r.ok) throw new Error('Failed');
