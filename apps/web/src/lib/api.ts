@@ -1,57 +1,38 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
-export async function fetchEvents(params?: {
-  search?: string;
-  eventType?: string;
-  mode?: string;
-  status?: string;
-  upcoming?: boolean;
-  page?: number;
-  limit?: number;
-}) {
-  const searchParams = new URLSearchParams();
-  if (params?.search) searchParams.append('search', params.search);
-  if (params?.eventType) searchParams.append('eventType', params.eventType);
-  if (params?.mode) searchParams.append('mode', params.mode);
-  if (params?.status) searchParams.append('status', params.status);
-  if (params?.upcoming) searchParams.append('upcoming', 'true');
-  if (params?.page) searchParams.append('page', params.page.toString());
-  if (params?.limit) searchParams.append('limit', params.limit.toString());
-
-  const url = `${API_URL}/api/events${searchParams.toString() ? `?${searchParams}` : ''}`;
-  const response = await fetch(url, { cache: 'no-store' });
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch events');
-  }
-
-  return response.json();
-}
-
-export async function fetchEventBySlug(slug: string) {
-  const response = await fetch(`${API_URL}/api/events/slug/${slug}`, { cache: 'no-store' });
-
-  if (!response.ok) {
-    throw new Error('Event not found');
-  }
-
-  return response.json();
-}
-
-export async function fetchRegistrationForm(eventId: string) {
-  const response = await fetch(`${API_URL}/api/registrations/forms/event/${eventId}`, {
-    cache: 'no-store'
-  });
-
-  if (!response.ok) {
-    if (response.status === 404) {
-      return null;
-    }
-    throw new Error('Failed to fetch registration form');
-  }
-
-  return response.json();
-}
+export type ApiEvent = {
+  id: string;
+  title: string;
+  slug: string;
+  shortDescription?: string | null;
+  description?: string | null;
+  eventType: string;
+  status: string;
+  mode: 'ONLINE' | 'OFFLINE' | 'HYBRID';
+  capacity?: number | null;
+  capacityType?: 'PARTICIPANTS' | 'TEAMS';
+  registrationOpenAt?: string | null;
+  registrationCloseAt?: string | null;
+  fee?: string | number | null;
+  coverImage?: string | null;
+  minTeamSize?: number | null;
+  maxTeamSize?: number | null;
+  venue?: {
+    name: string;
+    address?: string | null;
+    building?: string | null;
+    room?: string | null;
+    floor?: string | null;
+    mapsUrl?: string | null;
+  } | null;
+  links?: { id: string; label: string; url: string }[];
+  eventSpeakers?: {
+    id: string;
+    topic?: string | null;
+    speaker: { name: string; photo?: string | null; designation?: string | null };
+  }[];
+  _count?: { registrations?: number; teams?: number };
+};
 
 export type RegistrationAnswer = { fieldId: string; value?: string };
 export type RegistrationField = {
@@ -65,31 +46,156 @@ export type RegistrationField = {
   validationRules?: { min?: number; max?: number; pattern?: string } | null;
 };
 
+export function getSessionToken(): string {
+  if (typeof window === 'undefined') return '';
+  return localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
+}
+
+export function apiUrl(path: string): string {
+  return `${API_URL}${path}`;
+}
+
+async function parseError(response: Response, fallback: string): Promise<Error> {
+  const body = await response.json().catch(() => ({}));
+  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+  return new Error(message || fallback);
+}
+
+export async function apiJson<T>(
+  path: string,
+  token: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {})
+    }
+  });
+  if (!response.ok) throw await parseError(response, 'Request failed');
+  return response.json() as Promise<T>;
+}
+
+export async function fetchEvents(params?: {
+  search?: string;
+  eventType?: string;
+  mode?: string;
+  status?: string;
+  upcoming?: boolean;
+  page?: number;
+  limit?: number;
+}): Promise<{ events: ApiEvent[]; pagination: { page: number; pages: number } }> {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value !== undefined && value !== '') searchParams.set(key, String(value));
+  }
+  const suffix = searchParams.toString() ? `?${searchParams.toString()}` : '';
+  const response = await fetch(apiUrl(`/api/events${suffix}`), { cache: 'no-store' });
+  if (!response.ok) throw await parseError(response, 'Failed to fetch events');
+  return response.json();
+}
+
+export async function fetchEventBySlug(slug: string): Promise<ApiEvent> {
+  const response = await fetch(apiUrl(`/api/events/slug/${encodeURIComponent(slug)}`), {
+    cache: 'no-store'
+  });
+  if (!response.ok) throw await parseError(response, 'Event not found');
+  return response.json();
+}
+
+export async function fetchManagementEvents(token: string): Promise<ApiEvent[]> {
+  return apiJson<ApiEvent[]>('/api/events/management', token);
+}
+
+export async function fetchVenues(): Promise<{ id: string; name: string; address?: string }[]> {
+  const response = await fetch(apiUrl('/api/venues'), { cache: 'no-store' });
+  if (!response.ok) throw await parseError(response, 'Failed to fetch venues');
+  return response.json();
+}
+
+export async function fetchManagementEvent(id: string, token: string): Promise<ApiEvent> {
+  return apiJson<ApiEvent>(`/api/events/${id}`, token);
+}
+
+export async function createEvent(data: Record<string, unknown>, token: string): Promise<ApiEvent> {
+  return apiJson<ApiEvent>('/api/events', token, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+export async function updateEvent(
+  id: string,
+  data: Record<string, unknown>,
+  token: string
+): Promise<ApiEvent> {
+  return apiJson<ApiEvent>(`/api/events/${id}`, token, {
+    method: 'PATCH',
+    body: JSON.stringify(data)
+  });
+}
+
+export async function createEventImageUpload(
+  eventId: string,
+  file: File,
+  token: string
+): Promise<{ path: string; signedUrl: string }> {
+  return apiJson(`/api/events/${eventId}/cover/upload-url`, token, {
+    method: 'POST',
+    body: JSON.stringify({ name: file.name, type: file.type, size: file.size })
+  });
+}
+
+export async function finalizeEventCover(eventId: string, storagePath: string, token: string) {
+  return apiJson(`/api/events/${eventId}/cover`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ storagePath })
+  });
+}
+
+export async function updateEventStatus(
+  id: string,
+  status: string,
+  token: string
+): Promise<ApiEvent> {
+  return apiJson<ApiEvent>(`/api/events/${id}/status`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ status })
+  });
+}
+
+export async function archiveEvent(id: string, token: string): Promise<ApiEvent> {
+  return apiJson<ApiEvent>(`/api/events/${id}`, token, { method: 'DELETE' });
+}
+
+export async function fetchRegistrationForm(eventId: string): Promise<{
+  id: string;
+  title: string;
+  description?: string | null;
+  fields: RegistrationField[];
+} | null> {
+  const response = await fetch(apiUrl(`/api/registrations/forms/event/${eventId}`), {
+    cache: 'no-store'
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw await parseError(response, 'Failed to fetch registration form');
+  return response.json();
+}
+
 export async function createRegistration(
   data: { eventId: string; teamId?: string; answers: RegistrationAnswer[] },
   token: string
 ) {
-  const response = await fetch(`${API_URL}/api/registrations`, {
+  return apiJson('/api/registrations', token, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
     body: JSON.stringify(data)
   });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: 'Registration failed' }));
-    throw new Error(error.message || 'Registration failed');
-  }
-
-  return response.json();
 }
 
 export async function cancelRegistration(registrationId: string, token: string) {
-  return apiJson(`/api/registrations/${registrationId}/cancel`, token, {
-    method: 'PATCH'
-  });
+  return apiJson(`/api/registrations/${registrationId}/cancel`, token, { method: 'PATCH' });
 }
 
 export async function uploadRegistrationFile(
@@ -98,10 +204,14 @@ export async function uploadRegistrationFile(
   file: File,
   token: string
 ) {
-  const upload = await apiJson(`/api/registrations/${registrationId}/files/upload-url`, token, {
-    method: 'POST',
-    body: JSON.stringify({ fieldId, name: file.name, type: file.type, size: file.size })
-  });
+  const upload = await apiJson<{ signedUrl: string; path: string }>(
+    `/api/registrations/${registrationId}/files/upload-url`,
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify({ fieldId, name: file.name, type: file.type, size: file.size })
+    }
+  );
   const stored = await fetch(upload.signedUrl, {
     method: 'PUT',
     headers: { 'Content-Type': file.type },
@@ -120,22 +230,42 @@ export async function uploadRegistrationFile(
   });
 }
 
-export async function apiJson(path: string, token: string, options: RequestInit = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(options.headers || {})
-    }
+export async function fetchMyRegistrations(token: string) {
+  return apiJson('/api/registrations/my-registrations', token);
+}
+
+export async function fetchMyTeams(token: string) {
+  return apiJson('/api/teams/my-teams', token);
+}
+
+export async function fetchTeamInvitations(token: string) {
+  return apiJson('/api/teams/invitations', token);
+}
+
+export async function respondToTeamInvitation(
+  invitationId: string,
+  accept: boolean,
+  token: string
+) {
+  return apiJson(`/api/teams/invitations/${invitationId}/respond`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ accept: String(accept) })
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: 'Request failed' }));
-    throw new Error(
-      Array.isArray(error.message) ? error.message.join(', ') : error.message || 'Request failed'
-    );
-  }
-  return response.json();
+}
+
+export async function createTeam(data: { eventId: string; name: string }, token: string) {
+  return apiJson('/api/teams', token, { method: 'POST', body: JSON.stringify(data) });
+}
+
+export async function inviteTeamMember(data: { teamId: string; email: string }, token: string) {
+  return apiJson('/api/teams/invite', token, {
+    method: 'POST',
+    body: JSON.stringify({ teamId: data.teamId, recipientEmail: data.email })
+  });
+}
+
+export async function leaveTeam(teamId: string, token: string) {
+  return apiJson(`/api/teams/${teamId}/leave`, token, { method: 'DELETE' });
 }
 
 export async function saveRegistrationForm(
@@ -149,67 +279,35 @@ export async function saveRegistrationForm(
       body: JSON.stringify(form)
     });
   } catch (error) {
-    if ((error as Error).message.includes('not found'))
+    if ((error as Error).message.toLowerCase().includes('not found')) {
       return apiJson('/api/registrations/forms', token, {
         method: 'POST',
         body: JSON.stringify({ eventId, ...form })
       });
+    }
     throw error;
   }
 }
 
-export async function fetchMyRegistrations(token: string) {
-  const response = await fetch(`${API_URL}/api/registrations/my-registrations`, {
-    headers: {
-      Authorization: `Bearer ${token}`
-    },
-    cache: 'no-store'
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch registrations');
-  }
-
-  return response.json();
+export async function fetchEventRegistrations(eventId: string, token: string) {
+  return apiJson(`/api/registrations/event/${eventId}`, token);
 }
 
-export async function fetchMyTeams(token: string) {
-  const response = await fetch(`${API_URL}/api/teams/my-teams`, {
-    headers: {
-      Authorization: `Bearer ${token}`
-    },
-    cache: 'no-store'
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch teams');
-  }
-
-  return response.json();
+export async function fetchEventTeams(eventId: string, token: string) {
+  return apiJson(`/api/teams/event/${eventId}`, token);
 }
 
-export async function fetchTeamInvitations(token: string) {
-  const response = await fetch(`${API_URL}/api/teams/invitations`, {
-    headers: {
-      Authorization: `Bearer ${token}`
-    },
-    cache: 'no-store'
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch invitations');
-  }
-
-  return response.json();
-}
-
-export async function respondToTeamInvitation(
-  invitationId: string,
-  accept: boolean,
+export async function downloadRegistrationExport(
+  eventId: string,
+  format: '' | 'xlsx' | 'pdf',
   token: string
-) {
-  return apiJson(`/api/teams/invitations/${invitationId}/respond`, token, {
-    method: 'PATCH',
-    body: JSON.stringify({ accept: String(accept) })
-  });
+): Promise<Blob> {
+  const response = await fetch(
+    apiUrl(`/api/registrations/event/${eventId}/export${format ? `/${format}` : ''}`),
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!response.ok) throw await parseError(response, 'Unable to download export');
+  return response.blob();
 }
+
+export { API_URL };

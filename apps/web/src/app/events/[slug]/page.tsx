@@ -13,10 +13,10 @@ export async function generateMetadata({
     const event = await fetchEventBySlug(slug);
     return {
       title: `${event.title} - GDG Aditya University`,
-      description: event.shortDescription || event.description,
+      description: event.shortDescription || event.description || undefined,
       openGraph: {
         title: event.title,
-        description: event.shortDescription || event.description,
+        description: event.shortDescription || event.description || undefined,
         images: event.coverImage ? [event.coverImage] : []
       }
     };
@@ -38,7 +38,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ sl
 
   const isRegistrationOpen = event.status === 'REGISTRATION_OPEN' || event.status === 'PUBLISHED';
   const confirmedCount = event._count?.registrations || 0;
-  const isFull = event.capacity && confirmedCount >= event.capacity;
+  const isFull = Boolean(event.capacity && confirmedCount >= event.capacity);
 
   return (
     <div className="min-h-screen bg-[#0a0f1e]">

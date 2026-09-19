@@ -5,8 +5,10 @@ import {
   createRegistration,
   cancelRegistration,
   fetchRegistrationForm,
+  getSessionToken,
   RegistrationField,
-  uploadRegistrationFile
+  uploadRegistrationFile,
+  fetchMyTeams
 } from '@/lib/api';
 
 type Value = string | boolean;
@@ -16,7 +18,12 @@ export default function EventRegistrationSection({
   isRegistrationOpen,
   isFull
 }: {
-  event: { id: string; fee?: number; registrationOpenAt?: string; registrationCloseAt?: string };
+  event: {
+    id: string;
+    fee?: number | string | null;
+    registrationOpenAt?: string | null;
+    registrationCloseAt?: string | null;
+  };
   isRegistrationOpen: boolean;
   isFull: boolean;
 }) {
@@ -26,12 +33,29 @@ export default function EventRegistrationSection({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [teams, setTeams] = useState<
+    { id: string; team: { id: string; eventId?: string; name: string; event?: { id: string } } }[]
+  >([]);
+  const [teamId, setTeamId] = useState('');
+  const [completed, setCompleted] = useState(false);
 
   async function openForm() {
     setMessage('');
     try {
       const form = await fetchRegistrationForm(event.id);
       setFields(form?.fields ?? []);
+      const memberships = await fetchMyTeams(getSessionToken()).catch(() => []);
+      setTeams(
+        (
+          memberships as {
+            id: string;
+            team: { id: string; name: string; eventId?: string; event?: { id: string } };
+          }[]
+        ).filter(
+          (membership) =>
+            membership.team.event?.id === event.id || membership.team.eventId === event.id
+        )
+      );
       setOpen(true);
     } catch (error) {
       setMessage((error as Error).message);
@@ -48,14 +72,30 @@ export default function EventRegistrationSection({
         return `${field.label} is required`;
       if (typeof value === 'string' && value) {
         const rules = field.validationRules;
-        if (field.fieldType === 'NUMBER' && Number.isNaN(Number(value)))
+        if (
+          field.fieldType === 'NUMBER' &&
+          (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()) ||
+            !Number.isFinite(Number(value)))
+        )
           return `${field.label} must be a number`;
-        if (rules?.min !== undefined && value.length < rules.min)
-          return `${field.label} is too short`;
-        if (rules?.max !== undefined && value.length > rules.max)
-          return `${field.label} is too long`;
-        if (rules?.pattern && !new RegExp(rules.pattern).test(value))
-          return `${field.label} has an invalid format`;
+        if (rules?.min !== undefined) {
+          const below =
+            field.fieldType === 'NUMBER' ? Number(value) < rules.min : value.length < rules.min;
+          if (below) return `${field.label} is below the minimum`;
+        }
+        if (rules?.max !== undefined) {
+          const above =
+            field.fieldType === 'NUMBER' ? Number(value) > rules.max : value.length > rules.max;
+          if (above) return `${field.label} exceeds the maximum`;
+        }
+        if (rules?.pattern) {
+          try {
+            if (!new RegExp(rules.pattern).test(value))
+              return `${field.label} has an invalid format`;
+          } catch {
+            return `${field.label} has invalid validation rules`;
+          }
+        }
       }
     }
     return null;
@@ -73,11 +113,12 @@ export default function EventRegistrationSection({
     let registrationId: string | undefined;
     let token = '';
     try {
-      token = localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
+      token = getSessionToken();
       if (!token) throw new Error('Please sign in to register');
       const registration = await createRegistration(
         {
           eventId: event.id,
+          ...(teamId ? { teamId } : {}),
           answers: fields
             .filter((field) => field.fieldType !== 'FILE_UPLOAD')
             .map((field) => ({
@@ -92,24 +133,36 @@ export default function EventRegistrationSection({
         },
         token
       );
-      registrationId = registration.id;
+      registrationId = (registration as { id: string }).id;
       await Promise.all(
         Object.entries(files).map(([fieldId, file]) =>
-          uploadRegistrationFile(registration.id, fieldId, file, token)
+          uploadRegistrationFile((registration as { id: string }).id, fieldId, file, token)
         )
       );
-      setMessage(`Registration confirmed. Your number is ${registration.registrationNumber}.`);
+      setMessage(
+        `Registration confirmed. Your number is ${(registration as { registrationNumber: string }).registrationNumber}.`
+      );
+      setCompleted(true);
     } catch (error) {
       if (registrationId && token) {
         await cancelRegistration(registrationId, token).catch(() => undefined);
+        setMessage(
+          `Registration was created, but file upload failed. The registration was cancelled. ${
+            (error as Error).message || ''
+          }`
+        );
+      } else {
+        setMessage((error as Error).message || 'Registration failed');
       }
-      setMessage((error as Error).message || 'Registration failed');
     } finally {
       setLoading(false);
     }
   }
 
-  if (isFull)
+  if (completed) {
+    return <Notice title="Registration complete" detail={message} color="green" />;
+  }
+  if (isFull) {
     return (
       <Notice
         title="Event full"
@@ -117,6 +170,7 @@ export default function EventRegistrationSection({
         color="red"
       />
     );
+  }
   if (!isRegistrationOpen)
     return (
       <Notice title="Registration not open" detail="Registration will open soon." color="yellow" />
@@ -148,11 +202,33 @@ export default function EventRegistrationSection({
                 value={values[field.id]}
                 onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))}
                 onFile={(file) =>
-                  setFiles((current) => (file ? { ...current, [field.id]: file } : current))
+                  setFiles((current) => {
+                    if (file) return { ...current, [field.id]: file };
+                    const next = { ...current };
+                    delete next[field.id];
+                    return next;
+                  })
                 }
               />
             ))
           )}
+          {teams.length ? (
+            <label className="block text-sm text-white">
+              Team registration (optional)
+              <select
+                className="mt-1 w-full rounded bg-gray-800 p-2 text-white"
+                value={teamId}
+                onChange={(e) => setTeamId(e.target.value)}
+              >
+                <option value="">Register individually</option>
+                {teams.map((membership) => (
+                  <option key={membership.team.id} value={membership.team.id}>
+                    {membership.team.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {message ? (
             <p
               role="status"
@@ -261,13 +337,23 @@ function Notice({
 }: {
   title: string;
   detail: string;
-  color: 'red' | 'yellow';
+  color: 'red' | 'yellow' | 'green';
 }) {
   return (
     <div
-      className={`rounded-lg border p-4 text-center ${color === 'red' ? 'border-red-500/30 bg-red-500/10' : 'border-yellow-500/30 bg-yellow-500/10'}`}
+      className={`rounded-lg border p-4 text-center ${
+        color === 'red'
+          ? 'border-red-500/30 bg-red-500/10'
+          : color === 'green'
+            ? 'border-green-500/30 bg-green-500/10'
+            : 'border-yellow-500/30 bg-yellow-500/10'
+      }`}
     >
-      <p className={`font-semibold text-${color}-400`}>{title}</p>
+      <p
+        className={`font-semibold ${color === 'red' ? 'text-red-400' : color === 'green' ? 'text-green-400' : 'text-yellow-400'}`}
+      >
+        {title}
+      </p>
       <p className="mt-1 text-sm text-gray-400">{detail}</p>
     </div>
   );

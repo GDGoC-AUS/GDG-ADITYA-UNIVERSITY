@@ -1,39 +1,42 @@
 'use client';
-import { use, useState, useEffect } from 'react';
 
-export default function TeamsPage({ params }: { params: Promise<{ id: string }> }) {
+import { use, useEffect, useState } from 'react';
+import { fetchEventTeams, getSessionToken } from '@/lib/api';
+
+type Team = { id: string; name: string; members?: { user?: { name: string; email: string } }[] };
+
+export default function EventTeamsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const [teams, setTeams] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [error, setError] = useState('');
-
   useEffect(() => {
-    fetch(`/api/teams/event/${id}`, {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('sessionToken') || localStorage.getItem('token') || ''}`
-      }
-    })
-      .then(async (r) => {
-        if (!r.ok) throw new Error('Failed');
-        setTeams(await r.json());
-      })
-      .catch((e: any) => setError(e.message))
-      .finally(() => setLoading(false));
+    void fetchEventTeams(id, getSessionToken())
+      .then((data) => setTeams(data as Team[]))
+      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Unable to load teams.'));
   }, [id]);
-
-  if (loading) return <div>Loading...</div>;
-  if (error) return <div>{error}</div>;
+  if (error) return <main className="p-8 text-red-700">{error}</main>;
   return (
-    <div>
-      <h1>Teams for Event {id}</h1>
-      {teams.length === 0 && <p>No teams yet.</p>}
-      <ul>
-        {teams.map((t: any) => (
-          <li key={t.id}>
-            {t.name} - {t.memberCount} members
-          </li>
-        ))}
-      </ul>
-    </div>
+    <main className="mx-auto max-w-6xl space-y-6 p-8">
+      <h1 className="text-3xl font-bold">Teams</h1>
+      {!teams.length ? (
+        <p>No teams have been created.</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {teams.map((team) => (
+            <article className="rounded border p-4" key={team.id}>
+              <h2 className="font-semibold">{team.name}</h2>
+              <p>{team.members?.length || 0} members</p>
+              <ul className="mt-2 text-sm">
+                {team.members?.map((member) => (
+                  <li key={member.user?.email}>
+                    {member.user?.name} ({member.user?.email})
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      )}
+    </main>
   );
 }
