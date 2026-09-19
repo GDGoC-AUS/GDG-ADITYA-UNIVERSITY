@@ -1,72 +1,119 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  archiveEvent,
+  fetchManagementEvents,
+  getSessionToken,
+  updateEventStatus,
+  ApiEvent
+} from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
 export default function AdminEventsPage() {
-  const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const [events, setEvents] = useState<ApiEvent[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [message, setMessage] = useState('');
 
+  async function load() {
+    setState('loading');
+    try {
+      setEvents(await fetchManagementEvents(getSessionToken()));
+      setState('ready');
+    } catch {
+      setState('error');
+    }
+  }
   useEffect(() => {
-    fetch('/api/events/management', {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('sessionToken') || localStorage.getItem('token') || ''}`
-      }
-    })
-      .then(async (r) => {
-        if (!r.ok) {
-          if (r.status === 401 || r.status === 403) setError('Unauthorized');
-          else setError('Failed to load events');
-          setLoading(false);
-          return;
-        }
-        const data = await r.json();
-        setEvents(data);
-        setLoading(false);
-      })
-      .catch(() => {
-        setError('Failed to load events');
-        setLoading(false);
-      });
+    void load();
   }, []);
 
-  if (loading) return <div>Loading...</div>;
-  if (error) return <div>{error}</div>;
-  if (!events.length)
-    return (
-      <div>
-        No events found.{' '}
-        <button onClick={() => router.push('/admin/events/new')}>Create Event</button>
-      </div>
-    );
+  async function changeStatus(event: ApiEvent, status: string) {
+    try {
+      await updateEventStatus(event.id, status, getSessionToken());
+      await load();
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to update event.');
+    }
+  }
 
+  async function archive(id: string) {
+    if (!window.confirm('Archive this event?')) return;
+    try {
+      await archiveEvent(id, getSessionToken());
+      await load();
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to archive event.');
+    }
+  }
+
+  if (state === 'loading') return <main className="p-8">Loading events…</main>;
+  if (state === 'error')
+    return (
+      <main className="p-8">
+        <p>Unable to load events.</p>
+        <button onClick={() => void load()}>Retry</button>
+      </main>
+    );
   return (
-    <div>
-      <h1>Manage Events</h1>
-      <button onClick={() => router.push('/admin/events/new')}>New Event</button>
-      <table>
-        <thead>
-          <tr>
-            <th>Title</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {events.map((e: any) => (
-            <tr key={e.id}>
-              <td>{e.title}</td>
-              <td>{e.status}</td>
-              <td>
-                <button onClick={() => router.push(`/admin/events/${e.id}`)}>View</button>
-                <button onClick={() => router.push(`/admin/events/${e.id}/edit`)}>Edit</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <main className="mx-auto max-w-6xl space-y-6 p-8">
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold">Manage events</h1>
+        <button
+          className="rounded bg-blue-600 px-4 py-2 text-white"
+          onClick={() => router.push('/admin/events/new')}
+        >
+          New event
+        </button>
+      </div>
+      {message ? <p className="rounded bg-red-50 p-3 text-red-700">{message}</p> : null}
+      {!events.length ? (
+        <p>No events found.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr>
+                <th className="border p-2">Title</th>
+                <th className="border p-2">Type</th>
+                <th className="border p-2">Status</th>
+                <th className="border p-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((event) => (
+                <tr key={event.id}>
+                  <td className="border p-2">{event.title}</td>
+                  <td className="border p-2">{event.eventType}</td>
+                  <td className="border p-2">{event.status}</td>
+                  <td className="space-x-2 border p-2">
+                    <button onClick={() => router.push(`/admin/events/${event.id}`)}>View</button>
+                    <button onClick={() => router.push(`/admin/events/${event.id}/edit`)}>
+                      Edit
+                    </button>
+                    <button
+                      onClick={() =>
+                        void changeStatus(
+                          event,
+                          event.status === 'REGISTRATION_OPEN'
+                            ? 'REGISTRATION_CLOSED'
+                            : 'REGISTRATION_OPEN'
+                        )
+                      }
+                    >
+                      {event.status === 'REGISTRATION_OPEN' ? 'Close' : 'Open'}
+                    </button>
+                    <button className="text-red-700" onClick={() => void archive(event.id)}>
+                      Archive
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </main>
   );
 }

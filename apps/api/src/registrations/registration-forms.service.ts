@@ -12,9 +12,6 @@ import { UserRole } from '@gdg/types';
 export class RegistrationFormsService {
   constructor(private prisma: PrismaService) {}
 
-  /**
-   * Create registration form for an event
-   */
   private isSafePattern(pattern: string): boolean {
     if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) return false;
     if (/(\([^)]*[+*][^)]*\))[+*]/.test(pattern)) return false;
@@ -30,14 +27,41 @@ export class RegistrationFormsService {
 
   private validateFields(fields?: CreateRegistrationFormDto['fields']): void {
     if (!fields) return;
+    const orders = new Set<number>();
     for (const field of fields) {
-      const pattern = (field.validationRules as { pattern?: unknown })?.pattern;
-      if (typeof pattern === 'string' && !this.isSafePattern(pattern)) {
-        throw new BadRequestException(`Invalid validation pattern for field "${field.label}"`);
+      if (!field.label.trim())
+        throw new BadRequestException('Registration field labels are required');
+      if (orders.has(field.sortOrder))
+        throw new BadRequestException('Registration field order must be unique');
+      orders.add(field.sortOrder);
+      if (
+        (field.fieldType === 'DROPDOWN' || field.fieldType === 'RADIO') &&
+        (!field.options?.length || new Set(field.options).size !== field.options.length)
+      ) {
+        throw new BadRequestException(`${field.fieldType} fields require unique options`);
+      }
+      if (field.fieldType !== 'DROPDOWN' && field.fieldType !== 'RADIO' && field.options?.length) {
+        throw new BadRequestException('Options are only supported for dropdown and radio fields');
+      }
+      if (
+        field.validationRules?.min !== undefined &&
+        field.validationRules?.max !== undefined &&
+        field.validationRules.min > field.validationRules.max
+      ) {
+        throw new BadRequestException('Validation minimum cannot exceed maximum');
+      }
+      if (field.validationRules?.pattern !== undefined) {
+        const pattern = field.validationRules.pattern as unknown as string;
+        if (typeof pattern === 'string' && !this.isSafePattern(pattern)) {
+          throw new BadRequestException(`Invalid validation pattern for field "${field.label}"`);
+        }
       }
     }
   }
 
+  /**
+   * Create registration form for an event
+   */
   async create(dto: CreateRegistrationFormDto, userId: string, userRole: UserRole): Promise<any> {
     this.validateFields(dto.fields);
     // Check event exists and user has permission
@@ -111,7 +135,9 @@ export class RegistrationFormsService {
     userId: string,
     userRole: UserRole
   ): Promise<any> {
-    this.validateFields(dto.fields as CreateRegistrationFormDto['fields']);
+    if (dto.fields) {
+      this.validateFields(dto.fields as CreateRegistrationFormDto['fields']);
+    }
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
       select: { id: true, organizerId: true }

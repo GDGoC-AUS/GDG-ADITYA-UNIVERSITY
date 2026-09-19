@@ -7,9 +7,11 @@ export function createClient(request: NextRequest) {
   });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseAnonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
   // Gracefully handle missing Supabase configuration (e.g. local dev without env)
+  // Edge-safe: no Node APIs, no eval, no non-null assertion that would throw in Edge runtime
   if (!supabaseUrl || !supabaseAnonKey) {
     return {
       supabase: null as unknown as ReturnType<typeof createServerClient>,
