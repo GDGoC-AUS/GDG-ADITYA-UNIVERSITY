@@ -9,15 +9,23 @@ export enum UserRole {
   ORGANIZER = 'ORGANIZER'
 }
 
-export enum EventStatus {
-  DRAFT = 'DRAFT',
-  PUBLISHED = 'PUBLISHED',
-  REGISTRATION_OPEN = 'REGISTRATION_OPEN',
-  REGISTRATION_CLOSED = 'REGISTRATION_CLOSED',
-  ONGOING = 'ONGOING',
-  COMPLETED = 'COMPLETED',
-  CANCELLED = 'CANCELLED'
-}
+// IMPORTANT: EventStatus intentionally mirrors the Prisma-generated enum
+// (`$Enums.EventStatus` from @prisma/client) using the same const-object +
+// string-literal-union shape Prisma emits. TypeScript string enums are nominal:
+// a real `enum` here would reject Prisma-loaded values (e.g. `event.status`)
+// wherever the shared `EventStatus` type is expected, even with identical
+// members. Keep this declaration structurally identical to prisma/schema.prisma.
+export const EventStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  REGISTRATION_OPEN: 'REGISTRATION_OPEN',
+  REGISTRATION_CLOSED: 'REGISTRATION_CLOSED',
+  ONGOING: 'ONGOING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED'
+} as const;
+
+export type EventStatus = (typeof EventStatus)[keyof typeof EventStatus];
 
 export enum EventMode {
   ONLINE = 'ONLINE',
