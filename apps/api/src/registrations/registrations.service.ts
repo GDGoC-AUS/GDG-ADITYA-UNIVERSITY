@@ -7,22 +7,20 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRegistrationDto } from './dto/create-registration.dto';
-import { EventStatus, RegistrationStatus, UserRole, Prisma } from '@prisma/client';
+import { EventStatus, RegistrationStatus, UserRole } from '@gdg/types';
 import { FinalizeRegistrationFileDto } from './dto/create-registration.dto';
 import { EmailService } from '../auth/email.service';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 
-type RegistrationFieldForValidation = Prisma.RegistrationFieldGetPayload<{
-  select: {
-    id: true;
-    label: true;
-    fieldType: true;
-    isRequired: true;
-    options: true;
-    validationRules: true;
-  };
-}>;
+type RegistrationFieldForValidation = {
+  id: string;
+  label: string;
+  fieldType: string;
+  isRequired: boolean;
+  options: unknown;
+  validationRules: unknown;
+};
 type RegistrationAnswerInput = CreateRegistrationDto['answers'][number];
 
 @Injectable()
@@ -34,7 +32,7 @@ export class RegistrationsService {
 
   private async generateRegistrationNumber(
     eventId: string,
-    client: Prisma.TransactionClient = this.prisma
+    client: any = this.prisma
   ): Promise<string> {
     const event = await client.event.findUnique({
       where: { id: eventId },
@@ -119,7 +117,7 @@ export class RegistrationsService {
       }
 
       const options = Array.isArray(field.options)
-        ? field.options.filter((option): option is string => typeof option === 'string')
+        ? field.options.filter((option: any): option is string => typeof option === 'string')
         : [];
       if (
         (field.fieldType === 'DROPDOWN' || field.fieldType === 'RADIO') &&
@@ -154,9 +152,16 @@ export class RegistrationsService {
           }
         }
         if (rules.pattern !== undefined) {
+          if (!this.isSafePattern(rules.pattern)) {
+            throw new BadRequestException(`Field "${field.label}" has invalid validation rules`);
+          }
+          if (value.length > 2000) {
+            throw new BadRequestException(`Field "${field.label}" exceeds maximum length`);
+          }
           let matches = false;
           try {
-            matches = new RegExp(rules.pattern).test(value);
+            const safeValue = value.slice(0, 2000);
+            matches = new RegExp(rules.pattern).test(safeValue);
           } catch {
             throw new BadRequestException(`Field "${field.label}" has invalid validation rules`);
           }
@@ -175,7 +180,7 @@ export class RegistrationsService {
     );
   }
 
-  private getValidationRules(value: Prisma.JsonValue | null): {
+  private getValidationRules(value: unknown): {
     min?: number;
     max?: number;
     pattern?: string;
@@ -191,11 +196,28 @@ export class RegistrationsService {
     };
   }
 
+  private isSafePattern(pattern: string): boolean {
+    if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) {
+      return false;
+    }
+    if (/(\([^)]*[+*][^)]*\))[+*]/.test(pattern)) {
+      return false;
+    }
+    const quantifierCount = (pattern.match(/[+*{]/g) || []).length;
+    if (quantifierCount > 10) {
+      return false;
+    }
+    try {
+      void new RegExp(pattern);
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
   private isRetryableTransactionError(error: unknown): boolean {
-    return (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      (error.code === 'P2034' || error.code === 'P2002')
-    );
+    const e = error as { code?: string; name?: string };
+    return Boolean(e && (e.code === 'P2034' || e.code === 'P2002'));
   }
 
   /**
@@ -206,7 +228,7 @@ export class RegistrationsService {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         registration = await this.prisma.$transaction(
-          async (tx) => {
+          async (tx: any) => {
             // Fetch event with lock
             const event = await tx.event.findUnique({
               where: { id: dto.eventId },
@@ -283,7 +305,7 @@ export class RegistrationsService {
               }
 
               // Check if user is a member
-              const isMember = team.members.some((m) => m.userId === userId);
+              const isMember = team.members.some((m: any) => m.userId === userId);
               if (!isMember) {
                 throw new BadRequestException('You are not a member of this team');
               }
@@ -324,7 +346,7 @@ export class RegistrationsService {
             // Save answers
             if (dto.answers.length > 0) {
               await tx.registrationAnswer.createMany({
-                data: dto.answers.map((answer) => ({
+                data: dto.answers.map((answer: any) => ({
                   registrationId: registration.id,
                   fieldId: answer.fieldId,
                   value: answer.value
@@ -355,7 +377,7 @@ export class RegistrationsService {
             return result;
           },
           {
-            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            isolationLevel: 'Serializable' as unknown as never,
             timeout: 10000
           }
         );
@@ -396,7 +418,7 @@ export class RegistrationsService {
     });
     if (!registration || registration.userId !== userId)
       throw new ForbiddenException('You do not have permission to upload this file');
-    const field = registration.event.registrationForm?.fields.find((item) => item.id === fieldId);
+    const field = registration.event.registrationForm?.fields.find((item: any) => item.id === fieldId);
     if (!field || field.fieldType !== 'FILE_UPLOAD')
       throw new BadRequestException('This is not a file upload field');
   }

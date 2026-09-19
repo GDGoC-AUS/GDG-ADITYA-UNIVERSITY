@@ -17,8 +17,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { UserRole } from '@gdg/types';
-import { EventStatus } from '@prisma/client';
+import { UserRole, EventStatus } from '@gdg/types';
 import { StorageService } from '../storage/storage.service';
 import { AuthUser } from '../auth/auth.service';
 

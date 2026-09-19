@@ -38,6 +38,19 @@ export default function EventRegistrationSection({
     }
   }
 
+  function isSafePattern(pattern: string): boolean {
+    if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) return false;
+    if (/(\([^)]*[+*][^)]*\))[+*]/.test(pattern)) return false;
+    const quantifierCount = (pattern.match(/[+*{]/g) || []).length;
+    if (quantifierCount > 10) return false;
+    try {
+      void new RegExp(pattern);
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
   function validate(): string | null {
     for (const field of fields) {
       const value = values[field.id];
@@ -54,8 +67,16 @@ export default function EventRegistrationSection({
           return `${field.label} is too short`;
         if (rules?.max !== undefined && value.length > rules.max)
           return `${field.label} is too long`;
-        if (rules?.pattern && !new RegExp(rules.pattern).test(value))
-          return `${field.label} has an invalid format`;
+        if (rules?.pattern) {
+          if (!isSafePattern(rules.pattern)) return `${field.label} has an invalid format`;
+          if (value.length > 2000) return `${field.label} is too long`;
+          try {
+            if (!new RegExp(rules.pattern).test(value.slice(0, 2000)))
+              return `${field.label} has an invalid format`;
+          } catch {
+            return `${field.label} has an invalid format`;
+          }
+        }
       }
     }
     return null;

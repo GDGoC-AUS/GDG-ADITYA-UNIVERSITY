@@ -32,6 +32,7 @@ export class RegistrationValidationRulesDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   pattern?: string;
 }
 

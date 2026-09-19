@@ -15,7 +15,31 @@ export class RegistrationFormsService {
   /**
    * Create registration form for an event
    */
+  private isSafePattern(pattern: string): boolean {
+    if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) return false;
+    if (/(\([^)]*[+*][^)]*\))[+*]/.test(pattern)) return false;
+    const quantifierCount = (pattern.match(/[+*{]/g) || []).length;
+    if (quantifierCount > 10) return false;
+    try {
+      void new RegExp(pattern);
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  private validateFields(fields?: CreateRegistrationFormDto['fields']): void {
+    if (!fields) return;
+    for (const field of fields) {
+      const pattern = (field.validationRules as { pattern?: unknown })?.pattern;
+      if (typeof pattern === 'string' && !this.isSafePattern(pattern)) {
+        throw new BadRequestException(`Invalid validation pattern for field "${field.label}"`);
+      }
+    }
+  }
+
   async create(dto: CreateRegistrationFormDto, userId: string, userRole: UserRole): Promise<any> {
+    this.validateFields(dto.fields);
     // Check event exists and user has permission
     const event = await this.prisma.event.findUnique({
       where: { id: dto.eventId },
@@ -40,7 +64,7 @@ export class RegistrationFormsService {
     }
 
     // Create form and fields in transaction
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx: any) => {
       const form = await tx.registrationForm.create({
         data: {
           eventId: dto.eventId,
@@ -87,6 +111,7 @@ export class RegistrationFormsService {
     userId: string,
     userRole: UserRole
   ): Promise<any> {
+    this.validateFields(dto.fields as CreateRegistrationFormDto['fields']);
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
       select: { id: true, organizerId: true }
@@ -108,7 +133,7 @@ export class RegistrationFormsService {
       throw new NotFoundException('Registration form not found');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx: any) => {
       // Update form metadata
       const updated = await tx.registrationForm.update({
         where: { id: form.id },

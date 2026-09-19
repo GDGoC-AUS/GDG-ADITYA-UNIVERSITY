@@ -166,10 +166,13 @@ describe('RegistrationsService concurrency', () => {
   });
 
   it('retries a serializable transaction conflict', async () => {
-    const conflict = new Prisma.PrismaClientKnownRequestError('serialization conflict', {
-      code: 'P2034',
-      clientVersion: '6.4.1'
-    });
+    const PrismaError = (Prisma as any)?.PrismaClientKnownRequestError;
+    const conflict = PrismaError
+      ? new PrismaError('serialization conflict', {
+          code: 'P2034',
+          clientVersion: '6.4.1'
+        })
+      : Object.assign(new Error('serialization conflict'), { code: 'P2034', clientVersion: '6.4.1' });
     prisma.$transaction
       .mockRejectedValueOnce(conflict)
       .mockImplementationOnce(async (callback: (tx: unknown) => unknown) => callback(transaction));
@@ -200,10 +203,13 @@ describe('RegistrationsService concurrency', () => {
     );
     prisma.$transaction.mockImplementationOnce(async (callback: (tx: unknown) => unknown) => {
       await callback(transaction);
-      throw new Prisma.PrismaClientKnownRequestError('unique conflict', {
-        code: 'P2002',
-        clientVersion: '6.4.1'
-      });
+      const PrismaError = (Prisma as any)?.PrismaClientKnownRequestError;
+      throw PrismaError
+        ? new PrismaError('unique conflict', {
+            code: 'P2002',
+            clientVersion: '6.4.1'
+          })
+        : Object.assign(new Error('unique conflict'), { code: 'P2002', clientVersion: '6.4.1' });
     });
 
     await expect(service.create({ eventId: 'event-1', answers: [] }, 'user-1')).rejects.toThrow(

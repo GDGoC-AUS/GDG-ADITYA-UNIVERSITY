@@ -7,8 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventDto, CreateEventLinkDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
-import { EventMode, EventStatus, Prisma } from '@prisma/client';
-import { UserRole } from '@gdg/types';
+import { EventMode, EventStatus, UserRole } from '@gdg/types';
 import { StorageService } from '../storage/storage.service';
 
 @Injectable()
@@ -125,7 +124,7 @@ export class EventsService {
     this.validateModeFields(dto.mode, dto.venueId, dto.links || []);
 
     // Create event in transaction
-    const event = await this.prisma.$transaction(async (tx) => {
+    const event = await this.prisma.$transaction(async (tx: any) => {
       const created = await tx.event.create({
         data: {
           title: dto.title,
@@ -139,7 +138,7 @@ export class EventsService {
           registrationCloseAt: dto.registrationCloseAt,
           capacity: dto.capacity,
           capacityType: dto.capacityType || 'PARTICIPANTS',
-          fee: dto.fee ? new Prisma.Decimal(dto.fee) : null,
+          fee: dto.fee ? (dto.fee as unknown as never) : null,
           currency: dto.currency || 'INR',
           isFeatured: dto.isFeatured || false,
           coverImage: dto.coverImage,
@@ -223,7 +222,7 @@ export class EventsService {
         }),
         ...(dto.capacity !== undefined && { capacity: dto.capacity }),
         ...(dto.capacityType && { capacityType: dto.capacityType }),
-        ...(dto.fee !== undefined && { fee: dto.fee ? new Prisma.Decimal(dto.fee) : null }),
+        ...(dto.fee !== undefined && { fee: dto.fee ? (dto.fee as unknown as never) : null }),
         ...(dto.currency && { currency: dto.currency }),
         ...(dto.isFeatured !== undefined && { isFeatured: dto.isFeatured }),
         ...(dto.coverImage !== undefined && { coverImage: dto.coverImage }),
@@ -318,7 +317,7 @@ export class EventsService {
     const limit = Math.min(50, Math.max(1, params.limit || 20));
     const skip = (page - 1) * limit;
 
-    const where: Prisma.EventWhereInput = {
+    const where: any = {
       archivedAt: null
     };
 
@@ -409,7 +408,7 @@ export class EventsService {
    * Get events for management (organizer/admin)
    */
   async findForManagement(userId: string, userRole: UserRole): Promise<any[]> {
-    const where: Prisma.EventWhereInput =
+    const where: any =
       userRole === UserRole.ADMIN
         ? { archivedAt: null }
         : { organizerId: userId, archivedAt: null };
@@ -501,7 +500,7 @@ export class EventsService {
     // Validate status transition
     this.validateStatusTransition(event.status, newStatus);
 
-    const updateData: Prisma.EventUpdateInput = {
+    const updateData: any = {
       status: newStatus
     };
 
