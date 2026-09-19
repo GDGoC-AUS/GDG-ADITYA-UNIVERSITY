@@ -12,7 +12,21 @@ import { UserRole } from '@gdg/types';
 export class RegistrationFormsService {
   constructor(private prisma: PrismaService) {}
 
-  private validateFields(fields: CreateRegistrationFormDto['fields']): void {
+  private isSafePattern(pattern: string): boolean {
+    if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) return false;
+    if (/(\([^)]*[+*][^)]*\))[+*]/.test(pattern)) return false;
+    const quantifierCount = (pattern.match(/[+*{]/g) || []).length;
+    if (quantifierCount > 10) return false;
+    try {
+      void new RegExp(pattern);
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  private validateFields(fields?: CreateRegistrationFormDto['fields']): void {
+    if (!fields) return;
     const orders = new Set<number>();
     for (const field of fields) {
       if (!field.label.trim())
@@ -37,10 +51,9 @@ export class RegistrationFormsService {
         throw new BadRequestException('Validation minimum cannot exceed maximum');
       }
       if (field.validationRules?.pattern !== undefined) {
-        try {
-          new RegExp(field.validationRules.pattern);
-        } catch {
-          throw new BadRequestException(`Invalid pattern for field "${field.label}"`);
+        const pattern = field.validationRules.pattern as unknown as string;
+        if (typeof pattern === 'string' && !this.isSafePattern(pattern)) {
+          throw new BadRequestException(`Invalid validation pattern for field "${field.label}"`);
         }
       }
     }
@@ -75,7 +88,7 @@ export class RegistrationFormsService {
     }
 
     // Create form and fields in transaction
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx: any) => {
       const form = await tx.registrationForm.create({
         data: {
           eventId: dto.eventId,
@@ -122,7 +135,9 @@ export class RegistrationFormsService {
     userId: string,
     userRole: UserRole
   ): Promise<any> {
-    if (dto.fields) this.validateFields(dto.fields);
+    if (dto.fields) {
+      this.validateFields(dto.fields as CreateRegistrationFormDto['fields']);
+    }
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
       select: { id: true, organizerId: true }
@@ -144,7 +159,7 @@ export class RegistrationFormsService {
       throw new NotFoundException('Registration form not found');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx: any) => {
       // Update form metadata
       const updated = await tx.registrationForm.update({
         where: { id: form.id },

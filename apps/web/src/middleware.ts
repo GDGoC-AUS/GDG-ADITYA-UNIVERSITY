@@ -1,11 +1,38 @@
-import { type NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 import { createClient } from '@/utils/supabase/middleware';
 
 export async function middleware(request: NextRequest) {
   const { supabase, supabaseResponse } = createClient(request);
 
-  await supabase.auth.getUser();
+  if (supabase) {
+    try {
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
+
+      const pathname = request.nextUrl.pathname;
+      const isAdminRoute = pathname.startsWith('/admin');
+      const isAdminLogin = pathname === '/admin/login';
+      const isDashboard = pathname.startsWith('/dashboard');
+      const isPublicAuth = pathname === '/login' || pathname === '/verify-otp';
+
+      // Protect admin routes (except login) and dashboard
+      if ((isAdminRoute && !isAdminLogin) || isDashboard) {
+        if (!user) {
+          const redirectUrl = isAdminRoute ? '/admin/login' : '/login';
+          return NextResponse.redirect(new URL(redirectUrl, request.url));
+        }
+      }
+
+      // Prevent authenticated users from accessing login pages (optional, retain protection)
+      if (isPublicAuth && user) {
+        // Allow to stay, but could redirect to dashboard
+      }
+    } catch {
+      // Supabase not configured or network unavailable — continue without auth refresh
+    }
+  }
 
   return supabaseResponse;
 }

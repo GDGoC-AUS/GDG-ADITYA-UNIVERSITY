@@ -75,7 +75,9 @@ describe('TeamsService concurrency and authorization', () => {
 
     expect(prisma.$transaction).toHaveBeenCalledWith(
       expect.any(Function),
-      expect.objectContaining({ isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+      expect.objectContaining({
+        isolationLevel: (Prisma as any)?.TransactionIsolationLevel?.Serializable ?? 'Serializable'
+      })
     );
     expect(tx.$executeRaw).toHaveBeenCalled();
     expect(tx.team.count).toHaveBeenCalledWith({ where: { eventId: 'event-1' } });

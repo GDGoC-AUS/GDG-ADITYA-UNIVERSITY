@@ -7,9 +7,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTeamDto, InviteTeamMemberDto } from './dto/team.dto';
-import { TeamMemberRole, InvitationStatus, Prisma } from '@prisma/client';
+import { TeamMemberRole, InvitationStatus, UserRole } from '@gdg/types';
 import { EmailService } from '../auth/email.service';
-import { UserRole } from '@gdg/types';
 
 @Injectable()
 export class TeamsService {
@@ -25,7 +24,7 @@ export class TeamsService {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         return await this.prisma.$transaction(
-          async (tx) => {
+          async (tx: any) => {
             const event = await tx.event.findUnique({
               where: { id: dto.eventId },
               select: {
@@ -88,16 +87,13 @@ export class TeamsService {
             });
           },
           {
-            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+            isolationLevel: 'Serializable' as unknown as never,
             timeout: 10000
           }
         );
       } catch (error) {
-        if (
-          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-          !['P2002', 'P2034'].includes(error.code) ||
-          attempt === 3
-        ) {
+        const e = error as { code?: string };
+        if (!e || !['P2002', 'P2034'].includes(e.code || '') || attempt === 3) {
           throw error;
         }
         await new Promise((resolve) => setTimeout(resolve, attempt * 25));
@@ -238,7 +234,7 @@ export class TeamsService {
     }
 
     // Check if sender is team leader
-    const senderMembership = team.members.find((m) => m.userId === senderId);
+    const senderMembership = team.members.find((m: any) => m.userId === senderId);
     if (!senderMembership || senderMembership.role !== TeamMemberRole.LEADER) {
       throw new ForbiddenException('Only team leaders can invite members');
     }
@@ -253,7 +249,7 @@ export class TeamsService {
     }
 
     // Check if recipient is already a member
-    const existingMember = team.members.find((m) => m.userId === recipient.id);
+    const existingMember = team.members.find((m: any) => m.userId === recipient.id);
     if (existingMember) {
       throw new BadRequestException('This user is already a team member');
     }
@@ -335,7 +331,8 @@ export class TeamsService {
         }
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const e = error as { code?: string };
+      if (e?.code === 'P2002') {
         throw new ConflictException('An invitation to this user is already pending');
       }
       throw error;
@@ -445,7 +442,7 @@ export class TeamsService {
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         try {
           return await this.prisma.$transaction(
-            async (tx) => {
+            async (tx: any) => {
               await tx.$executeRaw`
                 SELECT pg_advisory_xact_lock(hashtext(${`team-members:${invitation.teamId}`}))
               `;
@@ -504,16 +501,13 @@ export class TeamsService {
               });
             },
             {
-              isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+              isolationLevel: 'Serializable' as unknown as never,
               timeout: 10000
             }
           );
         } catch (error) {
-          if (
-            !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-            !['P2002', 'P2034'].includes(error.code) ||
-            attempt === 3
-          ) {
+          const e = error as { code?: string };
+          if (!e || !['P2002', 'P2034'].includes(e.code || '') || attempt === 3) {
             throw error;
           }
           await new Promise((resolve) => setTimeout(resolve, attempt * 25));
@@ -549,7 +543,7 @@ export class TeamsService {
       throw new NotFoundException('Team not found');
     }
 
-    const membership = team.members.find((m) => m.userId === userId);
+    const membership = team.members.find((m: any) => m.userId === userId);
     if (!membership) {
       throw new BadRequestException('You are not a member of this team');
     }
@@ -592,12 +586,12 @@ export class TeamsService {
       throw new NotFoundException('Team not found');
     }
 
-    const leaderMembership = team.members.find((m) => m.userId === leaderId);
+    const leaderMembership = team.members.find((m: any) => m.userId === leaderId);
     if (!leaderMembership || leaderMembership.role !== TeamMemberRole.LEADER) {
       throw new ForbiddenException('Only team leaders can remove members');
     }
 
-    const memberToRemove = team.members.find((m) => m.userId === memberId);
+    const memberToRemove = team.members.find((m: any) => m.userId === memberId);
     if (!memberToRemove) {
       throw new NotFoundException('Member not found in this team');
     }

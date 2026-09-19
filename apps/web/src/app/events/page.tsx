@@ -7,12 +7,35 @@ export default async function EventsPage({
   searchParams: Promise<{ search?: string; type?: string; mode?: string; page?: string }>;
 }) {
   const params = await searchParams;
-  const data = await fetchEvents({
-    search: params.search,
-    eventType: params.type,
-    mode: params.mode,
-    page: params.page ? parseInt(params.page) : 1
-  });
+  let data: { events: any[]; pagination: { pages: number; page: number } } | null = null;
+  let fetchError: string | null = null;
+  try {
+    data = await fetchEvents({
+      search: params.search,
+      eventType: params.type,
+      mode: params.mode,
+      page: params.page ? parseInt(params.page) : 1
+    });
+  } catch (error) {
+    fetchError = (error as Error).message || 'Unable to load events';
+  }
+
+  if (fetchError || !data) {
+    return (
+      <div className="min-h-screen bg-[#0a0f1e]">
+        <div className="bg-gradient-to-b from-[#151b2e] to-[#0a0f1e] border-b border-gray-800">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+            <h1 className="text-4xl font-bold text-white mb-4">Explore Events</h1>
+            <p className="text-gray-400 text-lg">Discover upcoming workshops, hackathons, and tech talks</p>
+          </div>
+        </div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center">
+          <p className="text-amber-400 text-lg">We could not load events right now. Please try again later.</p>
+          <p className="text-gray-500 text-sm mt-2">{fetchError}</p>
+        </div>
+      </div>
+    );
+  }
 
   const { events, pagination } = data;
 

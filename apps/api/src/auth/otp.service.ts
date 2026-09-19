@@ -76,7 +76,7 @@ export class OtpService {
    * Verify OTP code
    */
   async verify(userId: string, code: string): Promise<boolean> {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx: any) => {
       const otpRecords = await tx.$queryRaw<Array<{ id: string; code: string; attempts: number }>>`
         SELECT id, code, attempts
         FROM otp_codes
