@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 export function createClient(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
-    request,
+    request
   });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -15,7 +15,7 @@ export function createClient(request: NextRequest) {
   if (!supabaseUrl || !supabaseAnonKey) {
     return {
       supabase: null as unknown as ReturnType<typeof createServerClient>,
-      supabaseResponse,
+      supabaseResponse
     };
   }
 
@@ -27,13 +27,13 @@ export function createClient(request: NextRequest) {
       setAll(cookiesToSet) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
         supabaseResponse = NextResponse.next({
-          request,
+          request
         });
         cookiesToSet.forEach(({ name, value, options }) =>
           supabaseResponse.cookies.set(name, value, options)
         );
-      },
-    },
+      }
+    }
   });
 
   return { supabase, supabaseResponse };
