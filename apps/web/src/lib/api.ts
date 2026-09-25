@@ -317,4 +317,85 @@ export async function downloadRegistrationExport(
   return response.blob();
 }
 
+// Phase 7: Payments & Ticketing
+export type ApiPayment = {
+  id: string;
+  amount: number | string;
+  currency: string;
+  status: 'CREATED' | 'PAYMENT_PENDING' | 'SUCCESS' | 'FAILED' | 'REFUND_PENDING' | 'REFUNDED';
+  gateway: string;
+  gatewayOrderId?: string | null;
+  gatewayPaymentId?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+  user?: { id: string; name: string; email: string; phone?: string | null };
+  registration?: { id: string; registrationNumber?: string | null; status: string };
+};
+
+export type ApiTicket = {
+  id: string;
+  ticketNumber: string;
+  qrToken: string;
+  status: 'ACTIVE' | 'USED' | 'CANCELLED' | 'EXPIRED';
+  issuedAt: string;
+  registration?: {
+    id: string;
+    registrationNumber?: string | null;
+    status: string;
+    event?: {
+      id: string;
+      title: string;
+      slug: string;
+      mode: string;
+      venue?: { name: string; address?: string | null } | null;
+    };
+  };
+};
+
+export async function createPaymentOrder(
+  registrationId: string,
+  token: string,
+  idempotencyKey?: string
+) {
+  return apiJson('/api/payments/create-order', token, {
+    method: 'POST',
+    body: JSON.stringify({ registrationId, idempotencyKey })
+  });
+}
+
+export async function verifyPayment(
+  orderId: string,
+  token: string,
+  paymentId?: string,
+  signature?: string
+) {
+  return apiJson('/api/payments/verify', token, {
+    method: 'POST',
+    body: JSON.stringify({ orderId, paymentId, signature })
+  });
+}
+
+export async function fetchEventPayments(eventId: string, token: string) {
+  return apiJson(`/api/payments/event/${eventId}`, token);
+}
+
+export async function refundPayment(paymentId: string, reason: string, token: string) {
+  return apiJson(`/api/payments/${paymentId}/refund`, token, {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  });
+}
+
+export async function fetchMyTickets(token: string) {
+  return apiJson('/api/tickets/my-tickets', token);
+}
+
+export async function fetchRegistrationTicket(registrationId: string, token: string) {
+  return apiJson(`/api/tickets/registration/${registrationId}`, token);
+}
+
+export async function fetchTicketById(ticketId: string, token: string) {
+  return apiJson(`/api/tickets/${ticketId}`, token);
+}
+
 export { API_URL };
