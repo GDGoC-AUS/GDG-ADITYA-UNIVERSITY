@@ -253,7 +253,10 @@ export async function respondToTeamInvitation(
   });
 }
 
-export async function createTeam(data: { eventId: string; name: string }, token: string) {
+export async function createTeam(
+  data: { eventId: string; name: string; description?: string },
+  token: string
+) {
   return apiJson('/api/teams', token, { method: 'POST', body: JSON.stringify(data) });
 }
 
@@ -266,6 +269,10 @@ export async function inviteTeamMember(data: { teamId: string; email: string }, 
 
 export async function leaveTeam(teamId: string, token: string) {
   return apiJson(`/api/teams/${teamId}/leave`, token, { method: 'DELETE' });
+}
+
+export async function removeTeamMember(teamId: string, memberUserId: string, token: string) {
+  return apiJson(`/api/teams/${teamId}/members/${memberUserId}`, token, { method: 'DELETE' });
 }
 
 export async function saveRegistrationForm(

@@ -51,8 +51,6 @@ export class TeamsController {
    * Get team by ID
    */
   @Get(':id')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
   findOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.teamsService.findOne(id, user.id, user.role);
   }
