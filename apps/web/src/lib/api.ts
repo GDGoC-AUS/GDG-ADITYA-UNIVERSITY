@@ -105,8 +105,74 @@ export async function fetchEventBySlug(slug: string): Promise<ApiEvent> {
   return response.json();
 }
 
-export async function fetchManagementEvents(token: string): Promise<ApiEvent[]> {
-  return apiJson<ApiEvent[]>('/api/events/management', token);
+export type ManagementEventListResponse = {
+  events: (ApiEvent & {
+    organizer?: { id: string; name: string; email: string };
+    _count?: { registrations: number; teams: number };
+  })[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+};
+
+export async function fetchManagementEvents(
+  token: string,
+  params?: {
+    search?: string;
+    status?: string;
+    eventType?: string;
+    mode?: string;
+    page?: number;
+    limit?: number;
+    sortBy?: string;
+    sortDir?: string;
+  }
+): Promise<ManagementEventListResponse> {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (v !== undefined && v !== '') sp.set(k, String(v));
+  }
+  const qs = sp.toString() ? `?${sp.toString()}` : '';
+  return apiJson<ManagementEventListResponse>(`/api/events/management${qs}`, token);
+}
+
+export async function fetchEventOperationalSummary(
+  id: string,
+  token: string
+): Promise<{
+  confirmedRegistrations: number;
+  totalRegistrations: number;
+  availableCapacity: number | null;
+  registrationPct: number | null;
+  teamCount: number;
+  registrationsByStatus: Record<string, number>;
+  validNextStatuses: string[];
+}> {
+  return apiJson(`/api/events/${id}/summary`, token);
+}
+
+export type RegistrationListResponse = {
+  registrations: {
+    id: string;
+    registrationNumber: string | null;
+    status: string;
+    createdAt: string;
+    user: { id: string; name: string; email: string; phone?: string; college?: string };
+    team?: { id: string; name: string } | null;
+    answers: { fieldId: string; value?: string; field: { label: string; fieldType: string } }[];
+  }[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+};
+
+export async function fetchEventRegistrations(
+  eventId: string,
+  token: string,
+  params?: { search?: string; status?: string; page?: number; limit?: number }
+): Promise<RegistrationListResponse> {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (v !== undefined && v !== '') sp.set(k, String(v));
+  }
+  const qs = sp.toString() ? `?${sp.toString()}` : '';
+  return apiJson<RegistrationListResponse>(`/api/registrations/event/${eventId}${qs}`, token);
 }
 
 export async function fetchVenues(): Promise<{ id: string; name: string; address?: string }[]> {
@@ -287,10 +353,6 @@ export async function saveRegistrationForm(
     }
     throw error;
   }
-}
-
-export async function fetchEventRegistrations(eventId: string, token: string) {
-  return apiJson(`/api/registrations/event/${eventId}`, token);
 }
 
 export async function fetchEventTeams(eventId: string, token: string) {

@@ -23,6 +23,16 @@ type RegistrationFieldForValidation = {
 };
 type RegistrationAnswerInput = CreateRegistrationDto['answers'][number];
 
+/** Shape returned by findByEvent() when called without pagination params (flat array). */
+type ExportRegistrationRow = {
+  registrationNumber: string | null;
+  status: string;
+  createdAt: Date;
+  user: { name: string; email: string; phone: string | null; college: string | null };
+  team: { name: string } | null;
+  answers: { value: string | null; field: { label: string; fieldType: string } }[];
+};
+
 @Injectable()
 export class RegistrationsService {
   constructor(
@@ -418,7 +428,9 @@ export class RegistrationsService {
     });
     if (!registration || registration.userId !== userId)
       throw new ForbiddenException('You do not have permission to upload this file');
-    const field = registration.event.registrationForm?.fields.find((item: any) => item.id === fieldId);
+    const field = registration.event.registrationForm?.fields.find(
+      (item: any) => item.id === fieldId
+    );
     if (!field || field.fieldType !== 'FILE_UPLOAD')
       throw new BadRequestException('This is not a file upload field');
   }
@@ -500,57 +512,77 @@ export class RegistrationsService {
   }
 
   /**
-   * Get registrations for an event (management)
+   * Get registrations for an event (management).
+   * When called without params (e.g. for exports) returns a flat array.
+   * When called with params, returns paginated { registrations, pagination }.
    */
-  async findByEvent(eventId: string, userId: string, userRole: UserRole): Promise<any[]> {
-    // Check authorization
+  async findByEvent(
+    eventId: string,
+    userId: string,
+    userRole: UserRole,
+    params?: { search?: string; status?: string; page?: number; limit?: number }
+  ): Promise<any> {
+    // Authorization
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
       select: { id: true, organizerId: true }
     });
 
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
+    if (!event) throw new NotFoundException('Event not found');
     if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException(
         'You do not have permission to view registrations for this event'
       );
     }
 
-    return this.prisma.registration.findMany({
-      where: { eventId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            college: true
-          }
-        },
-        team: {
-          select: {
-            id: true,
-            name: true
-          }
-        },
-        answers: {
-          include: {
-            field: {
-              select: {
-                id: true,
-                label: true,
-                fieldType: true
-              }
-            }
-          }
-        }
+    const include = {
+      user: { select: { id: true, name: true, email: true, phone: true, college: true } },
+      team: { select: { id: true, name: true } },
+      answers: { include: { field: { select: { id: true, label: true, fieldType: true } } } }
+    };
+
+    // No params: flat return for export usage
+    if (!params) {
+      return this.prisma.registration.findMany({
+        where: { eventId },
+        orderBy: { createdAt: 'desc' },
+        include
+      });
+    }
+
+    const page = Math.max(1, params.page || 1);
+    const limit = Math.min(100, Math.max(1, params.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const where: any = { eventId };
+
+    if (params.status) {
+      if (!Object.values(RegistrationStatus).includes(params.status as RegistrationStatus)) {
+        throw new BadRequestException('Invalid registration status filter');
       }
-    });
+      where.status = params.status as RegistrationStatus;
+    }
+
+    if (params.search) {
+      where.OR = [
+        { user: { name: { contains: params.search, mode: 'insensitive' } } },
+        { user: { email: { contains: params.search, mode: 'insensitive' } } },
+        { registrationNumber: { contains: params.search, mode: 'insensitive' } }
+      ];
+    }
+
+    const [registrations, total] = await Promise.all([
+      this.prisma.registration.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include
+      }),
+      this.prisma.registration.count({ where })
+    ]);
+
+    return { registrations, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
   /**
@@ -667,7 +699,11 @@ export class RegistrationsService {
    * Export registrations (CSV format)
    */
   async exportRegistrations(eventId: string, userId: string, userRole: UserRole): Promise<string> {
-    const registrations = await this.findByEvent(eventId, userId, userRole);
+    const registrations = (await this.findByEvent(
+      eventId,
+      userId,
+      userRole
+    )) as ExportRegistrationRow[];
 
     if (registrations.length === 0) {
       return 'No registrations found';
@@ -731,7 +767,11 @@ export class RegistrationsService {
     userRole: UserRole,
     format: 'xlsx' | 'pdf'
   ): Promise<Buffer> {
-    const registrations = await this.findByEvent(eventId, userId, userRole);
+    const registrations = (await this.findByEvent(
+      eventId,
+      userId,
+      userRole
+    )) as ExportRegistrationRow[];
     const customFields = Array.from(
       new Set(
         registrations.flatMap((registration) =>

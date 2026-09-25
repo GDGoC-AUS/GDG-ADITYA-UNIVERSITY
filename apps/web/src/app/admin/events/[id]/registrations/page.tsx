@@ -1,17 +1,14 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { downloadRegistrationExport, fetchEventRegistrations, getSessionToken } from '@/lib/api';
+import {
+  downloadRegistrationExport,
+  fetchEventRegistrations,
+  getSessionToken,
+  RegistrationListResponse
+} from '@/lib/api';
 
-type Registration = {
-  id: string;
-  registrationNumber: string;
-  status: string;
-  createdAt: string;
-  user?: { name: string; email: string };
-  team?: { name: string } | null;
-  answers?: { value?: string; field?: { label: string } }[];
-};
+type Registration = RegistrationListResponse['registrations'][number];
 
 export default function EventRegistrationsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -19,7 +16,7 @@ export default function EventRegistrationsPage({ params }: { params: Promise<{ i
   const [error, setError] = useState('');
   useEffect(() => {
     void fetchEventRegistrations(id, getSessionToken())
-      .then((data) => setItems(data as Registration[]))
+      .then((data) => setItems(data.registrations))
       .catch((cause) =>
         setError(cause instanceof Error ? cause.message : 'Unable to load registrations.')
       );
@@ -40,7 +37,6 @@ export default function EventRegistrationsPage({ params }: { params: Promise<{ i
   if (error) return <main className="p-8 text-red-700">{error}</main>;
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-8">
-      {' '}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Registrations</h1>
         <div className="space-x-2">

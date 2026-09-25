@@ -10,6 +10,7 @@ import { RegistrationsModule } from './registrations/registrations.module';
 import { TeamsModule } from './teams/teams.module';
 import { VenuesModule } from './venues/venues.module';
 import { StorageModule } from './storage/storage.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { StorageModule } from './storage/storage.module';
     PrismaModule,
     HealthModule,
     AuthModule,
+    AuditModule,
     EventsModule,
     RegistrationsModule,
     TeamsModule,

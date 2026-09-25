@@ -97,8 +97,27 @@ export class EventsController {
   @Get('management')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  findForManagement(@CurrentUser() user: AuthUser) {
-    return this.eventsService.findForManagement(user.id, user.role);
+  findForManagement(
+    @CurrentUser() user: AuthUser,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('eventType') eventType?: string,
+    @Query('mode') mode?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDir') sortDir?: string
+  ) {
+    return this.eventsService.findForManagement(user.id, user.role, {
+      search,
+      status,
+      eventType,
+      mode,
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined,
+      sortBy,
+      sortDir
+    });
   }
 
   /**
@@ -107,6 +126,16 @@ export class EventsController {
   @Get('slug/:slug')
   findBySlug(@Param('slug') slug: string) {
     return this.eventsService.findBySlug(slug);
+  }
+
+  /**
+   * Get event operational summary (Admin/Organizer only)
+   */
+  @Get(':id/summary')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  getOperationalSummary(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.eventsService.getOperationalSummary(id, user.id, user.role);
   }
 
   /**

@@ -172,7 +172,10 @@ describe('RegistrationsService concurrency', () => {
           code: 'P2034',
           clientVersion: '6.4.1'
         })
-      : Object.assign(new Error('serialization conflict'), { code: 'P2034', clientVersion: '6.4.1' });
+      : Object.assign(new Error('serialization conflict'), {
+          code: 'P2034',
+          clientVersion: '6.4.1'
+        });
     prisma.$transaction
       .mockRejectedValueOnce(conflict)
       .mockImplementationOnce(async (callback: (tx: unknown) => unknown) => callback(transaction));

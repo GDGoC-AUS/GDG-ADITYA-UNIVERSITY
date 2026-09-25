@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Delete,
+  Query,
   UseGuards,
   Header,
   Res
@@ -76,8 +77,20 @@ export class RegistrationsController {
   @Get('event/:eventId')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
-  findByEvent(@Param('eventId') eventId: string, @CurrentUser() user: AuthUser) {
-    return this.registrationsService.findByEvent(eventId, user.id, user.role);
+  findByEvent(
+    @Param('eventId') eventId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string
+  ) {
+    return this.registrationsService.findByEvent(eventId, user.id, user.role, {
+      search,
+      status,
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined
+    });
   }
 
   /**

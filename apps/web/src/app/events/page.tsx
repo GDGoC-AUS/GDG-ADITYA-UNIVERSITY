@@ -26,11 +26,15 @@ export default async function EventsPage({
         <div className="bg-gradient-to-b from-[#151b2e] to-[#0a0f1e] border-b border-gray-800">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
             <h1 className="text-4xl font-bold text-white mb-4">Explore Events</h1>
-            <p className="text-gray-400 text-lg">Discover upcoming workshops, hackathons, and tech talks</p>
+            <p className="text-gray-400 text-lg">
+              Discover upcoming workshops, hackathons, and tech talks
+            </p>
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center">
-          <p className="text-amber-400 text-lg">We could not load events right now. Please try again later.</p>
+          <p className="text-amber-400 text-lg">
+            We could not load events right now. Please try again later.
+          </p>
           <p className="text-gray-500 text-sm mt-2">{fetchError}</p>
         </div>
       </div>
