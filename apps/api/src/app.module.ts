@@ -10,6 +10,8 @@ import { RegistrationsModule } from './registrations/registrations.module';
 import { TeamsModule } from './teams/teams.module';
 import { VenuesModule } from './venues/venues.module';
 import { StorageModule } from './storage/storage.module';
+import { TicketsModule } from './tickets/tickets.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -25,7 +27,9 @@ import { StorageModule } from './storage/storage.module';
     RegistrationsModule,
     TeamsModule,
     VenuesModule,
-    StorageModule
+    StorageModule,
+    TicketsModule,
+    PaymentsModule
   ]
 })
 export class AppModule {}

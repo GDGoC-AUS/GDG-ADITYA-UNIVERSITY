@@ -18,6 +18,13 @@ export interface AppConfig {
   };
   resendApiKey: string | undefined;
   emailFrom: string | undefined;
+  cashfree: {
+    appId: string | undefined;
+    secretKey: string | undefined;
+    apiVersion: string;
+    env: string;
+    webhookSecret: string | undefined;
+  };
 }
 
 export default (): AppConfig => ({
@@ -41,5 +48,12 @@ export default (): AppConfig => ({
     serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY
   },
   resendApiKey: process.env.RESEND_API_KEY,
-  emailFrom: process.env.EMAIL_FROM
+  emailFrom: process.env.EMAIL_FROM,
+  cashfree: {
+    appId: process.env.CASHFREE_APP_ID,
+    secretKey: process.env.CASHFREE_SECRET_KEY,
+    apiVersion: process.env.CASHFREE_API_VERSION || '2023-08-01',
+    env: process.env.CASHFREE_ENV || 'TEST',
+    webhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || process.env.CASHFREE_SECRET_KEY
+  }
 });
