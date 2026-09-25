@@ -418,7 +418,9 @@ export class RegistrationsService {
     });
     if (!registration || registration.userId !== userId)
       throw new ForbiddenException('You do not have permission to upload this file');
-    const field = registration.event.registrationForm?.fields.find((item: any) => item.id === fieldId);
+    const field = registration.event.registrationForm?.fields.find(
+      (item: any) => item.id === fieldId
+    );
     if (!field || field.fieldType !== 'FILE_UPLOAD')
       throw new BadRequestException('This is not a file upload field');
   }

@@ -98,7 +98,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     // Guard: never let a mocked client masquerade as connected in production
     if ((this as any).fallbackMode) {
       if (process.env.NODE_ENV === 'production') {
-        throw new Error('Prisma fallback active in production — aborting startup. Generate the client with "prisma generate".');
+        throw new Error(
+          'Prisma fallback active in production — aborting startup. Generate the client with "prisma generate".'
+        );
       }
       this.logger.warn(
         '⚠️ Running with mocked Prisma — all data operations return empty/fake results. Do not use in production. Generate client with "pnpm db:generate".'
