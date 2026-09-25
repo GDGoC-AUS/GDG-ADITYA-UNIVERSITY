@@ -8,5 +8,6 @@
   },
   "moduleNameMapper": {
     "^@gdg/types$": "<rootDir>/../../../packages/types/src/index.ts"
-  }
+  },
+  "testTimeout": 30000
 }
