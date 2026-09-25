@@ -51,6 +51,26 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   EMAIL_FROM?: string;
+
+  @IsString()
+  @IsOptional()
+  CASHFREE_APP_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  CASHFREE_SECRET_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  CASHFREE_API_VERSION?: string = '2023-08-01';
+
+  @IsString()
+  @IsOptional()
+  CASHFREE_ENV?: string = 'TEST';
+
+  @IsString()
+  @IsOptional()
+  PAYMENT_WEBHOOK_SECRET?: string;
 }
 
 export function validate(config: Record<string, unknown>) {

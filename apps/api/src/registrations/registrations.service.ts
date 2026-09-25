@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRegistrationDto } from './dto/create-registration.dto';
-import { EventStatus, RegistrationStatus, UserRole } from '@gdg/types';
+import { EventStatus, RegistrationStatus, TicketStatus, UserRole } from '@gdg/types';
 import { FinalizeRegistrationFileDto } from './dto/create-registration.dto';
 import { EmailService } from '../auth/email.service';
 import ExcelJS from 'exceljs';
@@ -478,8 +478,30 @@ export class RegistrationsService {
             status: true,
             mode: true,
             coverImage: true,
+            fee: true,
+            currency: true,
             registrationOpenAt: true,
             registrationCloseAt: true
+          }
+        },
+        payments: {
+          select: {
+            id: true,
+            status: true,
+            amount: true,
+            currency: true,
+            gatewayOrderId: true,
+            paidAt: true
+          },
+          orderBy: { createdAt: 'desc' }
+        },
+        tickets: {
+          select: {
+            id: true,
+            ticketNumber: true,
+            qrToken: true,
+            status: true,
+            issuedAt: true
           }
         },
         team: {
@@ -538,6 +560,25 @@ export class RegistrationsService {
           select: {
             id: true,
             name: true
+          }
+        },
+        payments: {
+          select: {
+            id: true,
+            status: true,
+            amount: true,
+            currency: true,
+            gatewayOrderId: true,
+            paidAt: true
+          },
+          orderBy: { createdAt: 'desc' }
+        },
+        tickets: {
+          select: {
+            id: true,
+            ticketNumber: true,
+            status: true,
+            issuedAt: true
           }
         },
         answers: {
@@ -656,13 +697,27 @@ export class RegistrationsService {
       );
     }
 
-    return this.prisma.registration.update({
+    const updated = await this.prisma.registration.update({
       where: { id },
       data: {
         status: RegistrationStatus.CANCELLED,
         cancelledAt: new Date()
       }
     });
+
+    if (this.prisma.ticket?.updateMany) {
+      await this.prisma.ticket.updateMany({
+        where: {
+          registrationId: id,
+          status: { in: [TicketStatus.ACTIVE, TicketStatus.EXPIRED] }
+        },
+        data: {
+          status: TicketStatus.CANCELLED
+        }
+      });
+    }
+
+    return updated;
   }
 
   /**

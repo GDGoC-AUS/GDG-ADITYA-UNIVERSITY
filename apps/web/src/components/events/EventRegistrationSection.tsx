@@ -8,7 +8,9 @@ import {
   getSessionToken,
   RegistrationField,
   uploadRegistrationFile,
-  fetchMyTeams
+  fetchMyTeams,
+  createPaymentOrder,
+  verifyPayment
 } from '@/lib/api';
 
 type Value = string | boolean;
@@ -32,12 +34,17 @@ export default function EventRegistrationSection({
   const [files, setFiles] = useState<Record<string, File>>({});
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [message, setMessage] = useState('');
   const [teams, setTeams] = useState<
     { id: string; team: { id: string; eventId?: string; name: string; event?: { id: string } } }[]
   >([]);
   const [teamId, setTeamId] = useState('');
   const [completed, setCompleted] = useState(false);
+  const [pendingPaymentReg, setPendingPaymentReg] = useState<{
+    id: string;
+    registrationNumber: string;
+  } | null>(null);
   const [existingReg, setExistingReg] = useState<{
     id: string;
     registrationNumber: string;
@@ -180,10 +187,20 @@ export default function EventRegistrationSection({
           uploadRegistrationFile((registration as { id: string }).id, fieldId, file, token)
         )
       );
-      setMessage(
-        `Registration confirmed. Your number is ${(registration as { registrationNumber: string }).registrationNumber}.`
-      );
-      setCompleted(true);
+      if (Number(event.fee) > 0) {
+        setPendingPaymentReg({
+          id: (registration as { id: string }).id,
+          registrationNumber: (registration as { registrationNumber: string }).registrationNumber
+        });
+        setMessage(
+          `Registration created (${(registration as { registrationNumber: string }).registrationNumber}). Please complete payment of ₹${event.fee} to receive your ticket.`
+        );
+      } else {
+        setMessage(
+          `Registration confirmed. Your number is ${(registration as { registrationNumber: string }).registrationNumber}.`
+        );
+        setCompleted(true);
+      }
     } catch (error) {
       if (registrationId && token) {
         await cancelRegistration(registrationId, token).catch(() => undefined);
@@ -200,23 +217,89 @@ export default function EventRegistrationSection({
     }
   }
 
+  async function handlePay(regId: string) {
+    setPaying(true);
+    setMessage('');
+    try {
+      const token = getSessionToken();
+      if (!token) throw new Error('Please sign in to proceed with payment');
+      const orderRes = (await createPaymentOrder(regId, token)) as { orderId: string };
+      const verifyRes = (await verifyPayment(orderRes.orderId, token)) as {
+        success: boolean;
+        ticket?: { ticketNumber: string };
+        reason?: string;
+      };
+      if (verifyRes.success) {
+        setCompleted(true);
+        setPendingPaymentReg(null);
+        setExistingReg(null);
+        setMessage(
+          `Payment successful! Ticket confirmed: ${verifyRes.ticket?.ticketNumber || 'ACTIVE'}.`
+        );
+      } else {
+        setMessage(verifyRes.reason || 'Payment was not completed. Please try again.');
+      }
+    } catch (err: any) {
+      setMessage(err.message || 'Payment initiation failed');
+    } finally {
+      setPaying(false);
+    }
+  }
+
   if (completed) {
     return <Notice title="Registration complete" detail={message} color="green" />;
   }
-  if (existingReg) {
+  if (pendingPaymentReg) {
     return (
-      <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center space-y-2">
-        <p className="font-semibold text-green-400">You are registered for this event!</p>
+      <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-5 text-center space-y-4">
+        <p className="font-bold text-blue-400 text-lg">Registration Pending Payment</p>
+        <p className="text-sm text-gray-300">
+          Registration Number:{' '}
+          <span className="font-bold text-white">{pendingPaymentReg.registrationNumber}</span>
+        </p>
+        <p className="text-sm text-gray-400">
+          Fee: <span className="font-semibold text-white">₹{event.fee}</span>
+        </p>
+        {message ? <p className="text-xs text-yellow-300">{message}</p> : null}
+        <button
+          type="button"
+          onClick={() => handlePay(pendingPaymentReg.id)}
+          disabled={paying}
+          className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 px-6 py-3 font-bold text-white transition-colors"
+        >
+          {paying ? 'Processing Payment…' : `Pay ₹${event.fee} & Confirm Ticket →`}
+        </button>
+      </div>
+    );
+  }
+  if (existingReg) {
+    const isPending = existingReg.status === 'PENDING' && Number(event.fee) > 0;
+    return (
+      <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center space-y-3">
+        <p className="font-semibold text-green-400">
+          {isPending ? 'Registration Pending Payment' : 'You are registered for this event!'}
+        </p>
         <p className="text-xs text-gray-300">
           Registration Number: <span className="font-bold">{existingReg.registrationNumber}</span> (
           {existingReg.status})
         </p>
-        <a
-          href="/dashboard/registrations"
-          className="inline-block mt-2 text-xs font-bold text-blue-400 hover:underline"
-        >
-          View in Participant Dashboard →
-        </a>
+        {isPending ? (
+          <button
+            type="button"
+            onClick={() => handlePay(existingReg.id)}
+            disabled={paying}
+            className="rounded bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white transition-colors"
+          >
+            {paying ? 'Processing Payment…' : `Complete Payment (₹${event.fee}) →`}
+          </button>
+        ) : (
+          <a
+            href="/dashboard/registrations"
+            className="inline-block mt-2 text-xs font-bold text-blue-400 hover:underline"
+          >
+            View Ticket in Participant Dashboard →
+          </a>
+        )}
       </div>
     );
   }

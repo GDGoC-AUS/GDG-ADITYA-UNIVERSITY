@@ -204,16 +204,28 @@ export interface ITeam {
 
 export interface IPayment {
   id: string;
-  registrationId: string | null;
+  registrationId: string;
+  eventId?: string;
   userId: string;
-  orderId: string;
-  paymentId: string | null;
-  signature: string | null;
-  amount: number;
+  orderId?: string;
+  gatewayOrderId?: string | null;
+  paymentId?: string | null;
+  gatewayPaymentId?: string | null;
+  signature?: string | null;
+  gatewaySignature?: string | null;
+  idempotencyKey?: string | null;
+  amount: number | string;
   currency: string;
   status: PaymentStatus;
-  paymentMethod: string | null;
-  receiptUrl: string | null;
+  gateway?: string;
+  failureReason?: string | null;
+  failureCode?: string | null;
+  gatewayResponse?: Record<string, unknown> | null;
+  refundId?: string | null;
+  refundedAt?: Date | string | null;
+  paidAt?: Date | string | null;
+  paymentMethod?: string | null;
+  receiptUrl?: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -222,8 +234,10 @@ export interface ITicket {
   id: string;
   ticketNumber: string;
   registrationId: string;
-  qrCodeUrl: string;
-  qrHash: string;
+  userId?: string;
+  qrToken?: string;
+  qrCodeUrl?: string;
+  qrHash?: string;
   status: TicketStatus;
   issuedAt: Date | string;
   createdAt: Date | string;

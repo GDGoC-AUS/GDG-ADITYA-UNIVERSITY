@@ -70,6 +70,12 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         >
           Teams
         </button>
+        <button
+          className="rounded border px-3 py-2 bg-blue-600/20 border-blue-500/40 text-blue-400 hover:bg-blue-600/30"
+          onClick={() => router.push(`/admin/events/${id}/payments`)}
+        >
+          Payments
+        </button>
       </div>
     </main>
   );
