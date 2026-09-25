@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   createRegistration,
   cancelRegistration,
@@ -38,6 +38,32 @@ export default function EventRegistrationSection({
   >([]);
   const [teamId, setTeamId] = useState('');
   const [completed, setCompleted] = useState(false);
+  const [existingReg, setExistingReg] = useState<{
+    id: string;
+    registrationNumber: string;
+    status: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const token = getSessionToken();
+    if (token) {
+      import('@/lib/api').then(({ fetchMyRegistrations }) => {
+        fetchMyRegistrations(token)
+          .then((regs: unknown) => {
+            const list = (regs as any[]) || [];
+            const match = list.find((r) => r.eventId === event.id || r.event?.id === event.id);
+            if (match && match.status !== 'CANCELLED') {
+              setExistingReg({
+                id: match.id,
+                registrationNumber: match.registrationNumber,
+                status: match.status
+              });
+            }
+          })
+          .catch(() => undefined);
+      });
+    }
+  }, [event.id]);
 
   async function openForm() {
     setMessage('');
@@ -176,6 +202,23 @@ export default function EventRegistrationSection({
 
   if (completed) {
     return <Notice title="Registration complete" detail={message} color="green" />;
+  }
+  if (existingReg) {
+    return (
+      <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-center space-y-2">
+        <p className="font-semibold text-green-400">You are registered for this event!</p>
+        <p className="text-xs text-gray-300">
+          Registration Number: <span className="font-bold">{existingReg.registrationNumber}</span> (
+          {existingReg.status})
+        </p>
+        <a
+          href="/dashboard/registrations"
+          className="inline-block mt-2 text-xs font-bold text-blue-400 hover:underline"
+        >
+          View in Participant Dashboard →
+        </a>
+      </div>
+    );
   }
   if (isFull) {
     return (

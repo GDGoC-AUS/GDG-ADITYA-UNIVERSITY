@@ -138,7 +138,11 @@ export class TeamsService {
     if (!team) {
       throw new NotFoundException('Team not found');
     }
-    if (userRole !== UserRole.ADMIN && team.event.organizerId !== userId) {
+
+    const isMember = team.members.some((m: any) => m.userId === userId);
+    const isOrganizerOrAdmin = userRole === UserRole.ADMIN || team.event.organizerId === userId;
+
+    if (!isMember && !isOrganizerOrAdmin) {
       throw new ForbiddenException('You do not have permission to view this team');
     }
 
