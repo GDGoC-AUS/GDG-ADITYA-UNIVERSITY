@@ -5,11 +5,7 @@ import { TicketsService } from '../tickets/tickets.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../auth/email.service';
 import { ConfigService } from '@nestjs/config';
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { PaymentStatus, RegistrationStatus, TicketStatus, UserRole } from '@prisma/client';
 import * as crypto from 'crypto';
 
