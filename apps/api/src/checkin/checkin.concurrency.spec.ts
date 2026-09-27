@@ -147,8 +147,8 @@ describe('Phase 8 — Check-In Concurrency & Race Condition Suite', () => {
           qrToken: 'shared-qr-token',
           deviceInfo: `Device-${idx}`
         })
-        .then((res) => ({ success: true, res }))
-        .catch((err) => ({ success: false, err }))
+        .then((res) => ({ success: true, res, err: undefined }))
+        .catch((err) => ({ success: false, res: undefined, err }))
     );
 
     const results = await Promise.all(promises);
@@ -172,7 +172,9 @@ describe('Phase 8 — Check-In Concurrency & Race Condition Suite', () => {
         reason: 'Manual gate override'
       })
     ].map((p) =>
-      p.then((res) => ({ success: true, res })).catch((err) => ({ success: false, err }))
+      p
+        .then((res) => ({ success: true, res, err: undefined }))
+        .catch((err) => ({ success: false, res: undefined, err }))
     );
 
     const results = await Promise.all(promises);

@@ -67,12 +67,12 @@ describe('AnnouncementsController', () => {
     it('should return announcements for event', async () => {
       mockAnnouncementsService.getEventAnnouncements.mockResolvedValue([]);
 
-      const result = await controller.findAll('event-1', 'user-1', UserRole.ATTENDEE);
+      const result = await controller.findAll('event-1', 'user-1', UserRole.PARTICIPANT);
       expect(result).toEqual([]);
       expect(mockAnnouncementsService.getEventAnnouncements).toHaveBeenCalledWith(
         'event-1',
         'user-1',
-        UserRole.ATTENDEE
+        UserRole.PARTICIPANT
       );
     });
   });

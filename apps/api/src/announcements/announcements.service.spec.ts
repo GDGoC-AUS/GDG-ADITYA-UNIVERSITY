@@ -74,7 +74,7 @@ describe('AnnouncementsService', () => {
       mockPrisma.event.findUnique.mockResolvedValue({ id: 'event-1', organizerId: 'org-1' });
 
       await expect(
-        service.createAnnouncement('event-1', 'user-1', UserRole.ATTENDEE, {
+        service.createAnnouncement('event-1', 'user-1', UserRole.PARTICIPANT, {
           title: 'Title',
           content: 'Content'
         })

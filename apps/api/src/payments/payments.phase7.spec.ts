@@ -6,7 +6,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../auth/email.service';
 import { ConfigService } from '@nestjs/config';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
-import { PaymentStatus, RegistrationStatus, TicketStatus, UserRole } from '@prisma/client';
+import { PaymentStatus, RegistrationStatus, TicketStatus } from '@prisma/client';
+import { UserRole } from '@gdg/types';
 import * as crypto from 'crypto';
 
 describe('Payments & Ticketing Phase 7 End-to-End Suite', () => {
