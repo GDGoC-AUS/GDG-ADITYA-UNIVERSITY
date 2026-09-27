@@ -51,8 +51,12 @@ export default function LoginPage() {
   return (
     <div className="space-y-20 pb-6">
       <section className="relative overflow-hidden rounded-[32px] border border-white/[0.07] bg-[#090d16] px-5 py-8 shadow-2xl shadow-black/20 sm:px-8 sm:py-12 lg:px-14 lg:py-14">
-        <div className="pointer-events-none absolute -left-32 top-0 h-80 w-80 rounded-full bg-[#4285f4]/[0.07] blur-3xl" />
-        <div className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-[#34a853]/[0.045] blur-3xl" />
+        <div
+          className="pointer-events-none absolute -left-32 top-0 h-80 w-80 rounded-full bg-[#4285f4]/[0.07] blur-3xl"
+        />
+        <div
+          className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-[#34a853]/[0.045] blur-3xl"
+        />
 
         <div className="relative grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
           <div className="flex min-h-[500px] flex-col justify-center">
@@ -78,9 +82,15 @@ export default function LoginPage() {
             </div>
 
             <div className="mt-2 flex flex-wrap gap-3 text-xs text-gray-500 sm:mt-4">
-              <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-3 py-2">Events</span>
-              <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-3 py-2">Hackathons</span>
-              <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-3 py-2">Community</span>
+              <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-3 py-2">
+                Events
+              </span>
+              <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-3 py-2">
+                Hackathons
+              </span>
+              <span className="rounded-full border border-white/[0.07] bg-white/[0.025] px-3 py-2">
+                Community
+              </span>
             </div>
           </div>
 
@@ -88,7 +98,9 @@ export default function LoginPage() {
             <div className="rounded-[28px] border border-white/[0.08] bg-[#101621]/90 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-8">
               <div className="mb-8">
                 <p className="text-sm font-medium text-[#8ab4f8]">Welcome back</p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">Sign in to GDG</h2>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">
+                  Sign in to GDG
+                </h2>
                 <p className="mt-2 text-sm leading-6 text-gray-500">
                   Continue to your events, registrations and community dashboard.
                 </p>
@@ -105,11 +117,16 @@ export default function LoginPage() {
                 )}
 
                 <div>
-                  <label htmlFor="email" className="mb-2 block text-sm font-medium text-gray-300">
+                  <label
+                    htmlFor="email"
+                    className="mb-2 block text-sm font-medium text-gray-300"
+                  >
                     Email address
                   </label>
                   <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                    <Mail
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+                    />
                     <input
                       id="email"
                       name="email"
@@ -125,11 +142,16 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="password" className="mb-2 block text-sm font-medium text-gray-300">
+                  <label
+                    htmlFor="password"
+                    className="mb-2 block text-sm font-medium text-gray-300"
+                  >
                     Password
                   </label>
                   <div className="relative">
-                    <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                    <LockKeyhole
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+                    />
                     <input
                       id="password"
                       name="password"
@@ -158,12 +180,17 @@ export default function LoginPage() {
                   className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-[#090d16] transition hover:bg-gray-200 focus:outline-none focus:ring-4 focus:ring-white/15 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {loading ? 'Signing in…' : 'Sign in'}
-                  {!loading && <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
+                  {!loading && (
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  )}
                 </button>
 
                 <div className="pt-2 text-center text-sm text-gray-500">
                   <span>Admin or Organizer? </span>
-                  <Link href="/admin/login" className="font-medium text-[#8ab4f8] transition hover:text-white">
+                  <Link
+                    href="/admin/login"
+                    className="font-medium text-[#8ab4f8] transition hover:text-white"
+                  >
                     Login here
                   </Link>
                 </div>
