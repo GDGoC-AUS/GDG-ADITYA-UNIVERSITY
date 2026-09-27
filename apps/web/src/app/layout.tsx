@@ -51,9 +51,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body
-        className="min-h-screen bg-[#0b0f19] text-gray-100 antialiased selection:bg-blue-500/30 selection:text-blue-200"
-      >
+      <body className="min-h-screen bg-[#0b0f19] text-gray-100 antialiased selection:bg-blue-500/30 selection:text-blue-200">
         <header className="border-b border-gray-800 bg-gray-950/70 backdrop-blur sticky top-0 z-50">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
             <Link href="/" className="flex items-center space-x-3">
@@ -124,10 +122,7 @@ export default function RootLayout({
                   <ul className="mt-4 space-y-3">
                     {group.links.map(([label, href]) => (
                       <li key={label}>
-                        <Link
-                          href={href}
-                          className="text-sm text-gray-500 transition hover:text-white"
-                        >
+                        <Link href={href} className="text-sm text-gray-500 transition hover:text-white">
                           {label}
                         </Link>
                       </li>
@@ -150,10 +145,7 @@ export default function RootLayout({
           </div>
         </footer>
 
-        <div
-          aria-hidden="true"
-          className="pointer-events-none -mt-2 overflow-hidden select-none"
-        >
+        <div aria-hidden="true" className="pointer-events-none -mt-2 overflow-hidden select-none">
           <div className="mx-auto max-w-[1500px] whitespace-nowrap text-center text-[clamp(7rem,22vw,20rem)] font-semibold leading-[0.72] tracking-[-0.08em] text-white/[0.075]">
             Codeblooded
           </div>
