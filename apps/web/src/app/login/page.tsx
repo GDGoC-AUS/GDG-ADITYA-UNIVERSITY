@@ -51,12 +51,8 @@ export default function LoginPage() {
   return (
     <div className="space-y-20 pb-6">
       <section className="relative overflow-hidden rounded-[32px] border border-white/[0.07] bg-[#090d16] px-5 py-8 shadow-2xl shadow-black/20 sm:px-8 sm:py-12 lg:px-14 lg:py-14">
-        <div
-          className="pointer-events-none absolute -left-32 top-0 h-80 w-80 rounded-full bg-[#4285f4]/[0.07] blur-3xl"
-        />
-        <div
-          className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-[#34a853]/[0.045] blur-3xl"
-        />
+        <div className="pointer-events-none absolute -left-32 top-0 h-80 w-80 rounded-full bg-[#4285f4]/[0.07] blur-3xl" />
+        <div className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-[#34a853]/[0.045] blur-3xl" />
 
         <div className="relative grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
           <div className="flex min-h-[500px] flex-col justify-center">
@@ -98,9 +94,7 @@ export default function LoginPage() {
             <div className="rounded-[28px] border border-white/[0.08] bg-[#101621]/90 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-8">
               <div className="mb-8">
                 <p className="text-sm font-medium text-[#8ab4f8]">Welcome back</p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">
-                  Sign in to GDG
-                </h2>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">Sign in to GDG</h2>
                 <p className="mt-2 text-sm leading-6 text-gray-500">
                   Continue to your events, registrations and community dashboard.
                 </p>
@@ -187,10 +181,7 @@ export default function LoginPage() {
 
                 <div className="pt-2 text-center text-sm text-gray-500">
                   <span>Admin or Organizer? </span>
-                  <Link
-                    href="/admin/login"
-                    className="font-medium text-[#8ab4f8] transition hover:text-white"
-                  >
+                  <Link href="/admin/login" className="font-medium text-[#8ab4f8] transition hover:text-white">
                     Login here
                   </Link>
                 </div>
