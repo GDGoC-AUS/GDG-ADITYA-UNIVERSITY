@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
-  Logger
+  Logger,
+  Optional
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { TicketStatus, UserRole, RegistrationStatus } from '@prisma/client';
+import { TicketStatus, UserRole, RegistrationStatus, NotificationCategory } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   ScanTicketDto,
   ManualCheckinDto,
@@ -20,7 +22,10 @@ import {
 export class CheckinService {
   private readonly logger = new Logger(CheckinService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notificationsService?: NotificationsService
+  ) {}
 
   private safeNote(value?: string): string | null {
     return value ? value.replace(/[a-f0-9]{64}/gi, '[redacted]').slice(0, 500) : null;
@@ -369,6 +374,20 @@ export class CheckinService {
           this.logger.log(
             `Check-in recorded for ticket ${ticket.ticketNumber} (Event: ${eventId}, Scanner: ${scannerUserId}, Manual: ${isManual})`
           );
+
+          if (this.notificationsService && ticket.userId) {
+            void this.notificationsService
+              .send({
+                userId: ticket.userId,
+                title: 'Check-in Confirmed',
+                message: `You have successfully checked in to the event (Ticket #${ticket.ticketNumber}).`,
+                category: NotificationCategory.EVENTS,
+                eventId
+              })
+              .catch((err) =>
+                this.logger.warn(`Failed to send check-in notification: ${err.message}`)
+              );
+          }
 
           // Sanitize returned ticket to omit qrToken
           const sanitizedUpdatedTicket = {

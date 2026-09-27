@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
-  Logger
+  Logger,
+  Optional
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { UserRole } from '@prisma/client';
+import { UserRole, NotificationCategory } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   CreateJudgingCriteriaDto,
   UpdateJudgingCriteriaDto,
@@ -20,7 +22,10 @@ import {
 export class JudgingService {
   private readonly logger = new Logger(JudgingService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notificationsService?: NotificationsService
+  ) {}
 
   /**
    * Helper to verify if user has permission to manage judging for an event (ADMIN or Event ORGANIZER).
@@ -348,6 +353,20 @@ export class JudgingService {
         }
       }
     });
+
+    if (this.notificationsService) {
+      void this.notificationsService
+        .send({
+          userId: dto.userId,
+          title: 'Judge Assignment',
+          message: 'You have been assigned as a judge for an event.',
+          category: NotificationCategory.HACKATHONS,
+          eventId
+        })
+        .catch((err) =>
+          this.logger.warn(`Failed to send judge assignment notification: ${err.message}`)
+        );
+    }
 
     return judge;
   }

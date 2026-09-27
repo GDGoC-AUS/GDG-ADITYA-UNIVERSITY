@@ -15,7 +15,8 @@ import { PaymentsModule } from './payments/payments.module';
 import { CheckinModule } from './checkin/checkin.module';
 import { JudgingModule } from './judging/judging.module';
 import { CertificatesModule } from './certificates/certificates.module';
-
+import { NotificationsModule } from './notifications/notifications.module';
+import { AnnouncementsModule } from './announcements/announcements.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -35,7 +36,9 @@ import { CertificatesModule } from './certificates/certificates.module';
     PaymentsModule,
     CheckinModule,
     JudgingModule,
-    CertificatesModule
+    CertificatesModule,
+    NotificationsModule,
+    AnnouncementsModule
   ]
 })
 export class AppModule {}

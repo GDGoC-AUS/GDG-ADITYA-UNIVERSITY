@@ -6,8 +6,10 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { TicketsModule } from '../tickets/tickets.module';
 
+import { NotificationsModule } from '../notifications/notifications.module';
+
 @Module({
-  imports: [PrismaModule, AuthModule, TicketsModule],
+  imports: [PrismaModule, AuthModule, TicketsModule, NotificationsModule],
   controllers: [PaymentsController],
   providers: [PaymentsService, PaymentGatewayService],
   exports: [PaymentsService, PaymentGatewayService]

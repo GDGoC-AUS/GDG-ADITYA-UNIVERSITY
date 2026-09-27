@@ -7,8 +7,10 @@ import { AuthModule } from '../auth/auth.module';
 import { EventsModule } from '../events/events.module';
 import { StorageModule } from '../storage/storage.module';
 
+import { NotificationsModule } from '../notifications/notifications.module';
+
 @Module({
-  imports: [PrismaModule, AuthModule, EventsModule, StorageModule],
+  imports: [PrismaModule, AuthModule, EventsModule, StorageModule, NotificationsModule],
   controllers: [RegistrationsController],
   providers: [RegistrationsService, RegistrationFormsService],
   exports: [RegistrationsService, RegistrationFormsService]

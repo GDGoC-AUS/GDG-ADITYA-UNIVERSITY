@@ -4,8 +4,10 @@ import { AuthModule } from '../auth/auth.module';
 import { CheckinController } from './checkin.controller';
 import { CheckinService } from './checkin.service';
 
+import { NotificationsModule } from '../notifications/notifications.module';
+
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuthModule, NotificationsModule],
   controllers: [CheckinController],
   providers: [CheckinService],
   exports: [CheckinService]

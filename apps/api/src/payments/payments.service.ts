@@ -4,15 +4,22 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
-  Logger
+  Logger,
+  Optional
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PaymentGatewayService } from './payment-gateway.service';
 import { TicketsService } from '../tickets/tickets.service';
 import { EmailService } from '../auth/email.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
-import { PaymentStatus, RegistrationStatus, TicketStatus } from '@prisma/client';
+import {
+  PaymentStatus,
+  RegistrationStatus,
+  TicketStatus,
+  NotificationCategory
+} from '@prisma/client';
 import { UserRole } from '@gdg/types';
 import * as crypto from 'crypto';
 
@@ -41,7 +48,8 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly gatewayService: PaymentGatewayService,
     private readonly ticketsService: TicketsService,
-    private readonly emailService: EmailService
+    private readonly emailService: EmailService,
+    @Optional() private readonly notificationsService?: NotificationsService
   ) {}
 
   /**
@@ -326,6 +334,20 @@ export class PaymentsService {
               )
               .catch((err) =>
                 this.logger.warn(`Failed to send confirmation email: ${err.message}`)
+              );
+          }
+
+          if (this.notificationsService) {
+            void this.notificationsService
+              .send({
+                userId: payment.userId,
+                title: 'Payment Successful',
+                message: `Payment of ${updatedPayment.amount} ${updatedPayment.currency} completed successfully.`,
+                category: NotificationCategory.EVENTS,
+                eventId: payment.registration?.eventId
+              })
+              .catch((err) =>
+                this.logger.warn(`Failed to send payment notification: ${err.message}`)
               );
           }
 
