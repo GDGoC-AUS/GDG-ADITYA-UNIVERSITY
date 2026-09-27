@@ -7,7 +7,7 @@ import {
   Logger
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { TicketStatus, UserRole } from '@prisma/client';
+import { TicketStatus, UserRole, RegistrationStatus } from '@prisma/client';
 import {
   ScanTicketDto,
   ManualCheckinDto,
@@ -21,6 +21,10 @@ export class CheckinService {
   private readonly logger = new Logger(CheckinService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  private safeNote(value?: string): string | null {
+    return value ? value.replace(/[a-f0-9]{64}/gi, '[redacted]').slice(0, 500) : null;
+  }
 
   /**
    * Helper to verify if user has permission to manage check-in for an event.
@@ -42,7 +46,10 @@ export class CheckinService {
       throw new NotFoundException('Event not found');
     }
 
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (
+      userRole !== UserRole.ADMIN &&
+      (userRole !== UserRole.ORGANIZER || event.organizerId !== userId)
+    ) {
       throw new ForbiddenException('You do not have permission to manage check-ins for this event');
     }
 
@@ -93,6 +100,7 @@ export class CheckinService {
           }
         },
         checkIns: {
+          take: 1,
           include: {
             scannedBy: {
               select: {
@@ -107,30 +115,6 @@ export class CheckinService {
     });
 
     if (!ticket) {
-      // Check if ticket exists in another event to give clear error feedback
-      const otherEventTicket = await this.prisma.ticket.findFirst({
-        where: qrToken ? { qrToken } : { ticketNumber },
-        include: {
-          registration: {
-            include: {
-              event: {
-                select: { id: true, title: true }
-              }
-            }
-          }
-        }
-      });
-
-      if (otherEventTicket) {
-        return {
-          isValid: false,
-          code: 'WRONG_EVENT',
-          message: `Ticket is registered for a different event: "${otherEventTicket.registration?.event?.title || 'Other'}"`,
-          ticket: null,
-          checkIn: null
-        };
-      }
-
       return {
         isValid: false,
         code: 'TICKET_NOT_FOUND',
@@ -140,7 +124,7 @@ export class CheckinService {
       };
     }
 
-    const existingCheckIn = ticket.checkIns || null;
+    const existingCheckIn = ticket.checkIns?.[0] || null;
 
     // Sanitize ticket (omit qrToken)
     const sanitizedTicket = {
@@ -164,7 +148,10 @@ export class CheckinService {
       };
     }
 
-    if (ticket.status === TicketStatus.CANCELLED) {
+    if (
+      ticket.status === TicketStatus.CANCELLED ||
+      ticket.registration?.status === RegistrationStatus.CANCELLED
+    ) {
       return {
         isValid: false,
         code: 'TICKET_CANCELLED',
@@ -179,6 +166,19 @@ export class CheckinService {
         isValid: false,
         code: 'TICKET_EXPIRED',
         message: 'Ticket has expired',
+        ticket: sanitizedTicket,
+        checkIn: null
+      };
+    }
+
+    if (
+      ticket.status !== TicketStatus.ACTIVE ||
+      ticket.registration?.status !== RegistrationStatus.CONFIRMED
+    ) {
+      return {
+        isValid: false,
+        code: 'TICKET_INVALID',
+        message: 'Ticket is not eligible for check-in',
         ticket: sanitizedTicket,
         checkIn: null
       };
@@ -238,6 +238,7 @@ export class CheckinService {
                 }
               },
               checkIns: {
+                take: 1,
                 include: {
                   scannedBy: {
                     select: {
@@ -260,7 +261,7 @@ export class CheckinService {
           }
 
           // Check for existing check-in (atomic duplicate prevention)
-          const existingCheckIn = ticket.checkIns;
+          const existingCheckIn = ticket.checkIns?.[0] || null;
           if (existingCheckIn || ticket.status === TicketStatus.USED) {
             const scannedAtFormatted = existingCheckIn?.scannedAt
               ? new Date(existingCheckIn.scannedAt).toLocaleString()
@@ -276,7 +277,10 @@ export class CheckinService {
             });
           }
 
-          if (ticket.status === TicketStatus.CANCELLED) {
+          if (
+            ticket.status === TicketStatus.CANCELLED ||
+            ticket.registration?.status === RegistrationStatus.CANCELLED
+          ) {
             throw new BadRequestException('Cannot check in a cancelled ticket');
           }
 
@@ -284,13 +288,21 @@ export class CheckinService {
             throw new BadRequestException('Cannot check in an expired ticket');
           }
 
+          if (
+            ticket.status !== TicketStatus.ACTIVE ||
+            ticket.registration?.status !== RegistrationStatus.CONFIRMED
+          ) {
+            throw new BadRequestException('Ticket is not eligible for check-in');
+          }
+
           // Create CheckIn record
           const checkIn = await tx.checkIn.create({
             data: {
               ticketId: ticket.id,
               scannedById: scannerUserId,
-              deviceInfo: deviceInfo || (isManual ? 'Manual Web Dashboard' : 'QR Scanner'),
-              sessionInfo: sessionInfo || null
+              deviceInfo:
+                this.safeNote(deviceInfo) || (isManual ? 'Manual Web Dashboard' : 'QR Scanner'),
+              sessionInfo: this.safeNote(sessionInfo)
             },
             include: {
               scannedBy: {
@@ -346,9 +358,9 @@ export class CheckinService {
                 attendeeName: ticket.registration?.user?.name,
                 attendeeEmail: ticket.registration?.user?.email,
                 isManual,
-                reason: reason || (isManual ? 'Manual verification' : 'QR scan validation'),
-                deviceInfo: deviceInfo || null,
-                sessionInfo: sessionInfo || null,
+                reason:
+                  this.safeNote(reason) ||
+                  (isManual ? 'Manual verification' : 'QR scan validation'),
                 checkInId: checkIn.id
               }
             }
@@ -379,7 +391,9 @@ export class CheckinService {
           };
         },
         {
-          isolationLevel: 'Serializable' as unknown as never,
+          // READ COMMITTED takes a fresh snapshot after the advisory lock is acquired.
+          // SERIALIZABLE can instead abort waiting scans with P2034 rather than return 409.
+          isolationLevel: 'ReadCommitted' as unknown as never,
           timeout: 10000
         }
       );
@@ -432,6 +446,7 @@ export class CheckinService {
           eventId
         }
       },
+      orderBy: { issuedAt: 'desc' },
       select: {
         id: true,
         ticketNumber: true,
@@ -486,6 +501,7 @@ export class CheckinService {
           eventId
         }
       },
+      orderBy: { issuedAt: 'desc' },
       select: {
         id: true,
         ticketNumber: true,
@@ -524,7 +540,8 @@ export class CheckinService {
       confirmedRegistrations,
       totalTicketsIssued,
       totalCheckedIn,
-      recentCheckInsCount
+      recentCheckInsCount,
+      pendingCheckIns
     ] = await this.prisma.$transaction([
       this.prisma.registration.count({
         where: { eventId, status: { not: 'CANCELLED' } }
@@ -534,16 +551,11 @@ export class CheckinService {
       }),
       this.prisma.ticket.count({
         where: {
-          registration: { eventId },
-          status: { not: TicketStatus.CANCELLED }
+          registration: { eventId }
         }
       }),
       this.prisma.checkIn.count({
-        where: {
-          ticket: {
-            registration: { eventId }
-          }
-        }
+        where: { ticket: { registration: { eventId } } }
       }),
       this.prisma.checkIn.count({
         where: {
@@ -554,10 +566,15 @@ export class CheckinService {
             gte: new Date(Date.now() - 60 * 60 * 1000) // Last 1 hour
           }
         }
+      }),
+      this.prisma.ticket.count({
+        where: {
+          status: TicketStatus.ACTIVE,
+          registration: { eventId, status: RegistrationStatus.CONFIRMED },
+          checkIns: { none: {} }
+        }
       })
     ]);
-
-    const pendingCheckIns = Math.max(0, totalTicketsIssued - totalCheckedIn);
     const checkInRate =
       totalTicketsIssued > 0 ? Math.round((totalCheckedIn / totalTicketsIssued) * 1000) / 10 : 0;
     const capacityOccupancyRate =
@@ -603,15 +620,15 @@ export class CheckinService {
       where.tickets = {
         some: {
           status: TicketStatus.USED,
-          checkIns: { isNot: null }
+          checkIns: { some: {} }
         }
       };
     } else if (status === AttendeeCheckInFilterStatus.PENDING) {
-      where.status = 'CONFIRMED';
+      where.status = RegistrationStatus.CONFIRMED;
       where.tickets = {
         some: {
           status: TicketStatus.ACTIVE,
-          checkIns: { is: null }
+          checkIns: { none: {} }
         }
       };
     } else if (status === AttendeeCheckInFilterStatus.CANCELLED) {
@@ -662,8 +679,11 @@ export class CheckinService {
             }
           },
           tickets: {
+            orderBy: { issuedAt: 'desc' },
+            take: 1,
             include: {
               checkIns: {
+                take: 1,
                 include: {
                   scannedBy: {
                     select: {
@@ -682,7 +702,7 @@ export class CheckinService {
 
     const attendees = registrations.map((reg) => {
       const ticket = reg.tickets?.[0] || null;
-      const checkIn = ticket?.checkIns || null;
+      const checkIn = ticket?.checkIns?.[0] || null;
 
       return {
         registrationId: reg.id,
@@ -731,7 +751,10 @@ export class CheckinService {
   ): Promise<any> {
     await this.assertCanManageEvent(eventId, userId, userRole);
 
-    const safeLimit = Math.min(Math.max(1, limit), 100);
+    if (!Number.isSafeInteger(limit) || limit < 1) {
+      throw new BadRequestException('limit must be a positive integer');
+    }
+    const safeLimit = Math.min(limit, 100);
 
     const checkIns = await this.prisma.checkIn.findMany({
       where: {

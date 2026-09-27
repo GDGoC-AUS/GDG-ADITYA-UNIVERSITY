@@ -291,6 +291,7 @@ describe('Payments & Ticketing Phase 7 End-to-End Suite', () => {
         })
       );
       expect(result.ticket).toBeDefined();
+      expect(result.ticket.qrToken).toBeUndefined();
     });
 
     it('should return alreadyProcessed idempotently if payment is already marked SUCCESS', async () => {
@@ -304,13 +305,15 @@ describe('Payments & Ticketing Phase 7 End-to-End Suite', () => {
 
       prisma.ticket.findFirst.mockResolvedValue({
         id: 'tkt-existing',
-        ticketNumber: 'TKT-EXISTING'
+        ticketNumber: 'TKT-EXISTING',
+        qrToken: 'secret-credential'
       });
 
       const result = await paymentsService.verifyPayment({ orderId: 'order-done' }, 'user-1');
 
       expect(result.alreadyProcessed).toBe(true);
       expect(result.success).toBe(true);
+      expect(result.ticket.qrToken).toBeUndefined();
       expect(prisma.payment.update).not.toHaveBeenCalled();
     });
   });

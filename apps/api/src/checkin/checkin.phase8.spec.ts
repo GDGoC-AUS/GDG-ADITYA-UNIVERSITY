@@ -110,6 +110,13 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('rejects a participant even if their id matches the event organizer id', async () => {
+      prisma.event.findUnique.mockResolvedValue({ id: mockEventId, organizerId: mockOrganizerId });
+      await expect(
+        checkinService.assertCanManageEvent(mockEventId, mockOrganizerId, UserRole.PARTICIPANT)
+      ).rejects.toThrow(ForbiddenException);
+    });
+
     it('should throw NotFoundException if event does not exist', async () => {
       prisma.event.findUnique.mockResolvedValue(null);
 
@@ -137,10 +144,11 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
         userId: mockAttendeeId,
         registration: {
           id: 'reg-1',
+          status: 'CONFIRMED',
           registrationNumber: 'REG-001',
           user: { id: mockAttendeeId, name: 'Alice Wonderland', email: 'alice@example.com' }
         },
-        checkIns: null
+        checkIns: []
       });
 
       const result = await checkinService.validateTicket(
@@ -167,11 +175,13 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
           id: 'reg-1',
           user: { name: 'Alice Wonderland' }
         },
-        checkIns: {
-          id: 'checkin-1',
-          scannedAt: new Date('2026-09-25T10:00:00Z'),
-          scannedBy: { name: 'Gate Scanner' }
-        }
+        checkIns: [
+          {
+            id: 'checkin-1',
+            scannedAt: new Date('2026-09-25T10:00:00Z'),
+            scannedBy: { name: 'Gate Scanner' }
+          }
+        ]
       });
 
       const result = await checkinService.validateTicket(
@@ -187,13 +197,7 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
     });
 
     it('should identify when ticket belongs to a different event', async () => {
-      prisma.ticket.findFirst
-        .mockResolvedValueOnce(null) // Scoped to eventId returns null
-        .mockResolvedValueOnce({
-          id: 'tkt-other',
-          ticketNumber: 'TKT-OTHER-999',
-          registration: { event: { id: 'other-event', title: 'Other Conference' } }
-        });
+      prisma.ticket.findFirst.mockResolvedValueOnce(null);
 
       const result = await checkinService.validateTicket(
         mockEventId,
@@ -203,8 +207,8 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
       );
 
       expect(result.isValid).toBe(false);
-      expect(result.code).toBe('WRONG_EVENT');
-      expect(result.message).toContain('Other Conference');
+      expect(result.code).toBe('TICKET_NOT_FOUND');
+      expect(prisma.ticket.findFirst).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -232,10 +236,11 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
         registration: {
           id: 'reg-1',
           eventId: mockEventId,
+          status: 'CONFIRMED',
           registrationNumber: 'REG-001',
           user: { name: 'Alice Wonderland', email: 'alice@example.com' }
         },
-        checkIns: null
+        checkIns: []
       });
 
       prisma.checkIn.create.mockResolvedValue({
@@ -304,11 +309,13 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
           eventId: mockEventId,
           user: { name: 'Alice Wonderland' }
         },
-        checkIns: {
-          id: 'checkin-prev',
-          scannedAt: new Date('2026-09-25T10:00:00Z'),
-          scannedBy: { name: 'Morning Scanner' }
-        }
+        checkIns: [
+          {
+            id: 'checkin-prev',
+            scannedAt: new Date('2026-09-25T10:00:00Z'),
+            scannedBy: { name: 'Morning Scanner' }
+          }
+        ]
       });
 
       await expect(
@@ -319,6 +326,37 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
 
       expect(prisma.checkIn.create).not.toHaveBeenCalled();
       expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects refunded registrations even when a stale ticket is still ACTIVE', async () => {
+      prisma.ticket.findFirst.mockResolvedValue({ id: 'tkt-refund' });
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 'tkt-refund',
+        status: TicketStatus.ACTIVE,
+        ticketNumber: 'TKT-REFUND',
+        registration: { eventId: mockEventId, status: 'CANCELLED' },
+        checkIns: []
+      });
+      await expect(
+        checkinService.manualCheckIn(mockEventId, mockOrganizerId, UserRole.ORGANIZER, {
+          ticketId: 'tkt-refund'
+        })
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.checkIn.create).not.toHaveBeenCalled();
+    });
+
+    it('does not disclose or accept a cross-event ticket via manual check-in', async () => {
+      prisma.ticket.findFirst.mockResolvedValue(null);
+      await expect(
+        checkinService.manualCheckIn(mockEventId, mockOrganizerId, UserRole.ORGANIZER, {
+          ticketId: 'other-event-ticket'
+        })
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.ticket.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ registration: { eventId: mockEventId } })
+        })
+      );
     });
 
     it('should reject check-in for cancelled tickets', async () => {
@@ -338,7 +376,7 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
           eventId: mockEventId,
           user: { name: 'Cancelled Attendee' }
         },
-        checkIns: null
+        checkIns: []
       });
 
       await expect(
@@ -373,10 +411,11 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
         registration: {
           id: 'reg-manual-1',
           eventId: mockEventId,
+          status: 'CONFIRMED',
           registrationNumber: 'REG-MANUAL-001',
           user: { name: 'Bob Builder', email: 'bob@example.com' }
         },
-        checkIns: null
+        checkIns: []
       });
 
       prisma.checkIn.create.mockResolvedValue({
@@ -443,7 +482,7 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
         .mockResolvedValueOnce(350) // totalRegistrations
         .mockResolvedValueOnce(300); // confirmedRegistrations
 
-      prisma.ticket.count.mockResolvedValueOnce(300); // totalTicketsIssued
+      prisma.ticket.count.mockResolvedValueOnce(300).mockResolvedValueOnce(150); // totalTicketsIssued
 
       prisma.checkIn.count
         .mockResolvedValueOnce(150) // totalCheckedIn
@@ -467,6 +506,37 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
   });
 
   describe('6. Attendee Directory & Search', () => {
+    it('requires event ownership and caps the directory query by page size', async () => {
+      prisma.event.findUnique.mockResolvedValue({ id: mockEventId, organizerId: mockOrganizerId });
+      await expect(
+        checkinService.getAttendees(
+          mockEventId,
+          { page: 2, limit: 10 },
+          mockRandomUserId,
+          UserRole.ORGANIZER
+        )
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.registration.findMany).not.toHaveBeenCalled();
+      prisma.registration.count.mockResolvedValue(0);
+      prisma.registration.findMany.mockResolvedValue([]);
+      await checkinService.getAttendees(
+        mockEventId,
+        { search: 'ticket', status: AttendeeCheckInFilterStatus.PENDING, page: 2, limit: 10 },
+        mockOrganizerId,
+        UserRole.ORGANIZER
+      );
+      expect(prisma.registration.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 10,
+          take: 10,
+          where: expect.objectContaining({
+            eventId: mockEventId,
+            tickets: { some: { status: TicketStatus.ACTIVE, checkIns: { none: {} } } }
+          })
+        })
+      );
+    });
+
     it('should return attendees directory with pagination and without qrToken leakage', async () => {
       prisma.event.findUnique.mockResolvedValue({
         id: mockEventId,
@@ -493,16 +563,18 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
               ticketNumber: 'TKT-001',
               status: TicketStatus.USED,
               issuedAt: new Date(),
-              checkIns: {
-                id: 'ci-1',
-                scannedAt: new Date(),
-                deviceInfo: 'Gate 1',
-                scannedBy: {
-                  id: mockOrganizerId,
-                  name: 'Scanner Staff',
-                  email: 'staff@example.com'
+              checkIns: [
+                {
+                  id: 'ci-1',
+                  scannedAt: new Date(),
+                  deviceInfo: 'Gate 1',
+                  scannedBy: {
+                    id: mockOrganizerId,
+                    name: 'Scanner Staff',
+                    email: 'staff@example.com'
+                  }
                 }
-              }
+              ]
             }
           ]
         }

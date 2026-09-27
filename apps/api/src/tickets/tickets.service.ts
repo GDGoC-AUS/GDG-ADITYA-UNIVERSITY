@@ -171,7 +171,7 @@ export class TicketsService {
     userId: string,
     userRole: UserRole
   ): Promise<any> {
-    let ticket = await this.prisma.ticket.findFirst({
+    const safeQuery = {
       where: { registrationId },
       select: {
         id: true,
@@ -203,15 +203,21 @@ export class TicketsService {
           }
         }
       }
-    });
+    } as const;
+    let ticket = await this.prisma.ticket.findFirst(safeQuery);
 
     if (!ticket) {
       const reg = await this.prisma.registration.findUnique({
         where: { id: registrationId },
         include: { event: true }
       });
-      if (reg && reg.status === 'CONFIRMED') {
-        ticket = await this.issueTicket(registrationId, reg.userId);
+      if (
+        reg &&
+        reg.status === 'CONFIRMED' &&
+        (reg.userId === userId || userRole === UserRole.ADMIN || reg.event?.organizerId === userId)
+      ) {
+        await this.issueTicket(registrationId, reg.userId);
+        ticket = await this.prisma.ticket.findFirst(safeQuery);
       }
     }
 

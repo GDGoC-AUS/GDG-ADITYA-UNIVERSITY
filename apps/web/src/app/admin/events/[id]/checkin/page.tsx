@@ -94,6 +94,7 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
   // Stats
   const [stats, setStats] = useState<CheckInStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState('');
 
   // Scanner & Input State
   const [inputCode, setInputCode] = useState('');
@@ -115,6 +116,7 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const scanningRef = useRef(false);
+  const processingRef = useRef(false);
 
   // Attendees State
   const [attendees, setAttendees] = useState<AttendeeItem[]>([]);
@@ -134,6 +136,7 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
   // Recent Scans State
   const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
   const [recentLoading, setRecentLoading] = useState(false);
+  const [recentError, setRecentError] = useState('');
 
   // Notifications
   const [notification, setNotification] = useState<{
@@ -145,8 +148,9 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
     try {
       const data = await fetchCheckInStats(id, getSessionToken());
       setStats(data as CheckInStats);
-    } catch {
-      // Ignored non-blocking
+      setStatsError('');
+    } catch (err) {
+      setStatsError(err instanceof Error ? err.message : 'Failed to load event statistics.');
     } finally {
       setStatsLoading(false);
     }
@@ -177,8 +181,9 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
     try {
       const data = await fetchCheckInRecent(id, 25, getSessionToken());
       setRecentScans((data as RecentScanItem[]) || []);
-    } catch {
-      // Non-blocking
+      setRecentError('');
+    } catch (err) {
+      setRecentError(err instanceof Error ? err.message : 'Failed to load recent check-ins.');
     } finally {
       setRecentLoading(false);
     }
@@ -206,6 +211,15 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
     return () => clearInterval(interval);
   }, [activeTab, loadRecentScans]);
 
+  useEffect(() => {
+    if (activeTab !== 'scanner' && streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      scanningRef.current = false;
+      setCameraActive(false);
+    }
+  }, [activeTab]);
+
   // Handle Camera Scanning
   const startCamera = async () => {
     setCameraError('');
@@ -214,14 +228,10 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
         video: { facingMode: 'environment' }
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
       setCameraActive(true);
-      scanningRef.current = true;
-      initiateBarcodeDetection();
     } catch (err) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
       setCameraError(
         err instanceof Error
           ? err.message
@@ -230,6 +240,22 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
       setCameraActive(false);
     }
   };
+
+  // The video element is mounted only after cameraActive becomes true.
+  useEffect(() => {
+    if (!cameraActive || !videoRef.current || !streamRef.current) return;
+    const video = videoRef.current;
+    video.srcObject = streamRef.current;
+    void video
+      .play()
+      .then(() => {
+        if (streamRef.current) {
+          scanningRef.current = true;
+          initiateBarcodeDetection();
+        }
+      })
+      .catch(() => setCameraError('Camera playback failed. Use ticket number input instead.'));
+  }, [cameraActive]);
 
   const stopCamera = () => {
     scanningRef.current = false;
@@ -242,6 +268,9 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
 
   const initiateBarcodeDetection = () => {
     if (!('BarcodeDetector' in window)) {
+      setCameraError(
+        'This browser does not support QR scanning. Enter the ticket number or paste a token below.'
+      );
       return; // Fallback to manual entry if browser doesn't have native BarcodeDetector
     }
 
@@ -281,12 +310,13 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
 
   // Process code from QR scan or text input
   const handleProcessCode = async (code: string) => {
-    if (!code || scanLoading) return;
+    if (!code || processingRef.current) return;
+    processingRef.current = true;
     setScanLoading(true);
     setLastScanResult(null);
     setNotification(null);
 
-    const isQrToken = code.length === 64; // SHA-256 / 32-byte hex token
+    const isQrToken = /^[a-f0-9]{64}$/i.test(code); // 32-byte hex token
     const payload = isQrToken
       ? { qrToken: code, deviceInfo: 'Web QR Scanner' }
       : { ticketNumber: code, deviceInfo: 'Web Ticket Input' };
@@ -316,7 +346,7 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
         setLastScanResult({
           status: 'DUPLICATE',
           message: cause.message || 'Ticket is already checked in.',
-          ticketNumber: cause.ticketNumber || code,
+          ticketNumber: cause.ticketNumber,
           scannedAt,
           scannedBy: scannerName
         });
@@ -327,6 +357,7 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
         });
       }
     } finally {
+      processingRef.current = false;
       setScanLoading(false);
     }
   };
@@ -440,6 +471,18 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
         </div>
       )}
 
+      {statsError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-800 bg-red-950/40 p-3 text-sm text-red-200"
+        >
+          Statistics unavailable: {statsError}{' '}
+          <button onClick={() => void loadStats()} className="underline">
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Operations Statistics Bar */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4">
@@ -447,7 +490,7 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
           <span className="text-2xl font-bold text-white mt-1 block">
             {statsLoading ? '—' : (stats?.totalTicketsIssued ?? 0)}
           </span>
-          <span className="text-[10px] text-zinc-500">Confirmed attendee passes</span>
+          <span className="text-[10px] text-zinc-500">All passes issued, including cancelled</span>
         </div>
 
         <div className="bg-zinc-900/80 border border-emerald-800/30 rounded-xl p-4">
@@ -845,7 +888,11 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
             </button>
           </div>
 
-          {recentLoading ? (
+          {recentError ? (
+            <div role="alert" className="p-8 text-red-300 text-sm">
+              {recentError}
+            </div>
+          ) : recentLoading ? (
             <div className="p-8 text-center text-zinc-400 text-sm">Loading activity feed…</div>
           ) : recentScans.length === 0 ? (
             <div className="p-12 text-center text-zinc-500 space-y-1">

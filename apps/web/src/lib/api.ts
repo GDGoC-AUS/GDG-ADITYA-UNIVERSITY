@@ -58,7 +58,15 @@ export function apiUrl(path: string): string {
 async function parseError(response: Response, fallback: string): Promise<Error> {
   const body = await response.json().catch(() => ({}));
   const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message || fallback);
+  const error = new Error(message || fallback) as Error & {
+    code?: string;
+    checkIn?: { scannedAt?: string; scannedBy?: { name?: string } };
+    ticketNumber?: string;
+  };
+  error.code = body.code;
+  error.checkIn = body.checkIn;
+  error.ticketNumber = body.ticketNumber;
+  return error;
 }
 
 export async function apiJson<T>(
