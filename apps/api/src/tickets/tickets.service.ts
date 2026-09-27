@@ -1,6 +1,13 @@
-import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  Logger,
+  Optional
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { TicketStatus } from '@prisma/client';
+import { TicketStatus, NotificationCategory } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UserRole } from '@gdg/types';
 import * as crypto from 'crypto';
 
@@ -8,7 +15,10 @@ import * as crypto from 'crypto';
 export class TicketsService {
   private readonly logger = new Logger(TicketsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notificationsService?: NotificationsService
+  ) {}
 
   /**
    * Generates a unique, human-readable ticket number.
@@ -95,6 +105,22 @@ export class TicketsService {
       this.logger.log(
         `Issued ticket ${ticketNumber} for registration ${registrationId} (user: ${userId})`
       );
+
+      if (this.notificationsService) {
+        void this.notificationsService
+          .send({
+            userId,
+            title: 'Ticket Issued',
+            message: `Your ticket (${ticketNumber}) for ${registration.event?.title || 'event'} has been issued.`,
+            category: NotificationCategory.EVENTS,
+            eventId: registration.eventId,
+            actionUrl: `/events/${registration.eventId}/ticket`
+          })
+          .catch((err) =>
+            this.logger.warn(`Failed to send ticket issuance notification: ${err.message}`)
+          );
+      }
+
       return newTicket;
     };
 

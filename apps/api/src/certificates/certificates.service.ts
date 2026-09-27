@@ -4,12 +4,20 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
-  Logger
+  Logger,
+  Optional
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { PdfGeneratorService } from './pdf-generator.service';
-import { CertificateType, CertificateStatus, UserRole, Prisma } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
+import {
+  CertificateType,
+  CertificateStatus,
+  UserRole,
+  Prisma,
+  NotificationCategory
+} from '@prisma/client';
 import {
   CreateCertificateTemplateDto,
   UpdateCertificateTemplateDto,
@@ -25,7 +33,8 @@ export class CertificatesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
-    private readonly pdfGenerator: PdfGeneratorService
+    private readonly pdfGenerator: PdfGeneratorService,
+    @Optional() private readonly notificationsService?: NotificationsService
   ) {}
 
   /**
@@ -345,6 +354,21 @@ export class CertificatesService {
       );
 
       issuedCertificates.push(cert);
+
+      if (this.notificationsService && cert?.userId) {
+        void this.notificationsService
+          .send({
+            userId: cert.userId,
+            title: 'Certificate Issued',
+            message: `Your ${cert.type} certificate for ${event.title} has been issued.`,
+            category: NotificationCategory.EVENTS,
+            eventId,
+            actionUrl: `/certificates/${cert.id}`
+          })
+          .catch((err) =>
+            this.logger.warn(`Failed to send certificate issuance notification: ${err.message}`)
+          );
+      }
     }
 
     await this.prisma.auditLog.create({

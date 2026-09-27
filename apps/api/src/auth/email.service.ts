@@ -75,6 +75,15 @@ Aditya University
     `.trim();
   }
 
+  async sendNotificationEmail(
+    to: string,
+    name: string,
+    title: string,
+    message: string
+  ): Promise<void> {
+    await this.send(to, title, `Hello ${name},\n\n${message}\n\nGDG on Campus Team`);
+  }
+
   /**
    * Send email (abstraction layer)
    */

@@ -3,13 +3,17 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
-  ConflictException
+  ConflictException,
+  Optional,
+  Logger
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRegistrationDto } from './dto/create-registration.dto';
 import { EventStatus, RegistrationStatus, TicketStatus, UserRole } from '@gdg/types';
+import { NotificationCategory } from '@prisma/client';
 import { FinalizeRegistrationFileDto } from './dto/create-registration.dto';
 import { EmailService } from '../auth/email.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 
@@ -25,9 +29,12 @@ type RegistrationAnswerInput = CreateRegistrationDto['answers'][number];
 
 @Injectable()
 export class RegistrationsService {
+  private readonly logger = new Logger(RegistrationsService.name);
+
   constructor(
     private prisma: PrismaService,
-    private emailService: EmailService
+    private emailService: EmailService,
+    @Optional() private readonly notificationsService?: NotificationsService
   ) {}
 
   private async generateRegistrationNumber(
@@ -402,6 +409,20 @@ export class RegistrationsService {
           registration.event.title,
           registration.registrationNumber || ''
         );
+      }
+      if (this.notificationsService) {
+        try {
+          await this.notificationsService.send({
+            userId,
+            title: 'Registration Submitted',
+            message: `Your registration for ${registration.event.title} has been received (${registration.registrationNumber || ''}).`,
+            category: NotificationCategory.EVENTS,
+            eventId: dto.eventId,
+            actionUrl: `/events/${dto.eventId}/registration`
+          });
+        } catch (err) {
+          this.logger.warn(`Failed to send registration notification: ${err}`);
+        }
       }
     }
     return registration;

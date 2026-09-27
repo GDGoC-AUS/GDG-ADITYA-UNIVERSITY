@@ -6,8 +6,10 @@ import { CertificatesController } from './certificates.controller';
 import { CertificatesService } from './certificates.service';
 import { PdfGeneratorService } from './pdf-generator.service';
 
+import { NotificationsModule } from '../notifications/notifications.module';
+
 @Module({
-  imports: [PrismaModule, AuthModule, StorageModule],
+  imports: [PrismaModule, AuthModule, StorageModule, NotificationsModule],
   controllers: [CertificatesController],
   providers: [CertificatesService, PdfGeneratorService],
   exports: [CertificatesService, PdfGeneratorService]
