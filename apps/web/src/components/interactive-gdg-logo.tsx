@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent } from 'react';
 
 type PointerState = {
   x: number;
@@ -72,7 +73,7 @@ export function InteractiveGdgLogo() {
     };
   }, [interactive]);
 
-  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!interactive || !stageRef.current) return;
 
     const rect = stageRef.current.getBoundingClientRect();
