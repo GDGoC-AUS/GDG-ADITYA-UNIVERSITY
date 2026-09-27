@@ -122,7 +122,10 @@ export default function RootLayout({
                   <ul className="mt-4 space-y-3">
                     {group.links.map(([label, href]) => (
                       <li key={label}>
-                        <Link href={href} className="text-sm text-gray-500 transition hover:text-white">
+                        <Link
+                          href={href}
+                          className="text-sm text-gray-500 transition hover:text-white"
+                        >
                           {label}
                         </Link>
                       </li>
