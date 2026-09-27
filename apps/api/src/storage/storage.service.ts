@@ -81,4 +81,30 @@ export class StorageService {
     const { data } = this.getClient().storage.from(bucket).getPublicUrl(path);
     return data.publicUrl;
   }
+
+  async uploadCertificatePdfBuffer(
+    eventId: string,
+    certificateId: string,
+    pdfBuffer: Buffer
+  ): Promise<string> {
+    const path = `certificates/${eventId}/${certificateId}.pdf`;
+    if (!this.client) {
+      return `/api/certificates/${certificateId}/pdf`;
+    }
+    try {
+      const { error } = await this.client.storage
+        .from(REGISTRATION_BUCKET)
+        .upload(path, pdfBuffer, {
+          contentType: 'application/pdf',
+          upsert: true
+        });
+
+      if (error) {
+        return `/api/certificates/${certificateId}/pdf`;
+      }
+      return this.publicUrl(REGISTRATION_BUCKET, path);
+    } catch {
+      return `/api/certificates/${certificateId}/pdf`;
+    }
+  }
 }
