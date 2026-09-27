@@ -94,7 +94,9 @@ export default function LoginPage() {
             <div className="rounded-[28px] border border-white/[0.08] bg-[#101621]/90 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-8">
               <div className="mb-8">
                 <p className="text-sm font-medium text-[#8ab4f8]">Welcome back</p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">Sign in to GDG</h2>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">
+                  Sign in to GDG
+                </h2>
                 <p className="mt-2 text-sm leading-6 text-gray-500">
                   Continue to your events, registrations and community dashboard.
                 </p>
@@ -181,7 +183,10 @@ export default function LoginPage() {
 
                 <div className="pt-2 text-center text-sm text-gray-500">
                   <span>Admin or Organizer? </span>
-                  <Link href="/admin/login" className="font-medium text-[#8ab4f8] transition hover:text-white">
+                  <Link
+                    href="/admin/login"
+                    className="font-medium text-[#8ab4f8] transition hover:text-white"
+                  >
                     Login here
                   </Link>
                 </div>
