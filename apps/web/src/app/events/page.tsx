@@ -1,5 +1,6 @@
 import { fetchEvents } from '@/lib/api';
 import Link from 'next/link';
+import Image from 'next/image';
 
 export default async function EventsPage({
   searchParams
@@ -70,11 +71,13 @@ export default async function EventsPage({
                 className="block bg-[#151b2e] rounded-lg overflow-hidden border border-gray-800 hover:border-[#4285f4] transition-all"
               >
                 {event.coverImage && (
-                  <div className="aspect-video bg-gray-800">
-                    <img
+                  <div className="aspect-video bg-gray-800 relative">
+                    <Image
                       src={event.coverImage}
                       alt={event.title}
-                      className="w-full h-full object-cover"
+                      fill
+                      className="object-cover"
+                      unoptimized
                     />
                   </div>
                 )}
