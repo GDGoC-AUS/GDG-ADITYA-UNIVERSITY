@@ -2,16 +2,26 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 describe('HealthController', () => {
   let controller: HealthController;
   let service: HealthService;
+  let prismaService: any;
 
   beforeEach(async () => {
+    prismaService = {
+      $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }])
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [HealthController],
       providers: [
         HealthService,
+        {
+          provide: PrismaService,
+          useValue: prismaService
+        },
         {
           provide: ConfigService,
           useValue: {
@@ -34,14 +44,22 @@ describe('HealthController', () => {
   });
 
   describe('getHealth', () => {
-    it('should return ok health status', () => {
-      const result = controller.getHealth();
+    it('should return ok health status when DB is up', async () => {
+      const result = await controller.getHealth();
       expect(result).toHaveProperty('status', 'ok');
       expect(result).toHaveProperty('service', 'gdg-aditya-api');
       expect(result).toHaveProperty('version', '0.1.0');
       expect(result).toHaveProperty('environment', 'test');
+      expect(result).toHaveProperty('database', 'up');
       expect(typeof result.uptimeSeconds).toBe('number');
       expect(typeof result.timestamp).toBe('string');
+    });
+
+    it('should return degraded health status when DB is down', async () => {
+      prismaService.$queryRaw.mockRejectedValueOnce(new Error('DB connection refused'));
+      const result = await controller.getHealth();
+      expect(result).toHaveProperty('status', 'degraded');
+      expect(result).toHaveProperty('database', 'down');
     });
   });
 

@@ -69,4 +69,34 @@ describe('authentication security', () => {
     expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
   });
+
+  it('cleans up expired OTP records correctly', async () => {
+    const prisma = {
+      $executeRaw: jest.fn().mockResolvedValue(5)
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        OtpService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: EmailService, useValue: {} }
+      ]
+    }).compile();
+    const service = module.get(OtpService);
+
+    await service.cleanupExpired();
+    expect(prisma.$executeRaw).toHaveBeenCalled();
+  });
+
+  it('cleans up expired sessions correctly', async () => {
+    const prisma = {
+      $executeRaw: jest.fn().mockResolvedValue(3)
+    };
+    const module = await Test.createTestingModule({
+      providers: [SessionService, { provide: PrismaService, useValue: prisma }]
+    }).compile();
+    const service = module.get(SessionService);
+
+    await service.cleanupExpired();
+    expect(prisma.$executeRaw).toHaveBeenCalled();
+  });
 });
