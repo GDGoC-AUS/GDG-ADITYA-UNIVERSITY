@@ -19,11 +19,20 @@ describe('Phase 8 — Check-In Concurrency & Race Condition Suite', () => {
     let savedCheckInRecord: any = null;
     let _savedAuditLog: any = null;
 
+    let queue = Promise.resolve();
     prisma = {
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn().mockImplementation(async (callback: any) => {
         const tx = {
-          $executeRaw: jest.fn().mockResolvedValue(1),
+          $executeRaw: jest.fn().mockImplementation(async () => {
+            const prior = queue;
+            let release!: () => void;
+            queue = new Promise<void>((resolve) => {
+              release = resolve;
+            });
+            await prior;
+            (tx as any).release = release;
+          }),
           ticket: {
             findUnique: jest.fn().mockImplementation(async () => {
               if (isCheckedIn) {
@@ -36,9 +45,10 @@ describe('Phase 8 — Check-In Concurrency & Race Condition Suite', () => {
                   registration: {
                     id: 'reg-race-1',
                     eventId: mockEventId,
+                    status: 'CONFIRMED',
                     user: { name: 'Concurrent Attendee', email: 'attendee@test.com' }
                   },
-                  checkIns: savedCheckInRecord
+                  checkIns: savedCheckInRecord ? [savedCheckInRecord] : []
                 };
               }
 
@@ -51,9 +61,10 @@ describe('Phase 8 — Check-In Concurrency & Race Condition Suite', () => {
                 registration: {
                   id: 'reg-race-1',
                   eventId: mockEventId,
+                  status: 'CONFIRMED',
                   user: { name: 'Concurrent Attendee', email: 'attendee@test.com' }
                 },
-                checkIns: null
+                checkIns: []
               };
             }),
             update: jest.fn().mockImplementation(async ({ data }: any) => {
@@ -99,7 +110,11 @@ describe('Phase 8 — Check-In Concurrency & Race Condition Suite', () => {
           }
         };
 
-        return callback(tx);
+        try {
+          return await callback(tx);
+        } finally {
+          (tx as any).release?.();
+        }
       }),
       event: {
         findUnique: jest.fn().mockResolvedValue({
