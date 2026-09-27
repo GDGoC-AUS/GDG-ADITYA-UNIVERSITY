@@ -144,6 +144,15 @@ export default function RootLayout({
             </div>
           </div>
         </footer>
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none -mt-2 overflow-hidden select-none"
+        >
+          <div className="mx-auto max-w-[1500px] whitespace-nowrap text-center text-[clamp(7rem,22vw,20rem)] font-semibold leading-[0.72] tracking-[-0.08em] text-white/[0.075]">
+            Codeblooded
+          </div>
+        </div>
       </body>
     </html>
   );
