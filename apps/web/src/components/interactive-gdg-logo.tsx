@@ -10,6 +10,7 @@ type PointerState = {
   rotateY: number;
   shadowX: number;
   shadowY: number;
+  hue: number;
 };
 
 const INITIAL_POINTER: PointerState = {
@@ -18,7 +19,8 @@ const INITIAL_POINTER: PointerState = {
   rotateX: 0,
   rotateY: 0,
   shadowX: 0,
-  shadowY: 14
+  shadowY: 14,
+  hue: 210
 };
 
 export function InteractiveGdgLogo() {
@@ -61,6 +63,7 @@ export function InteractiveGdgLogo() {
       current.rotateY += (target.rotateY - current.rotateY) * ease;
       current.shadowX += (target.shadowX - current.shadowX) * ease;
       current.shadowY += (target.shadowY - current.shadowY) * ease;
+      current.hue += (target.hue - current.hue) * ease;
 
       setPointer({ ...current });
       frameRef.current = requestAnimationFrame(animate);
@@ -82,6 +85,8 @@ export function InteractiveGdgLogo() {
 
     const normalizedX = (x - 50) / 50;
     const normalizedY = (y - 50) / 50;
+    const angle = Math.atan2(normalizedY, normalizedX);
+    const hue = ((angle * 180) / Math.PI + 360 + 210) % 360;
 
     targetRef.current = {
       x,
@@ -89,7 +94,8 @@ export function InteractiveGdgLogo() {
       rotateX: normalizedY * -2.2,
       rotateY: normalizedX * 2.2,
       shadowX: normalizedX * 16,
-      shadowY: 14 + normalizedY * 10
+      shadowY: 14 + normalizedY * 10,
+      hue
     };
   };
 
@@ -102,41 +108,68 @@ export function InteractiveGdgLogo() {
       ref={stageRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={resetPointer}
-      className="relative flex aspect-square w-full max-w-[420px] items-center justify-center touch-none select-none"
+      className="relative flex aspect-square w-full max-w-[420px] items-center justify-center touch-none select-none sm:max-w-[460px]"
       aria-hidden="true"
     >
       <div
-        className="pointer-events-none absolute inset-[12%] rounded-full opacity-70 blur-3xl transition-opacity duration-500"
+        className="pointer-events-none absolute inset-[8%] rounded-full blur-3xl"
         style={{
-          background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, rgba(66,133,244,0.18), transparent 48%)`
+          background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, hsla(${pointer.hue}, 90%, 62%, 0.16), transparent 44%)`
         }}
       />
 
       <div
-        className="pointer-events-none absolute inset-[17%] rounded-[36px] bg-black/60 blur-2xl"
+        className="pointer-events-none absolute inset-[15%] rounded-[40px] bg-black/65 blur-2xl"
         style={{
-          transform: `translate3d(${pointer.shadowX}px, ${pointer.shadowY}px, 0) scale(0.88)`
+          transform: `translate3d(${pointer.shadowX}px, ${pointer.shadowY}px, 0) scale(0.86)`
         }}
       />
 
       <div
-        className="relative flex h-[68%] w-[68%] items-center justify-center rounded-[32px] border border-white/[0.07] bg-white/[0.025] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-sm"
+        className="relative flex h-[78%] w-[92%] items-center justify-center"
         style={{
           transform: `perspective(900px) rotateX(${pointer.rotateX}deg) rotateY(${pointer.rotateY}deg) translateZ(0)`
         }}
       >
+        <img
+          src="/gdg-aditya-logo.svg"
+          alt=""
+          draggable={false}
+          className="relative z-10 h-auto w-full object-contain drop-shadow-[0_18px_32px_rgba(0,0,0,0.42)]"
+        />
+
         <div
-          className="pointer-events-none absolute inset-0 rounded-[32px] opacity-80"
+          className="pointer-events-none absolute inset-0 z-20 bg-white/0"
           style={{
-            background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, rgba(255,255,255,0.12), transparent 38%)`
+            WebkitMaskImage: "url('/gdg-aditya-logo.svg')",
+            maskImage: "url('/gdg-aditya-logo.svg')",
+            WebkitMaskRepeat: 'no-repeat',
+            maskRepeat: 'no-repeat',
+            WebkitMaskPosition: 'center',
+            maskPosition: 'center',
+            WebkitMaskSize: 'contain',
+            maskSize: 'contain',
+            background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, hsla(${pointer.hue}, 100%, 78%, 0.92) 0%, hsla(${(pointer.hue + 55) % 360}, 100%, 68%, 0.48) 15%, transparent 38%)`,
+            mixBlendMode: 'screen',
+            opacity: interactive ? 0.9 : 0
           }}
         />
 
-        <img
-          src="/gdg-logo.svg"
-          alt=""
-          draggable={false}
-          className="relative z-10 h-auto w-[58%] max-w-[190px] object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.34)]"
+        <div
+          className="pointer-events-none absolute inset-0 z-20"
+          style={{
+            WebkitMaskImage: "url('/gdg-aditya-logo.svg')",
+            maskImage: "url('/gdg-aditya-logo.svg')",
+            WebkitMaskRepeat: 'no-repeat',
+            maskRepeat: 'no-repeat',
+            WebkitMaskPosition: 'center',
+            maskPosition: 'center',
+            WebkitMaskSize: 'contain',
+            maskSize: 'contain',
+            background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, rgba(255,255,255,0.72), transparent 20%)`,
+            mixBlendMode: 'overlay',
+            opacity: interactive ? 0.55 : 0
+          }}
         />
       </div>
     </div>
