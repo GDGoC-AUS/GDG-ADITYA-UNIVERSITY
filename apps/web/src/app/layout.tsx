@@ -51,7 +51,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#0b0f19] text-gray-100 antialiased selection:bg-blue-500/30 selection:text-blue-200">
+      <body
+        className="min-h-screen bg-[#0b0f19] text-gray-100 antialiased selection:bg-blue-500/30 selection:text-blue-200"
+      >
         <header className="border-b border-gray-800 bg-gray-950/70 backdrop-blur sticky top-0 z-50">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
             <Link href="/" className="flex items-center space-x-3">
@@ -66,7 +68,7 @@ export default function RootLayout({
               </span>
             </Link>
             <div className="flex items-center space-x-2">
-              <span className="text-xs px-2.5 py-1 rounded-full border border-gray-700 bg-gray-900 text-gray-300">
+              <span className="rounded-full border border-gray-700 bg-gray-900 px-2.5 py-1 text-xs text-gray-300">
                 Community Platform
               </span>
             </div>
@@ -122,7 +124,10 @@ export default function RootLayout({
                   <ul className="mt-4 space-y-3">
                     {group.links.map(([label, href]) => (
                       <li key={label}>
-                        <Link href={href} className="text-sm text-gray-500 transition hover:text-white">
+                        <Link
+                          href={href}
+                          className="text-sm text-gray-500 transition hover:text-white"
+                        >
                           {label}
                         </Link>
                       </li>
