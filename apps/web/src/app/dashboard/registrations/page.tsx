@@ -49,7 +49,6 @@ type Registration = {
   tickets?: {
     id: string;
     ticketNumber: string;
-    qrToken: string;
     status: string;
     issuedAt: string;
   }[];
@@ -742,8 +741,7 @@ export default function DashboardRegistrations() {
                 </svg>
               </div>
               <p className="font-mono text-xs text-gray-400 text-center break-all">
-                Token:{' '}
-                {selectedTicket.qrToken ? `${selectedTicket.qrToken.slice(0, 20)}…` : 'ACTIVE'}
+                Ticket: {selectedTicket.ticketNumber ? `${selectedTicket.ticketNumber}` : 'ACTIVE'}
               </p>
             </div>
 

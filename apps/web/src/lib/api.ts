@@ -58,7 +58,15 @@ export function apiUrl(path: string): string {
 async function parseError(response: Response, fallback: string): Promise<Error> {
   const body = await response.json().catch(() => ({}));
   const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message || fallback);
+  const error = new Error(message || fallback) as Error & {
+    code?: string;
+    checkIn?: { scannedAt?: string; scannedBy?: { name?: string } };
+    ticketNumber?: string;
+  };
+  error.code = body.code;
+  error.checkIn = body.checkIn;
+  error.ticketNumber = body.ticketNumber;
+  return error;
 }
 
 export async function apiJson<T>(
@@ -335,7 +343,6 @@ export type ApiPayment = {
 export type ApiTicket = {
   id: string;
   ticketNumber: string;
-  qrToken: string;
   status: 'ACTIVE' | 'USED' | 'CANCELLED' | 'EXPIRED';
   issuedAt: string;
   registration?: {
@@ -396,6 +403,69 @@ export async function fetchRegistrationTicket(registrationId: string, token: str
 
 export async function fetchTicketById(ticketId: string, token: string) {
   return apiJson(`/api/tickets/${ticketId}`, token);
+}
+
+export async function validateCheckInTicket(
+  eventId: string,
+  data: { qrToken?: string; ticketNumber?: string },
+  token: string
+) {
+  return apiJson(`/api/events/${eventId}/checkin/validate`, token, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+export async function scanCheckInTicket(
+  eventId: string,
+  data: { qrToken?: string; ticketNumber?: string; deviceInfo?: string; sessionInfo?: string },
+  token: string
+) {
+  return apiJson(`/api/events/${eventId}/checkin/scan`, token, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+export async function manualCheckInTicket(
+  eventId: string,
+  data: {
+    ticketId?: string;
+    registrationId?: string;
+    ticketNumber?: string;
+    reason?: string;
+    deviceInfo?: string;
+    sessionInfo?: string;
+  },
+  token: string
+) {
+  return apiJson(`/api/events/${eventId}/checkin/manual`, token, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+export async function fetchCheckInStats(eventId: string, token: string) {
+  return apiJson(`/api/events/${eventId}/checkin/stats`, token);
+}
+
+export async function fetchCheckInAttendees(
+  eventId: string,
+  params: { search?: string; status?: string; page?: number; limit?: number },
+  token: string
+) {
+  const query = new URLSearchParams();
+  if (params.search) query.set('search', params.search);
+  if (params.status && params.status !== 'ALL') query.set('status', params.status);
+  if (params.page) query.set('page', String(params.page));
+  if (params.limit) query.set('limit', String(params.limit));
+
+  const qs = query.toString();
+  return apiJson(`/api/events/${eventId}/checkin/attendees${qs ? `?${qs}` : ''}`, token);
+}
+
+export async function fetchCheckInRecent(eventId: string, limit: number, token: string) {
+  return apiJson(`/api/events/${eventId}/checkin/recent?limit=${limit || 20}`, token);
 }
 
 export { API_URL };

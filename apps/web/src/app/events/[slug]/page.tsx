@@ -1,5 +1,6 @@
 import { fetchEventBySlug } from '@/lib/api';
 import { notFound } from 'next/navigation';
+import Image from 'next/image';
 import EventRegistrationSection from '@/components/events/EventRegistrationSection';
 import { Metadata } from 'next';
 
@@ -44,8 +45,14 @@ export default async function EventDetailPage({ params }: { params: Promise<{ sl
     <div className="min-h-screen bg-[#0a0f1e]">
       {/* Hero Section */}
       {event.coverImage && (
-        <div className="w-full h-64 md:h-96 bg-gray-800">
-          <img src={event.coverImage} alt={event.title} className="w-full h-full object-cover" />
+        <div className="w-full h-64 md:h-96 bg-gray-800 relative">
+          <Image
+            src={event.coverImage}
+            alt={event.title}
+            fill
+            className="object-cover"
+            unoptimized
+          />
         </div>
       )}
 
@@ -146,10 +153,13 @@ export default async function EventDetailPage({ params }: { params: Promise<{ sl
                   {event.eventSpeakers.map((es: any) => (
                     <div key={es.id} className="flex items-start gap-4">
                       {es.speaker.photo && (
-                        <img
+                        <Image
                           src={es.speaker.photo}
                           alt={es.speaker.name}
+                          width={64}
+                          height={64}
                           className="w-16 h-16 rounded-full object-cover"
+                          unoptimized
                         />
                       )}
                       <div>

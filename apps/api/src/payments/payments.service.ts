@@ -30,6 +30,13 @@ export class PaymentsService {
     [PaymentStatus.REFUNDED]: [] // Terminal
   };
 
+  // Payment verification is participant-facing; never return the scanner credential.
+  private safeTicket(ticket: any): any {
+    if (!ticket) return ticket;
+    const { qrToken: _credential, ...safe } = ticket;
+    return safe;
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly gatewayService: PaymentGatewayService,
@@ -235,7 +242,7 @@ export class PaymentsService {
         success: true,
         alreadyProcessed: true,
         payment,
-        ticket
+        ticket: this.safeTicket(ticket)
       };
     }
 
@@ -262,7 +269,7 @@ export class PaymentsService {
             success: true,
             alreadyProcessed: true,
             payment: freshPayment,
-            ticket
+            ticket: this.safeTicket(ticket)
           };
         }
 
@@ -325,7 +332,7 @@ export class PaymentsService {
           return {
             success: true,
             payment: updatedPayment,
-            ticket
+            ticket: this.safeTicket(ticket)
           };
         } else if (verification.isFailed) {
           this.assertValidTransition(freshPayment.status, PaymentStatus.FAILED);

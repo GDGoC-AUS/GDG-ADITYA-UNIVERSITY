@@ -126,12 +126,17 @@ export class TicketsService {
 
   /**
    * Retrieve all tickets belonging to the authenticated user.
+   * qrToken is intentionally excluded from participant-facing responses.
    */
   async findMyTickets(userId: string): Promise<any[]> {
     return this.prisma.ticket.findMany({
       where: { userId },
       orderBy: { issuedAt: 'desc' },
-      include: {
+      select: {
+        id: true,
+        ticketNumber: true,
+        status: true,
+        issuedAt: true,
         registration: {
           include: {
             event: {
@@ -159,15 +164,22 @@ export class TicketsService {
 
   /**
    * Retrieve ticket for a specific registration, with ownership and organizer/admin verification.
+   * qrToken is intentionally excluded from participant-facing responses.
    */
   async findByRegistration(
     registrationId: string,
     userId: string,
     userRole: UserRole
   ): Promise<any> {
-    let ticket = await this.prisma.ticket.findFirst({
+    const safeQuery = {
       where: { registrationId },
-      include: {
+      select: {
+        id: true,
+        ticketNumber: true,
+        status: true,
+        issuedAt: true,
+        userId: true,
+        registrationId: true,
         registration: {
           include: {
             event: {
@@ -191,15 +203,21 @@ export class TicketsService {
           }
         }
       }
-    });
+    } as const;
+    let ticket = await this.prisma.ticket.findFirst(safeQuery);
 
     if (!ticket) {
       const reg = await this.prisma.registration.findUnique({
         where: { id: registrationId },
         include: { event: true }
       });
-      if (reg && reg.status === 'CONFIRMED') {
-        ticket = await this.issueTicket(registrationId, reg.userId);
+      if (
+        reg &&
+        reg.status === 'CONFIRMED' &&
+        (reg.userId === userId || userRole === UserRole.ADMIN || reg.event?.organizerId === userId)
+      ) {
+        await this.issueTicket(registrationId, reg.userId);
+        ticket = await this.prisma.ticket.findFirst(safeQuery);
       }
     }
 
@@ -221,11 +239,18 @@ export class TicketsService {
 
   /**
    * Retrieve ticket by ID.
+   * qrToken is intentionally excluded from participant-facing responses.
    */
   async findOne(id: string, userId: string, userRole: UserRole): Promise<any> {
     const ticket = await this.prisma.ticket.findUnique({
       where: { id },
-      include: {
+      select: {
+        id: true,
+        ticketNumber: true,
+        status: true,
+        issuedAt: true,
+        userId: true,
+        registrationId: true,
         registration: {
           include: {
             event: {

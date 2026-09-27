@@ -499,7 +499,6 @@ export class RegistrationsService {
           select: {
             id: true,
             ticketNumber: true,
-            qrToken: true,
             status: true,
             issuedAt: true
           }
