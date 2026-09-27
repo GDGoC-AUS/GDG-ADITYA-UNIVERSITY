@@ -14,6 +14,7 @@ import { TicketsModule } from './tickets/tickets.module';
 import { PaymentsModule } from './payments/payments.module';
 import { CheckinModule } from './checkin/checkin.module';
 import { JudgingModule } from './judging/judging.module';
+import { CertificatesModule } from './certificates/certificates.module';
 
 @Module({
   imports: [
@@ -33,7 +34,8 @@ import { JudgingModule } from './judging/judging.module';
     TicketsModule,
     PaymentsModule,
     CheckinModule,
-    JudgingModule
+    JudgingModule,
+    CertificatesModule
   ]
 })
 export class AppModule {}
