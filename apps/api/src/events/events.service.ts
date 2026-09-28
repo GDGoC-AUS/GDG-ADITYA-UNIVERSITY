@@ -563,4 +563,94 @@ export class EventsService {
       data: { archivedAt: new Date() }
     });
   }
+
+  /**
+   * Get public event gallery images
+   */
+  async getGalleryImages(): Promise<any[]> {
+    const galleries = await this.prisma.eventGallery.findMany({
+      include: {
+        images: {
+          orderBy: { sortOrder: 'asc' }
+        },
+        event: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            coverImage: true,
+            eventType: true,
+            createdAt: true
+          }
+        }
+      },
+      orderBy: { sortOrder: 'asc' }
+    });
+
+    const flatImages: Array<{
+      id: string;
+      imageUrl: string;
+      thumbnailUrl?: string | null;
+      title: string;
+      eventTitle: string;
+      eventSlug: string;
+      eventType: string;
+      caption?: string | null;
+      date?: Date;
+    }> = [];
+
+    for (const gallery of galleries) {
+      for (const img of gallery.images) {
+        flatImages.push({
+          id: img.id,
+          imageUrl: img.imageUrl,
+          thumbnailUrl: img.thumbnailUrl,
+          title: gallery.title || gallery.event.title,
+          eventTitle: gallery.event.title,
+          eventSlug: gallery.event.slug,
+          eventType: gallery.event.eventType,
+          caption: img.caption || img.altText,
+          date: img.createdAt
+        });
+      }
+    }
+
+    if (flatImages.length === 0) {
+      const eventsWithCover = await this.prisma.event.findMany({
+        where: {
+          coverImage: { not: null },
+          archivedAt: null
+        },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          coverImage: true,
+          eventType: true,
+          shortDescription: true,
+          createdAt: true
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 30
+      });
+
+      for (const ev of eventsWithCover) {
+        if (ev.coverImage) {
+          flatImages.push({
+            id: ev.id,
+            imageUrl: ev.coverImage,
+            thumbnailUrl: ev.coverImage,
+            title: ev.title,
+            eventTitle: ev.title,
+            eventSlug: ev.slug,
+            eventType: ev.eventType,
+            caption: ev.shortDescription,
+            date: ev.createdAt
+          });
+        }
+      }
+    }
+
+    return flatImages;
+  }
 }

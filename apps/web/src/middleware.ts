@@ -17,16 +17,20 @@ export async function middleware(request: NextRequest) {
       const isDashboard = pathname.startsWith('/dashboard');
       const isPublicAuth = pathname === '/login' || pathname === '/verify-otp';
 
+      const sessionTokenCookie =
+        request.cookies.get('sessionToken')?.value || request.cookies.get('token')?.value;
+      const isAuthenticated = Boolean(user || sessionTokenCookie);
+
       // Protect admin routes (except login) and dashboard
       if ((isAdminRoute && !isAdminLogin) || isDashboard) {
-        if (!user) {
+        if (!isAuthenticated) {
           const redirectUrl = isAdminRoute ? '/admin/login' : '/login';
           return NextResponse.redirect(new URL(redirectUrl, request.url));
         }
       }
 
       // Prevent authenticated users from accessing login pages (optional, retain protection)
-      if (isPublicAuth && user) {
+      if (isPublicAuth && isAuthenticated) {
         // Allow to stay, but could redirect to dashboard
       }
     } catch {

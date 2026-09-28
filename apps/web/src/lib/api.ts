@@ -51,14 +51,62 @@ export function getSessionToken(): string {
   return localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
 }
 
+/**
+ * Store the session token in both localStorage and a cookie so that
+ * server-side middleware/components can access it.
+ */
+export function storeSessionToken(token: string): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem('sessionToken', token);
+  // Set as a cookie with a 30-day expiry so middleware can read it
+  document.cookie = `sessionToken=${encodeURIComponent(token)}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
+}
+
+/**
+ * Clear the session token from both localStorage and the cookie.
+ */
+export function clearSessionToken(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('sessionToken');
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  document.cookie = 'sessionToken=; path=/; max-age=0';
+  document.cookie = 'token=; path=/; max-age=0';
+}
+
 export function apiUrl(path: string): string {
-  return `${API_URL}${path}`;
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  if (typeof window === 'undefined') {
+    // Server-side: call the NestJS backend directly (bypasses Next.js rewrite)
+    const serverBaseUrl =
+      process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    return `${serverBaseUrl.replace(/\/$/, '')}${cleanPath}`;
+  }
+
+  // Client-side: use relative paths so requests go through Next.js rewrite proxy
+  // This avoids cross-origin issues and keeps the proxy architecture clean
+  return cleanPath;
+}
+
+export async function safeParseJson<T = any>(response: Response): Promise<T | null> {
+  try {
+    const contentType = response.headers.get('content-type') || '';
+    const text = await response.text();
+    if (!text || contentType.includes('text/html') || text.trim().startsWith('<')) {
+      return null;
+    }
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
 }
 
 async function parseError(response: Response, fallback: string): Promise<Error> {
-  const body = await response.json().catch(() => ({}));
+  const body = (await safeParseJson(response)) || {};
   const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  const error = new Error(message || fallback) as Error & {
+  const error = new Error(
+    message || `${fallback} (${response.status} ${response.statusText})`.trim()
+  ) as Error & {
     code?: string;
     checkIn?: { scannedAt?: string; scannedBy?: { name?: string } };
     ticketNumber?: string;
@@ -83,7 +131,13 @@ export async function apiJson<T>(
     }
   });
   if (!response.ok) throw await parseError(response, 'Request failed');
-  return response.json() as Promise<T>;
+  const data = await safeParseJson<T>(response);
+  if (data === null) {
+    throw new Error(
+      `Invalid JSON response from server (${response.status} ${response.statusText})`
+    );
+  }
+  return data;
 }
 
 export async function fetchEvents(params?: {
@@ -102,7 +156,12 @@ export async function fetchEvents(params?: {
   const suffix = searchParams.toString() ? `?${searchParams.toString()}` : '';
   const response = await fetch(apiUrl(`/api/events${suffix}`), { cache: 'no-store' });
   if (!response.ok) throw await parseError(response, 'Failed to fetch events');
-  return response.json();
+  const data = await safeParseJson<{
+    events: ApiEvent[];
+    pagination: { page: number; pages: number };
+  }>(response);
+  if (!data) throw new Error('Invalid response from events API');
+  return data;
 }
 
 export async function fetchEventBySlug(slug: string): Promise<ApiEvent> {
@@ -110,17 +169,39 @@ export async function fetchEventBySlug(slug: string): Promise<ApiEvent> {
     cache: 'no-store'
   });
   if (!response.ok) throw await parseError(response, 'Event not found');
-  return response.json();
+  const data = await safeParseJson<ApiEvent>(response);
+  if (!data) throw new Error('Invalid response from events API');
+  return data;
 }
 
 export async function fetchManagementEvents(token: string): Promise<ApiEvent[]> {
   return apiJson<ApiEvent[]>('/api/events/management', token);
 }
 
+export type ApiGalleryImage = {
+  id: string;
+  imageUrl: string;
+  thumbnailUrl?: string | null;
+  title: string;
+  eventTitle: string;
+  eventSlug: string;
+  eventType: string;
+  caption?: string | null;
+  date?: string;
+};
+
+export async function fetchGalleryImages(): Promise<ApiGalleryImage[]> {
+  const response = await fetch(apiUrl('/api/events/gallery'), { cache: 'no-store' });
+  if (!response.ok) return [];
+  const data = await safeParseJson<ApiGalleryImage[]>(response);
+  return data || [];
+}
+
 export async function fetchVenues(): Promise<{ id: string; name: string; address?: string }[]> {
   const response = await fetch(apiUrl('/api/venues'), { cache: 'no-store' });
   if (!response.ok) throw await parseError(response, 'Failed to fetch venues');
-  return response.json();
+  const data = await safeParseJson<{ id: string; name: string; address?: string }[]>(response);
+  return data || [];
 }
 
 export async function fetchManagementEvent(id: string, token: string): Promise<ApiEvent> {
@@ -189,7 +270,7 @@ export async function fetchRegistrationForm(eventId: string): Promise<{
   });
   if (response.status === 404) return null;
   if (!response.ok) throw await parseError(response, 'Failed to fetch registration form');
-  return response.json();
+  return safeParseJson(response);
 }
 
 export async function createRegistration(
@@ -466,6 +547,119 @@ export async function fetchCheckInAttendees(
 
 export async function fetchCheckInRecent(eventId: string, limit: number, token: string) {
   return apiJson(`/api/events/${eventId}/checkin/recent?limit=${limit || 20}`, token);
+}
+
+export async function fetchMyCertificates(token: string) {
+  return apiJson('/api/certificates/my-certificates', token);
+}
+
+export type ApiOrganizer = {
+  id: string;
+  email: string;
+  name: string;
+  role: 'ADMIN' | 'ORGANIZER' | 'PARTICIPANT';
+  emailVerified: boolean;
+  createdAt: string;
+  lastLoginAt?: string | null;
+};
+
+export async function fetchOrganizers(token: string): Promise<ApiOrganizer[]> {
+  return apiJson<ApiOrganizer[]>('/api/auth/admin/organizers', token);
+}
+
+export async function addOrganizer(
+  data: { email: string; name?: string },
+  token: string
+): Promise<ApiOrganizer> {
+  return apiJson<ApiOrganizer>('/api/auth/admin/organizers', token, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+export async function removeOrganizer(
+  userId: string,
+  token: string
+): Promise<{ message: string }> {
+  return apiJson<{ message: string }>(`/api/auth/admin/organizers/${userId}`, token, {
+    method: 'DELETE'
+  });
+}
+
+export async function signupParticipant(data: {
+  email: string;
+  password: string;
+  name: string;
+}): Promise<{ sessionToken?: string; user?: any; requiresOtp: boolean }> {
+  const response = await fetch(apiUrl('/api/auth/signup'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (!response.ok) throw await parseError(response, 'Sign up failed');
+  const result = await safeParseJson<{ sessionToken?: string; user?: any; requiresOtp: boolean }>(response);
+  if (!result) throw new Error('Invalid response from server');
+  return result;
+}
+
+export type ApiAdmin = {
+  id: string;
+  email: string;
+  name: string;
+  role: 'ADMIN';
+  emailVerified: boolean;
+  createdAt: string;
+  lastLoginAt?: string | null;
+};
+
+export async function fetchAdmins(token: string): Promise<ApiAdmin[]> {
+  return apiJson<ApiAdmin[]>('/api/auth/admin/admins', token);
+}
+
+export async function addAdmin(
+  data: { email: string; password: string; name: string },
+  token: string
+): Promise<ApiAdmin> {
+  return apiJson<ApiAdmin>('/api/auth/admin/admins', token, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+export async function removeAdmin(
+  adminId: string,
+  token: string
+): Promise<{ message: string }> {
+  return apiJson<{ message: string }>(`/api/auth/admin/admins/${adminId}`, token, {
+    method: 'DELETE'
+  });
+}
+
+export async function logout(isManagement = false): Promise<void> {
+  const token = getSessionToken();
+  if (token) {
+    try {
+      await fetch(apiUrl('/api/auth/logout'), {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+    } catch {
+      // Ignore network errors during logout
+    }
+  }
+  clearSessionToken();
+  if (typeof window !== 'undefined') {
+    try {
+      const { createClient } = await import('@/utils/supabase/client');
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore Supabase signout error
+    }
+    window.location.href = isManagement ? '/admin/login' : '/login';
+  }
 }
 
 export { API_URL };

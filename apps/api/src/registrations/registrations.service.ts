@@ -403,12 +403,16 @@ export class RegistrationsService {
         select: { email: true, name: true }
       });
       if (user) {
-        await this.emailService.sendRegistrationConfirmation(
-          user.email,
-          user.name,
-          registration.event.title,
-          registration.registrationNumber || ''
-        );
+        try {
+          await this.emailService.sendRegistrationConfirmation(
+            user.email,
+            user.name,
+            registration.event.title,
+            registration.registrationNumber || ''
+          );
+        } catch (err) {
+          this.logger.warn(`Failed to send registration confirmation email: ${err}`);
+        }
       }
       if (this.notificationsService) {
         try {

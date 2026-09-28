@@ -102,6 +102,14 @@ export class EventsController {
   }
 
   /**
+   * Get public event gallery images
+   */
+  @Get('gallery')
+  getGallery() {
+    return this.eventsService.getGalleryImages();
+  }
+
+  /**
    * Get event by slug (public)
    */
   @Get('slug/:slug')

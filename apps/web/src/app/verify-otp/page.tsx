@@ -2,6 +2,7 @@
 
 import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { apiUrl, safeParseJson, storeSessionToken } from '@/lib/api';
 
 function VerifyOtpContent() {
   const router = useRouter();
@@ -18,23 +19,31 @@ function VerifyOtpContent() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-otp`, {
+      const response = await fetch(apiUrl('/api/auth/verify-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, code })
       });
 
+      const data = await safeParseJson(response);
+
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Verification failed');
+        const errorMessage = data?.message
+          ? Array.isArray(data.message)
+            ? data.message.join(', ')
+            : data.message
+          : `Verification failed (${response.status} ${response.statusText})`;
+        throw new Error(errorMessage);
       }
 
-      const data = await response.json();
+      if (!data) {
+        throw new Error('Received non-JSON response from server');
+      }
 
       // Store session and redirect
-      localStorage.setItem('sessionToken', data.sessionToken);
+      storeSessionToken(data.sessionToken);
       localStorage.setItem('user', JSON.stringify(data.user));
-      router.push('/admin/dashboard');
+      router.push('/admin/events');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -47,14 +56,21 @@ function VerifyOtpContent() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/resend-otp`, {
+      const response = await fetch(apiUrl('/api/auth/resend-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId })
       });
 
+      const data = await safeParseJson(response);
+
       if (!response.ok) {
-        throw new Error('Failed to resend code');
+        const errorMessage = data?.message
+          ? Array.isArray(data.message)
+            ? data.message.join(', ')
+            : data.message
+          : `Failed to resend code (${response.status} ${response.statusText})`;
+        throw new Error(errorMessage);
       }
 
       setError(null);

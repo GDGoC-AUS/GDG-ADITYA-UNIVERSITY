@@ -98,24 +98,24 @@ Aditya University
       return;
     }
 
-    // Production: Integrate with email provider
-    // TODO: Implement actual email sending
-    // Example with SendGrid:
-    // const sgMail = require('@sendgrid/mail');
-    // sgMail.setApiKey(process.env.SENDGRID_API_KEY);
-    // await sgMail.send({ to, from: 'noreply@gdg.example.com', subject, text: body });
-
     const apiKey = this.configService.get<string>('resendApiKey');
     const from = this.configService.get<string>('emailFrom');
     if (!apiKey || !from) {
-      this.logger.error('Email delivery is not configured');
+      this.logger.warn('Email delivery is not configured');
       return;
     }
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, text: body })
-    });
-    if (!response.ok) throw new Error(`Email provider rejected the message (${response.status})`);
+
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from, to: [to], subject, text: body })
+      });
+      if (!response.ok) {
+        this.logger.warn(`Email provider rejected message (${response.status}): ${response.statusText}`);
+      }
+    } catch (err) {
+      this.logger.warn(`Failed to send email to ${to}: ${err instanceof Error ? err.message : err}`);
+    }
   }
 }

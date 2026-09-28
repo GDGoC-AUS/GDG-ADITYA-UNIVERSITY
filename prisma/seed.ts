@@ -227,12 +227,20 @@ async function main() {
     }
   });
 
-  console.log(`Seeded ${admin.email}, ${organizer.email}, ${registration.registrationNumber}.`);
-}
+    console.log(`Seeded ${admin.email}, ${organizer.email}, ${registration.registrationNumber}.`);
 
-main()
-  .catch((error) => {
-    console.error('Database seeding failed:', error);
-    process.exitCode = 1;
-  })
-  .finally(async () => prisma.$disconnect());
+    // Run initial admin bootstrap if configured in environment
+    try {
+      const { bootstrapInitialAdmin } = await import('./bootstrap-admin');
+      await bootstrapInitialAdmin();
+    } catch {
+      // Ignore if bootstrap helper is separate
+    }
+  }
+
+  main()
+    .catch((error) => {
+      console.error('Database seeding failed:', error);
+      process.exitCode = 1;
+    })
+    .finally(async () => prisma.$disconnect());

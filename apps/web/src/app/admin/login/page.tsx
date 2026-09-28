@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { apiUrl, safeParseJson, storeSessionToken } from '@/lib/api';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -16,18 +17,32 @@ export default function AdminLoginPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/login`, {
+      const response = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
       });
 
+      const data = await safeParseJson(response);
+
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Login failed');
+        const errorMessage = data?.message
+          ? Array.isArray(data.message)
+            ? data.message.join(', ')
+            : data.message
+          : `Login failed (${response.status} ${response.statusText})`;
+        throw new Error(errorMessage);
       }
 
-      const data = await response.json();
+      if (!data) {
+        throw new Error('Received non-JSON response from server');
+      }
+
+      if (data.user?.role === 'PARTICIPANT') {
+        throw new Error(
+          'Participant accounts cannot access the management portal. Please sign in at /login.'
+        );
+      }
 
       if (data.requiresOtp) {
         // Admin/Organizer - redirect to OTP verification
@@ -35,10 +50,9 @@ export default function AdminLoginPage() {
         return;
       }
 
-      // Should not happen for admin, but handle gracefully
-      localStorage.setItem('sessionToken', data.sessionToken);
+      storeSessionToken(data.sessionToken);
       localStorage.setItem('user', JSON.stringify(data.user));
-      router.push('/dashboard');
+      router.push('/admin/events');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
