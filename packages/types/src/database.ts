@@ -1,20 +1,16 @@
 // =============================================================================
-// GDG on Campus - Aditya University Event Management Platform
+// GDG on Campus - Aditya University Community Platform
 // Shared Database Enums and Entity Types
 // =============================================================================
 
 export enum UserRole {
-  PARTICIPANT = 'PARTICIPANT',
-  ADMIN = 'ADMIN',
-  ORGANIZER = 'ORGANIZER'
+  SUPER_ADMIN = 'SUPER_ADMIN',
+  ORGANIZER = 'ORGANIZER',
+  EDITOR = 'EDITOR',
+  PARTICIPANT = 'PARTICIPANT'
 }
 
-// IMPORTANT: EventStatus intentionally mirrors the Prisma-generated enum
-// (`$Enums.EventStatus` from @prisma/client) using the same const-object +
-// string-literal-union shape Prisma emits. TypeScript string enums are nominal:
-// a real `enum` here would reject Prisma-loaded values (e.g. `event.status`)
-// wherever the shared `EventStatus` type is expected, even with identical
-// members. Keep this declaration structurally identical to prisma/schema.prisma.
+// Mirrors Prisma-generated enum (`$Enums.EventStatus`) structurally.
 export const EventStatus = {
   DRAFT: 'DRAFT',
   PUBLISHED: 'PUBLISHED',
@@ -67,13 +63,13 @@ export enum InvitationStatus {
   EXPIRED = 'EXPIRED'
 }
 
-export enum PaymentStatus {
-  CREATED = 'CREATED',
-  PAYMENT_PENDING = 'PAYMENT_PENDING',
-  SUCCESS = 'SUCCESS',
-  FAILED = 'FAILED',
-  REFUND_PENDING = 'REFUND_PENDING',
-  REFUNDED = 'REFUNDED'
+export enum ChapterTeamGroup {
+  FACULTY = 'FACULTY',
+  ORGANIZERS = 'ORGANIZERS',
+  TECHNICAL = 'TECHNICAL',
+  DESIGN = 'DESIGN',
+  EVENTS = 'EVENTS',
+  COMMUNITY = 'COMMUNITY'
 }
 
 export enum TicketStatus {
@@ -124,227 +120,108 @@ export enum AnnouncementStatus {
   ARCHIVED = 'ARCHIVED'
 }
 
-// -----------------------------------------------------------------------------
-// Core Domain Models Representation
-// -----------------------------------------------------------------------------
+export enum ArticleStatus {
+  DRAFT = 'DRAFT',
+  PUBLISHED = 'PUBLISHED',
+  ARCHIVED = 'ARCHIVED'
+}
 
-export interface IUser {
+export enum ContactMessageStatus {
+  NEW = 'NEW',
+  READ = 'READ',
+  REPLIED = 'REPLIED',
+  ARCHIVED = 'ARCHIVED'
+}
+
+export enum EmailStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  FAILED = 'FAILED'
+}
+
+export interface IAuthUser {
   id: string;
   email: string;
-  fullName: string;
-  avatarUrl: string | null;
-  phone: string | null;
-  college: string;
-  department: string | null;
-  yearOfStudy: number | null;
-  rollNumber: string | null;
-  githubUrl: string | null;
-  linkedinUrl: string | null;
-  bio: string | null;
+  name: string;
   role: UserRole;
-  isActive: boolean;
-  isProfileComplete: boolean;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-  deletedAt: Date | string | null;
+  emailVerified: boolean;
+  profilePhoto?: string | null;
 }
 
-export interface IEvent {
+export interface IEventCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  color?: string | null;
+  sortOrder: number;
+}
+
+export interface IChapterMember {
+  id: string;
+  name: string;
+  role: string;
+  teamGroup: ChapterTeamGroup;
+  bio?: string | null;
+  photoUrl?: string | null;
+  githubUrl?: string | null;
+  linkedinUrl?: string | null;
+  twitterUrl?: string | null;
+  websiteUrl?: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface IProject {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  coverImage?: string | null;
+  technologies: string[];
+  teamMembers: string[];
+  githubUrl?: string | null;
+  liveDemoUrl?: string | null;
+  isFeatured: boolean;
+  isPublished: boolean;
+  sortOrder: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface IArticle {
   id: string;
   title: string;
   slug: string;
-  tagline: string | null;
-  description: string;
-  bannerUrl: string | null;
-  logoUrl: string | null;
-  mode: EventMode;
-  status: EventStatus;
+  excerpt?: string | null;
+  content: string;
+  coverImage?: string | null;
   category: string;
   tags: string[];
-  isFeatured: boolean;
-  isHackathon: boolean;
-  isPaid: boolean;
-  price: number;
-  currency: string;
-  capacityType: EventCapacityType;
-  maxCapacity: number | null;
-  minTeamSize: number | null;
-  maxTeamSize: number | null;
-  registrationStartDate: Date | string;
-  registrationEndDate: Date | string;
-  eventStartDate: Date | string;
-  eventEndDate: Date | string;
-  publishedAt: Date | string | null;
-  createdById: string;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-  deletedAt: Date | string | null;
-}
-
-export interface IRegistration {
-  id: string;
-  eventId: string;
-  userId: string;
-  teamId: string | null;
-  status: RegistrationStatus;
-  notes: string | null;
+  status: ArticleStatus;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  authorName?: string | null;
+  publishedAt?: Date | string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
 
-export interface ITeam {
-  id: string;
-  eventId: string;
-  name: string;
-  code: string;
-  avatarUrl: string | null;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
-
-export interface IPayment {
-  id: string;
-  registrationId: string;
-  eventId?: string;
-  userId: string;
-  orderId?: string;
-  gatewayOrderId?: string | null;
-  paymentId?: string | null;
-  gatewayPaymentId?: string | null;
-  signature?: string | null;
-  gatewaySignature?: string | null;
-  idempotencyKey?: string | null;
-  amount: number | string;
-  currency: string;
-  status: PaymentStatus;
-  gateway?: string;
-  failureReason?: string | null;
-  failureCode?: string | null;
-  gatewayResponse?: Record<string, unknown> | null;
-  refundId?: string | null;
-  refundedAt?: Date | string | null;
-  paidAt?: Date | string | null;
-  paymentMethod?: string | null;
-  receiptUrl?: string | null;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
-
-export interface ITicket {
-  id: string;
-  ticketNumber: string;
-  registrationId: string;
-  userId?: string;
-  qrToken?: string;
-  qrCodeUrl?: string;
-  qrHash?: string;
-  status: TicketStatus;
-  issuedAt: Date | string;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
-
-export interface ICheckIn {
-  id: string;
-  ticketId: string;
-  scannedById: string;
-  scannedAt: Date | string;
-  gateLocation: string | null;
-  notes: string | null;
-}
-
-export interface ISpeaker {
-  id: string;
-  fullName: string;
-  designation: string;
-  organization: string;
-  bio: string | null;
-  avatarUrl: string | null;
-  linkedinUrl: string | null;
-  twitterUrl: string | null;
-  githubUrl: string | null;
-  websiteUrl: string | null;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
-
-export interface IMentor {
-  id: string;
-  fullName: string;
-  designation: string;
-  organization: string;
-  expertise: string[];
-  bio: string | null;
-  avatarUrl: string | null;
-  linkedinUrl: string | null;
-  githubUrl: string | null;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
-
-export interface ISponsor {
+export interface IContactMessage {
   id: string;
   name: string;
-  logoUrl: string;
-  websiteUrl: string;
-  description: string | null;
+  email: string;
+  subject: string;
+  message: string;
+  status: ContactMessageStatus;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
 
-export interface ICertificate {
-  id: string;
-  certificateNumber: string;
-  templateId: string;
-  eventId: string;
-  userId: string;
-  type: CertificateType;
-  status: CertificateStatus;
-  recipientName: string;
-  recipientEmail: string;
-  pdfUrl: string | null;
-  imageUrl: string | null;
-  verificationHash: string;
-  issuedAt: Date | string | null;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
-
-export interface INotification {
-  id: string;
-  userId: string;
-  title: string;
-  body: string;
-  category: NotificationCategory;
-  linkUrl: string | null;
-  isRead: boolean;
-  readAt: Date | string | null;
-  createdAt: Date | string;
-}
-
-export interface IAnnouncement {
-  id: string;
-  title: string;
-  slug: string;
-  summary: string;
-  content: string;
-  coverImageUrl: string | null;
-  status: AnnouncementStatus;
-  isPinned: boolean;
-  publishedAt: Date | string | null;
-  createdById: string;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
-
-export interface IAuditLog {
-  id: string;
-  userId: string | null;
-  action: string;
-  entityType: string;
-  entityId: string;
-  ipAddress: string | null;
-  userAgent: string | null;
-  details: Record<string, unknown> | null;
-  createdAt: Date | string;
+export interface ICollagePhoto {
+  url: string;
+  alt: string;
+  caption?: string;
+  aspect?: 'landscape' | 'tall' | 'square';
+  column?: 1 | 2;
 }

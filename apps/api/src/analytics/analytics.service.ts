@@ -8,7 +8,6 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import {
   UserRole,
-  PaymentStatus,
   RegistrationStatus,
   TicketStatus,
   CertificateStatus
@@ -241,98 +240,7 @@ export class AnalyticsService {
   }
 
   /**
-   * Platform-level Financial Revenue Analytics (ADMIN only)
-   */
-  async getAdminRevenue(query: AnalyticsQueryDto): Promise<any> {
-    const dateWhere = this.buildDateWhere(query.startDate, query.endDate);
-
-    const [successfulAggregate, failedCount, refundedAggregate, successfulPaymentsWithEvents] =
-      await Promise.all([
-        this.prisma.payment.aggregate({
-          where: { ...dateWhere, status: PaymentStatus.SUCCESS },
-          _sum: { amount: true },
-          _count: { _all: true }
-        }),
-        this.prisma.payment.count({
-          where: { ...dateWhere, status: PaymentStatus.FAILED }
-        }),
-        this.prisma.payment.aggregate({
-          where: { ...dateWhere, status: PaymentStatus.REFUNDED },
-          _sum: { amount: true },
-          _count: { _all: true }
-        }),
-        this.prisma.payment.findMany({
-          where: { ...dateWhere, status: PaymentStatus.SUCCESS },
-          select: {
-            amount: true,
-            createdAt: true,
-            registration: {
-              select: {
-                eventId: true,
-                event: {
-                  select: { title: true }
-                }
-              }
-            }
-          },
-          take: 10000
-        })
-      ]);
-
-    const successfulRevenue = Number(successfulAggregate._sum.amount || 0);
-    const successfulPaymentCount = successfulAggregate._count._all || 0;
-    const failedPaymentCount = failedCount;
-    const refundedPaymentCount = refundedAggregate._count._all || 0;
-    const refundedAmount = Number(refundedAggregate._sum.amount || 0);
-
-    const averageSuccessfulPayment =
-      successfulPaymentCount > 0
-        ? Math.round((successfulRevenue / successfulPaymentCount) * 100) / 100
-        : 0;
-
-    // Group revenue by event without N+1 queries
-    const eventRevenueMap: Record<
-      string,
-      { eventId: string; eventName: string; revenue: number; count: number }
-    > = {};
-    const revenueTrendMap: Record<string, number> = {};
-
-    for (const p of successfulPaymentsWithEvents) {
-      const amt = Number(p.amount || 0);
-      const eventId = p.registration?.eventId || 'UNKNOWN';
-      const eventName = p.registration?.event?.title || 'Unknown Event';
-
-      if (!eventRevenueMap[eventId]) {
-        eventRevenueMap[eventId] = { eventId, eventName, revenue: 0, count: 0 };
-      }
-      eventRevenueMap[eventId].revenue += amt;
-      eventRevenueMap[eventId].count += 1;
-
-      const dateKey = p.createdAt.toISOString().split('T')[0];
-      revenueTrendMap[dateKey] = (revenueTrendMap[dateKey] || 0) + amt;
-    }
-
-    const revenueByEvent = Object.values(eventRevenueMap);
-    const revenueTrend = Object.entries(revenueTrendMap).map(([date, revenue]) => ({
-      date,
-      revenue
-    }));
-
-    return {
-      totalGrossRevenue: successfulRevenue,
-      successfulRevenue,
-      successfulPaymentCount,
-      failedPaymentCount,
-      refundedPaymentCount,
-      refundedAmount,
-      averageSuccessfulPayment,
-      revenueByEvent,
-      revenueTrend
-    };
-  }
-
-  /**
-   * Event Comparison Analytics across all events (ADMIN only)
+   * Event Comparison Analytics across all events (SUPER_ADMIN only)
    */
   async getAdminEvents(query: AnalyticsQueryDto): Promise<any> {
     const dateWhere = this.buildDateWhere(query.startDate, query.endDate);
@@ -355,7 +263,7 @@ export class AnalyticsService {
 
     const eventIds = events.map((e) => e.id);
 
-    const [regGroup, confRegGroup, ticketGroup, checkInGroup, paymentGroup, teamGroup, certGroup] =
+    const [regGroup, confRegGroup, ticketGroup, checkInGroup, teamGroup, certGroup] =
       await Promise.all([
         this.prisma.registration.groupBy({
           by: ['eventId'],
@@ -377,16 +285,6 @@ export class AnalyticsService {
           where: { ticket: { registration: { eventId: { in: eventIds } } } },
           _count: { _all: true }
         }),
-        this.prisma.payment.findMany({
-          where: {
-            status: PaymentStatus.SUCCESS,
-            registration: { eventId: { in: eventIds } }
-          },
-          select: {
-            amount: true,
-            registration: { select: { eventId: true } }
-          }
-        }),
         this.prisma.team.groupBy({
           by: ['eventId'],
           where: { eventId: { in: eventIds } },
@@ -406,12 +304,6 @@ export class AnalyticsService {
     const certMap = new Map(certGroup.map((c) => [c.eventId, c._count._all]));
 
     const revenueMap: Record<string, number> = {};
-    for (const p of paymentGroup) {
-      const eId = p.registration?.eventId;
-      if (eId) {
-        revenueMap[eId] = (revenueMap[eId] || 0) + Number(p.amount || 0);
-      }
-    }
 
     // Map tickets & checkins by fetching registration mapping
     const registrationsWithEvent = await this.prisma.registration.findMany({
@@ -499,7 +391,7 @@ export class AnalyticsService {
 
     // Strict Authorization check (IDOR protection)
     if (
-      userRole !== UserRole.ADMIN &&
+      userRole !== UserRole.SUPER_ADMIN &&
       (userRole !== UserRole.ORGANIZER || event.organizerId !== userId)
     ) {
       throw new ForbiddenException('You do not have permission to view analytics for this event');
@@ -513,9 +405,6 @@ export class AnalyticsService {
       ticketsByStatusRaw,
       checkInCount,
       recentScansCount,
-      paymentsAggregate,
-      failedPaymentsCount,
-      refundedPaymentsAggregate,
       teamsRaw,
       judgingJudgesCount,
       scoresRaw,
@@ -543,19 +432,6 @@ export class AnalyticsService {
           ticket: { registration: { eventId } },
           scannedAt: { gte: new Date(Date.now() - 60 * 60 * 1000) }
         }
-      }),
-      this.prisma.payment.aggregate({
-        where: { status: PaymentStatus.SUCCESS, registration: { eventId }, ...dateWhere },
-        _sum: { amount: true },
-        _count: { _all: true }
-      }),
-      this.prisma.payment.count({
-        where: { status: PaymentStatus.FAILED, registration: { eventId }, ...dateWhere }
-      }),
-      this.prisma.payment.aggregate({
-        where: { status: PaymentStatus.REFUNDED, registration: { eventId }, ...dateWhere },
-        _sum: { amount: true },
-        _count: { _all: true }
       }),
       this.prisma.team.findMany({
         where: { eventId },
@@ -617,11 +493,11 @@ export class AnalyticsService {
       totalTicketsIssued > 0 ? Math.round((totalCheckedIn / totalTicketsIssued) * 1000) / 10 : 0;
     const pendingCheckIns = Math.max(0, totalTicketsIssued - totalCheckedIn);
 
-    const successfulRevenue = Number(paymentsAggregate._sum.amount || 0);
-    const successfulPayments = paymentsAggregate._count._all || 0;
-    const failedPayments = failedPaymentsCount;
-    const refundedPayments = refundedPaymentsAggregate._count._all || 0;
-    const refundedAmount = Number(refundedPaymentsAggregate._sum.amount || 0);
+    const successfulRevenue = 0;
+    const successfulPayments = 0;
+    const failedPayments = 0;
+    const refundedPayments = 0;
+    const refundedAmount = 0;
 
     const totalTeams = teamsRaw.length;
     const totalTeamMembers = teamsRaw.reduce((acc, t) => acc + t._count.members, 0);
@@ -721,7 +597,17 @@ export class AnalyticsService {
 
     const [overview, revenue] = await Promise.all([
       this.getAdminOverview(query),
-      this.getAdminRevenue(query)
+      Promise.resolve({
+        totalGrossRevenue: 0,
+        successfulRevenue: 0,
+        successfulPaymentCount: 0,
+        failedPaymentCount: 0,
+        refundedPaymentCount: 0,
+        refundedAmount: 0,
+        averageSuccessfulPayment: 0,
+        revenueByEvent: [],
+        revenueTrend: []
+      })
     ]);
 
     if (format === 'json') {

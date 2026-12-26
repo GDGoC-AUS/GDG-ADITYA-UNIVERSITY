@@ -92,7 +92,7 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
       const res = await checkinService.assertCanManageEvent(
         mockEventId,
         mockAdminId,
-        UserRole.ADMIN
+        UserRole.SUPER_ADMIN
       );
       expect(res.id).toBe(mockEventId);
     });
@@ -121,7 +121,7 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
       prisma.event.findUnique.mockResolvedValue(null);
 
       await expect(
-        checkinService.assertCanManageEvent('non-existent-event', mockAdminId, UserRole.ADMIN)
+        checkinService.assertCanManageEvent('non-existent-event', mockAdminId, UserRole.SUPER_ADMIN)
       ).rejects.toThrow(NotFoundException);
     });
   });

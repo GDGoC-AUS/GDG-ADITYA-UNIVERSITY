@@ -47,7 +47,7 @@ export class JudgingService {
     }
 
     if (
-      userRole !== UserRole.ADMIN &&
+      userRole !== UserRole.SUPER_ADMIN &&
       (userRole !== UserRole.ORGANIZER || event.organizerId !== userId)
     ) {
       throw new ForbiddenException('You do not have permission to manage judging for this event');
@@ -81,7 +81,7 @@ export class JudgingService {
     }
 
     if (
-      userRole === UserRole.ADMIN ||
+      userRole === UserRole.SUPER_ADMIN ||
       (userRole === UserRole.ORGANIZER && event.organizerId === userId)
     ) {
       const judge = await this.prisma.judge.findUnique({
@@ -500,7 +500,7 @@ export class JudgingService {
 
       if (!judge) {
         if (
-          userRole === UserRole.ADMIN ||
+          userRole === UserRole.SUPER_ADMIN ||
           (userRole === UserRole.ORGANIZER && event.organizerId === actorUserId)
         ) {
           judge = await this.prisma.judge.create({

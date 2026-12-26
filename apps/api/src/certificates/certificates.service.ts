@@ -57,7 +57,7 @@ export class CertificatesService {
     }
 
     if (
-      userRole !== UserRole.ADMIN &&
+      userRole !== UserRole.SUPER_ADMIN &&
       (userRole !== UserRole.ORGANIZER || event.organizerId !== userId)
     ) {
       throw new ForbiddenException(
@@ -418,11 +418,12 @@ export class CertificatesService {
         const registrations = await this.prisma.registration.findMany({
           where: {
             eventId,
-            status: 'CONFIRMED'
+            status: 'CONFIRMED',
+            userId: { not: null }
           },
           select: { userId: true }
         });
-        return registrations.map((r) => r.userId);
+        return registrations.map((r) => r.userId).filter((id): id is string => Boolean(id));
       }
 
       case CertificateType.WINNER: {
@@ -662,7 +663,7 @@ export class CertificatesService {
     }
 
     const isManager =
-      userRole === UserRole.ADMIN ||
+      userRole === UserRole.SUPER_ADMIN ||
       (userRole === UserRole.ORGANIZER && event.organizerId === userId);
 
     const certs = await this.prisma.certificate.findMany({

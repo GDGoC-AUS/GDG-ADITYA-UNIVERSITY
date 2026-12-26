@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as request from 'supertest';
 import { UserRole } from '@prisma/client';
 import { CheckinController } from './checkin.controller';
@@ -25,6 +26,14 @@ describe('Phase 8 check-in HTTP authorization', () => {
         RolesGuard,
         { provide: PrismaService, useValue: prisma },
         {
+          provide: ConfigService,
+          useValue: {
+            get: jest.fn((key: string, fallback?: unknown) =>
+              key === 'auth.cookieName' ? 'gdg_session' : fallback
+            )
+          }
+        },
+        {
           provide: AuthService,
           useValue: {
             validateSession: jest.fn().mockImplementation(async (token: string) => {
@@ -32,7 +41,7 @@ describe('Phase 8 check-in HTTP authorization', () => {
                 participant: { id: 'participant', role: UserRole.PARTICIPANT },
                 outsider: { id: 'other-owner', role: UserRole.ORGANIZER },
                 owner: { id: 'owner', role: UserRole.ORGANIZER },
-                admin: { id: 'admin', role: UserRole.ADMIN }
+                admin: { id: 'admin', role: UserRole.SUPER_ADMIN }
               };
               return identities[token] || null;
             })
@@ -45,7 +54,7 @@ describe('Phase 8 check-in HTTP authorization', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    if (app) await app.close();
   });
 
   const path = '/events/event-a/checkin/validate';

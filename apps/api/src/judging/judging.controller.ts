@@ -33,7 +33,7 @@ export class JudgingController {
   // ===========================================================================
 
   @Post('criteria')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async createCriteria(
     @Param('eventId') eventId: string,
     @Body() dto: CreateJudgingCriteriaDto,
@@ -44,7 +44,7 @@ export class JudgingController {
   }
 
   @Get('criteria')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
   async getCriteria(
     @Param('eventId') eventId: string,
     @CurrentUser('id') userId: string,
@@ -54,7 +54,7 @@ export class JudgingController {
   }
 
   @Patch('criteria/:criteriaId')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async updateCriteria(
     @Param('eventId') eventId: string,
     @Param('criteriaId') criteriaId: string,
@@ -66,7 +66,7 @@ export class JudgingController {
   }
 
   @Delete('criteria/:criteriaId')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async deleteCriteria(
     @Param('eventId') eventId: string,
     @Param('criteriaId') criteriaId: string,
@@ -81,7 +81,7 @@ export class JudgingController {
   // ===========================================================================
 
   @Post('judges')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async assignJudge(
     @Param('eventId') eventId: string,
     @Body() dto: AssignJudgeDto,
@@ -92,7 +92,7 @@ export class JudgingController {
   }
 
   @Get('judges')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
   async getJudges(
     @Param('eventId') eventId: string,
     @CurrentUser('id') userId: string,
@@ -102,7 +102,7 @@ export class JudgingController {
   }
 
   @Delete('judges/:judgeId')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async removeJudge(
     @Param('eventId') eventId: string,
     @Param('judgeId') judgeId: string,
@@ -117,7 +117,7 @@ export class JudgingController {
   // ===========================================================================
 
   @Post('scores')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
   async submitScore(
     @Param('eventId') eventId: string,
     @Body() dto: SubmitJudgingScoreDto,
@@ -128,7 +128,7 @@ export class JudgingController {
   }
 
   @Get('scores')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
   async getScores(
     @Param('eventId') eventId: string,
     @Query('teamId') teamId: string | undefined,
@@ -150,7 +150,7 @@ export class JudgingController {
   // ===========================================================================
 
   @Get('leaderboard')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
   async getLeaderboard(
     @Param('eventId') eventId: string,
     @CurrentUser('id') userId: string,
@@ -160,7 +160,7 @@ export class JudgingController {
   }
 
   @Post('results/finalize')
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async finalizeResults(
     @Param('eventId') eventId: string,
     @Body() dto: FinalizeResultsDto,

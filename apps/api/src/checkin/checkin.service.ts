@@ -52,7 +52,7 @@ export class CheckinService {
     }
 
     if (
-      userRole !== UserRole.ADMIN &&
+      userRole !== UserRole.SUPER_ADMIN &&
       (userRole !== UserRole.ORGANIZER || event.organizerId !== userId)
     ) {
       throw new ForbiddenException('You do not have permission to manage check-ins for this event');

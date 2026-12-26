@@ -14,7 +14,7 @@ import {
 
 @Controller('events/:eventId/checkin')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+@Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
 export class CheckinController {
   constructor(private readonly checkinService: CheckinService) {}
 

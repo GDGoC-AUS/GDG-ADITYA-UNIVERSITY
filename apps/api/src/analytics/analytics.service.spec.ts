@@ -3,7 +3,6 @@ import { AnalyticsService } from './analytics.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   UserRole,
-  PaymentStatus,
   RegistrationStatus,
   TicketStatus,
   CertificateStatus,
@@ -42,12 +41,6 @@ describe('AnalyticsService', () => {
     certificate: {
       count: jest.fn(),
       groupBy: jest.fn()
-    },
-    payment: {
-      aggregate: jest.fn(),
-      count: jest.fn(),
-      groupBy: jest.fn(),
-      findMany: jest.fn()
     },
     team: {
       findMany: jest.fn(),
@@ -112,45 +105,6 @@ describe('AnalyticsService', () => {
     });
   });
 
-  describe('getAdminRevenue', () => {
-    it('should aggregate revenue strictly counting SUCCESS status and avoiding failed/refunded as revenue', async () => {
-      mockPrisma.payment.aggregate.mockImplementation((args) => {
-        if (args.where.status === PaymentStatus.SUCCESS) {
-          return Promise.resolve({ _sum: { amount: 1500 }, _count: { _all: 3 } });
-        }
-        if (args.where.status === PaymentStatus.REFUNDED) {
-          return Promise.resolve({ _sum: { amount: 500 }, _count: { _all: 1 } });
-        }
-        return Promise.resolve({ _sum: { amount: 0 }, _count: { _all: 0 } });
-      });
-
-      mockPrisma.payment.count.mockResolvedValue(2); // failed count
-      mockPrisma.payment.findMany.mockResolvedValue([
-        {
-          amount: 500,
-          createdAt: new Date('2026-09-01'),
-          registration: { eventId: 'evt-1', event: { title: 'Tech Conference' } }
-        },
-        {
-          amount: 1000,
-          createdAt: new Date('2026-09-02'),
-          registration: { eventId: 'evt-1', event: { title: 'Tech Conference' } }
-        }
-      ]);
-
-      const result = await service.getAdminRevenue({});
-
-      expect(result.successfulRevenue).toBe(1500);
-      expect(result.successfulPaymentCount).toBe(3);
-      expect(result.failedPaymentCount).toBe(2);
-      expect(result.refundedPaymentCount).toBe(1);
-      expect(result.refundedAmount).toBe(500);
-      expect(result.averageSuccessfulPayment).toBe(500);
-      expect(result.revenueByEvent).toHaveLength(1);
-      expect(result.revenueByEvent[0].revenue).toBe(1500);
-    });
-  });
-
   describe('getAdminEvents', () => {
     it('should return aggregated list of events without PII', async () => {
       mockPrisma.event.findMany.mockResolvedValue([
@@ -161,7 +115,6 @@ describe('AnalyticsService', () => {
       ]);
       mockPrisma.ticket.groupBy.mockResolvedValue([]);
       mockPrisma.checkIn.groupBy.mockResolvedValue([]);
-      mockPrisma.payment.findMany.mockResolvedValue([]);
       mockPrisma.team.groupBy.mockResolvedValue([{ eventId: 'evt-1', _count: { _all: 2 } }]);
       mockPrisma.certificate.groupBy.mockResolvedValue([]);
       mockPrisma.registration.findMany.mockResolvedValue([{ id: 'reg-1', eventId: 'evt-1' }]);
@@ -202,11 +155,6 @@ describe('AnalyticsService', () => {
         if (args.where.scannedAt) return Promise.resolve(5); // last hour
         return Promise.resolve(20);
       });
-      mockPrisma.payment.aggregate.mockResolvedValue({
-        _sum: { amount: 5000 },
-        _count: { _all: 50 }
-      });
-      mockPrisma.payment.count.mockResolvedValue(2);
       mockPrisma.team.findMany.mockResolvedValue([
         { id: 't-1', _count: { members: 4 } },
         { id: 't-2', _count: { members: 3 } }
@@ -230,7 +178,7 @@ describe('AnalyticsService', () => {
       expect(result.teams.totalTeams).toBe(2);
       expect(result.teams.averageTeamSize).toBe(3.5);
       expect(result.judging.judgesAssigned).toBe(3);
-      expect(result.payments.successfulRevenue).toBe(5000);
+      expect(result.payments.successfulRevenue).toBe(0);
     });
 
     it('should throw NotFoundException if event does not exist', async () => {
@@ -280,12 +228,6 @@ describe('AnalyticsService', () => {
       mockPrisma.checkIn.count.mockResolvedValue(60);
       mockPrisma.certificate.count.mockResolvedValue(40);
       mockPrisma.certificate.groupBy.mockResolvedValue([]);
-      mockPrisma.payment.aggregate.mockResolvedValue({
-        _sum: { amount: 10000 },
-        _count: { _all: 20 }
-      });
-      mockPrisma.payment.count.mockResolvedValue(1);
-      mockPrisma.payment.findMany.mockResolvedValue([]);
     });
 
     it('should export admin analytics as JSON', async () => {
@@ -294,7 +236,7 @@ describe('AnalyticsService', () => {
       expect(result).toHaveProperty('overview');
       expect(result).toHaveProperty('revenue');
       expect(result.overview.events.totalEvents).toBe(5);
-      expect(result.revenue.successfulRevenue).toBe(10000);
+      expect(result.revenue.successfulRevenue).toBe(0);
     });
 
     it('should export admin analytics as CSV', async () => {
@@ -336,11 +278,6 @@ describe('AnalyticsService', () => {
       mockPrisma.registration.count.mockResolvedValue(50);
       mockPrisma.ticket.groupBy.mockResolvedValue([]);
       mockPrisma.checkIn.count.mockResolvedValue(30);
-      mockPrisma.payment.aggregate.mockResolvedValue({
-        _sum: { amount: 2500 },
-        _count: { _all: 25 }
-      });
-      mockPrisma.payment.count.mockResolvedValue(0);
       mockPrisma.team.findMany.mockResolvedValue([]);
       mockPrisma.judge.count.mockResolvedValue(2);
       mockPrisma.judgingScore.count.mockResolvedValue(5);
@@ -360,7 +297,7 @@ describe('AnalyticsService', () => {
     });
 
     it('should export event analytics as CSV for admin', async () => {
-      const csv = await service.exportEventAnalytics('evt-1', 'admin-1', UserRole.ADMIN, {
+      const csv = await service.exportEventAnalytics('evt-1', 'admin-1', UserRole.SUPER_ADMIN, {
         format: 'csv'
       });
 

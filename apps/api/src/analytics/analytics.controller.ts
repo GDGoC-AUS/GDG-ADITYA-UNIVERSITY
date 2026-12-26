@@ -15,28 +15,21 @@ export class AnalyticsController {
 
   @Get('analytics/admin/overview')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN)
   async getAdminOverview(@Query() query: AnalyticsQueryDto) {
     return this.analyticsService.getAdminOverview(query);
   }
 
-  @Get('analytics/admin/revenue')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  async getAdminRevenue(@Query() query: AnalyticsQueryDto) {
-    return this.analyticsService.getAdminRevenue(query);
-  }
-
   @Get('analytics/admin/events')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN)
   async getAdminEvents(@Query() query: AnalyticsQueryDto) {
     return this.analyticsService.getAdminEvents(query);
   }
 
   @Get('analytics/admin/export')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN)
   async exportAdminAnalytics(@Query() query: AnalyticsExportDto, @Res() res: Response) {
     const format = (query.format || '').toLowerCase();
     if (!['json', 'csv', 'pdf'].includes(format)) {

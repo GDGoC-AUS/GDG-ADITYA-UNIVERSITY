@@ -239,8 +239,9 @@ export class TicketsService {
       });
       if (
         reg &&
+        reg.userId &&
         reg.status === 'CONFIRMED' &&
-        (reg.userId === userId || userRole === UserRole.ADMIN || reg.event?.organizerId === userId)
+        (reg.userId === userId || userRole === UserRole.SUPER_ADMIN || reg.event?.organizerId === userId)
       ) {
         await this.issueTicket(registrationId, reg.userId);
         ticket = await this.prisma.ticket.findFirst(safeQuery);
@@ -253,7 +254,7 @@ export class TicketsService {
 
     // Authorization: User owns the ticket, or is Admin, or is Event Organizer
     const isOwner = ticket.userId === userId;
-    const isAdmin = userRole === UserRole.ADMIN;
+    const isAdmin = userRole === UserRole.SUPER_ADMIN;
     const isOrganizer = ticket.registration?.event?.organizerId === userId;
 
     if (!isOwner && !isAdmin && !isOrganizer) {
@@ -307,7 +308,7 @@ export class TicketsService {
     }
 
     const isOwner = ticket.userId === userId;
-    const isAdmin = userRole === UserRole.ADMIN;
+    const isAdmin = userRole === UserRole.SUPER_ADMIN;
     const isOrganizer = ticket.registration?.event?.organizerId === userId;
 
     if (!isOwner && !isAdmin && !isOrganizer) {

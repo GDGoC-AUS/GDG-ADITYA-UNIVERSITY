@@ -107,7 +107,7 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
       const res = await judgingService.assertCanManageEvent(
         mockEventId,
         mockAdminId,
-        UserRole.ADMIN
+        UserRole.SUPER_ADMIN
       );
       expect(res.id).toBe(mockEventId);
     });
