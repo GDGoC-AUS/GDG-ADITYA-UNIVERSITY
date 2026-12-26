@@ -4,12 +4,12 @@ import { UserRole } from '@gdg/types';
 import { ROLES_KEY } from './roles.decorator';
 
 /**
- * Guard that enforces role-based access control
- * Requires AuthGuard to run first (to populate request.user)
+ * Role-based access control guard.
+ * SUPER_ADMIN always satisfies role checks for admin routes.
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
-  constructor(private reflector: Reflector) {}
+  constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
     const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(ROLES_KEY, [
@@ -28,12 +28,10 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('User not authenticated');
     }
 
-    const hasRole = requiredRoles.includes(user.role);
-
-    if (!hasRole) {
-      throw new ForbiddenException(`Access denied. Required roles: ${requiredRoles.join(', ')}`);
+    if (user.role === UserRole.SUPER_ADMIN || requiredRoles.includes(user.role)) {
+      return true;
     }
 
-    return true;
+    throw new ForbiddenException(`Access denied. Required roles: ${requiredRoles.join(', ')}`);
   }
 }

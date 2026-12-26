@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
 import { EmailService } from './email.service';
 import { SessionService } from './session.service';
+import { AuditService } from '../audit/audit.service';
 
 describe('authentication security', () => {
   it('does not allow OTP verification for participants or archived users', async () => {
@@ -15,16 +16,17 @@ describe('authentication security', () => {
         findUnique: jest
           .fn()
           .mockResolvedValueOnce({ id: 'participant-1', role: 'PARTICIPANT', archivedAt: null })
-          .mockResolvedValueOnce({ id: 'admin-1', role: 'ADMIN', archivedAt: new Date() })
+          .mockResolvedValueOnce({ id: 'admin-1', role: 'SUPER_ADMIN', archivedAt: new Date() })
       }
     };
     const module = await Test.createTestingModule({
       providers: [
         AuthService,
-        { provide: ConfigService, useValue: { get: jest.fn() } },
+        { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue(false) } },
         { provide: PrismaService, useValue: prisma },
         { provide: OtpService, useValue: otpService },
-        { provide: SessionService, useValue: {} }
+        { provide: SessionService, useValue: {} },
+        { provide: AuditService, useValue: { log: jest.fn() } }
       ]
     }).compile();
     const service = module.get(AuthService);
@@ -87,16 +89,47 @@ describe('authentication security', () => {
     expect(prisma.$executeRaw).toHaveBeenCalled();
   });
 
-  it('cleans up expired sessions correctly', async () => {
+  it('cleans up expired sessions correctly via Prisma deleteMany', async () => {
     const prisma = {
-      $executeRaw: jest.fn().mockResolvedValue(3)
+      session: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 3 })
+      }
     };
     const module = await Test.createTestingModule({
-      providers: [SessionService, { provide: PrismaService, useValue: prisma }]
+      providers: [
+        SessionService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue(24) } }
+      ]
     }).compile();
     const service = module.get(SessionService);
 
-    await service.cleanupExpired();
-    expect(prisma.$executeRaw).toHaveBeenCalled();
+    await expect(service.cleanupExpired()).resolves.toBe(3);
+    expect(prisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { expiresAt: { lt: expect.any(Date) } }
+    });
+  });
+
+  it('stores only SHA-256 hashed session tokens in the database', async () => {
+    const prisma = {
+      session: {
+        create: jest.fn().mockResolvedValue({ id: 'sess-1' })
+      }
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        SessionService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue(24) } }
+      ]
+    }).compile();
+    const service = module.get(SessionService);
+
+    const { rawToken } = await service.createSession('user-1', { ipAddress: '127.0.0.1' });
+    const createCall = prisma.session.create.mock.calls[0][0];
+    expect(createCall.data.tokenHash).not.toBe(rawToken);
+    expect(createCall.data.tokenHash).toBe(
+      crypto.createHash('sha256').update(rawToken).digest('hex')
+    );
   });
 });

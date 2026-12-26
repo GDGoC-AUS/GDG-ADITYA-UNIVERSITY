@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 
 @Catch()
@@ -17,20 +18,29 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const isHttpException = exception instanceof HttpException;
-    const status = isHttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-
+    let status = HttpStatus.INTERNAL_SERVER_ERROR;
+    let message: string | string[] | object = 'Internal server error';
     const isProduction = process.env.NODE_ENV === 'production';
 
-    let message: string | object = 'Internal server error';
-
-    if (isHttpException) {
+    if (exception instanceof HttpException) {
+      status = exception.getStatus();
       const res = exception.getResponse();
       if (typeof res === 'object' && res !== null) {
-        const resObj = res as Record<string, any>;
-        message = resObj.message || exception.message;
+        const resObj = res as Record<string, unknown>;
+        message = (resObj.message as string | string[] | object) || exception.message;
       } else {
         message = res;
+      }
+    } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      if (exception.code === 'P2002') {
+        status = HttpStatus.CONFLICT;
+        message = 'A record with this unique value already exists.';
+      } else if (exception.code === 'P2025') {
+        status = HttpStatus.NOT_FOUND;
+        message = 'The requested record was not found.';
+      } else if (exception.code === 'P2003') {
+        status = HttpStatus.BAD_REQUEST;
+        message = 'Invalid reference to a related record.';
       }
     } else if (!isProduction && exception instanceof Error) {
       message = exception.message;
@@ -38,13 +48,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (status >= 500) {
       this.logger.error(
-        `[${request.method}] ${request.url} - ${status} Error: ${
+        `[${request.method}] ${request.url} - ${status}: ${
           exception instanceof Error ? exception.stack : String(exception)
         }`
       );
     } else {
       this.logger.warn(
-        `[${request.method}] ${request.url} - ${status} Warning: ${JSON.stringify(message)}`
+        `[${request.method}] ${request.url} - ${status}: ${JSON.stringify(message)}`
       );
     }
 
