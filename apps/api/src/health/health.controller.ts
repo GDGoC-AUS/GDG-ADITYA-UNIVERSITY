@@ -21,11 +21,12 @@ export class HealthController {
         version: { type: 'string', example: '0.1.0' },
         environment: { type: 'string', example: 'development' },
         uptimeSeconds: { type: 'number', example: 120 },
-        timestamp: { type: 'string', example: '2026-09-15T06:00:00.000Z' }
+        timestamp: { type: 'string', example: '2026-09-15T06:00:00.000Z' },
+        database: { type: 'string', example: 'up' }
       }
     }
   })
-  getHealth(): HealthResponse {
+  async getHealth(): Promise<HealthResponse & { database?: string }> {
     return this.healthService.getHealth();
   }
 
