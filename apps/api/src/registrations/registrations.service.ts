@@ -344,9 +344,9 @@ export class RegistrationsService {
                 eventId: dto.eventId,
                 userId,
                 teamId: dto.teamId,
-                status: event.fee ? RegistrationStatus.PENDING : RegistrationStatus.CONFIRMED,
+                status: RegistrationStatus.CONFIRMED,
                 registrationNumber,
-                confirmedAt: event.fee ? null : new Date()
+                confirmedAt: new Date()
               }
             });
 
@@ -499,22 +499,9 @@ export class RegistrationsService {
             status: true,
             mode: true,
             coverImage: true,
-            fee: true,
-            currency: true,
             registrationOpenAt: true,
             registrationCloseAt: true
           }
-        },
-        payments: {
-          select: {
-            id: true,
-            status: true,
-            amount: true,
-            currency: true,
-            gatewayOrderId: true,
-            paidAt: true
-          },
-          orderBy: { createdAt: 'desc' }
         },
         tickets: {
           select: {
@@ -557,7 +544,7 @@ export class RegistrationsService {
       throw new NotFoundException('Event not found');
     }
 
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException(
         'You do not have permission to view registrations for this event'
       );
@@ -581,17 +568,6 @@ export class RegistrationsService {
             id: true,
             name: true
           }
-        },
-        payments: {
-          select: {
-            id: true,
-            status: true,
-            amount: true,
-            currency: true,
-            gatewayOrderId: true,
-            paidAt: true
-          },
-          orderBy: { createdAt: 'desc' }
         },
         tickets: {
           select: {
@@ -663,7 +639,7 @@ export class RegistrationsService {
     // Authorization: user owns registration OR user manages the event
     if (
       registration.userId !== userId &&
-      userRole !== UserRole.ADMIN &&
+      userRole !== UserRole.SUPER_ADMIN &&
       registration.event.organizerId !== userId
     ) {
       throw new ForbiddenException('You do not have permission to view this registration');
@@ -696,7 +672,7 @@ export class RegistrationsService {
     // Authorization: user owns registration OR user manages the event
     if (
       registration.userId !== userId &&
-      userRole !== UserRole.ADMIN &&
+      userRole !== UserRole.SUPER_ADMIN &&
       registration.event.organizerId !== userId
     ) {
       throw new ForbiddenException('You do not have permission to cancel this registration');

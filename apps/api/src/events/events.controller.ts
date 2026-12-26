@@ -11,6 +11,7 @@ import {
   BadRequestException
 } from '@nestjs/common';
 import { EventsService } from './events.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { AuthGuard } from '../auth/auth.guard';
@@ -25,22 +26,33 @@ import { AuthUser } from '../auth/auth.service';
 export class EventsController {
   constructor(
     private readonly eventsService: EventsService,
-    private readonly storageService: StorageService
+    private readonly storageService: StorageService,
+    private readonly prisma: PrismaService
   ) {}
+
+  /**
+   * Public event categories for discovery & filtering.
+   */
+  @Get('categories')
+  listCategories() {
+    return this.prisma.eventCategory.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }]
+    });
+  }
 
   /**
    * Create event (Admin/Organizer only)
    */
   @Post()
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   create(@Body() createEventDto: CreateEventDto, @CurrentUser() user: AuthUser) {
     return this.eventsService.create(createEventDto, user.id);
   }
 
   @Post(':id/cover/upload-url')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async createCoverUploadUrl(
     @Param('id') eventId: string,
     @Body() file: { name: string; type: string; size: number },
@@ -52,7 +64,7 @@ export class EventsController {
 
   @Patch(':id/cover')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   finalizeCover(
     @Param('id') eventId: string,
     @Body('storagePath') storagePath: string,
@@ -96,7 +108,7 @@ export class EventsController {
    */
   @Get('management')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   findForManagement(@CurrentUser() user: AuthUser) {
     return this.eventsService.findForManagement(user.id, user.role);
   }
@@ -114,7 +126,7 @@ export class EventsController {
    */
   @Get(':id')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   findOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.eventsService.findOneForManagement(id, user.id, user.role);
   }
@@ -124,7 +136,7 @@ export class EventsController {
    */
   @Patch(':id')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   update(
     @Param('id') id: string,
     @Body() updateEventDto: UpdateEventDto,
@@ -138,7 +150,7 @@ export class EventsController {
    */
   @Patch(':id/status')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   updateStatus(
     @Param('id') id: string,
     @Body('status') status: string,
@@ -151,11 +163,39 @@ export class EventsController {
   }
 
   /**
+   * Add uploaded image to event gallery (Admin/Organizer only)
+   */
+  @Post(':id/gallery')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
+  addGalleryImage(
+    @Param('id') eventId: string,
+    @Body() body: { imageUrl: string; altText?: string; caption?: string },
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.eventsService.addGalleryImage(eventId, body, user.id, user.role);
+  }
+
+  /**
+   * Remove image from event gallery (Admin/Organizer only)
+   */
+  @Delete(':id/gallery/:imageId')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
+  removeGalleryImage(
+    @Param('id') eventId: string,
+    @Param('imageId') imageId: string,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.eventsService.removeGalleryImage(eventId, imageId, user.id, user.role);
+  }
+
+  /**
    * Delete/archive event (Admin/Organizer only)
    */
   @Delete(':id')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.eventsService.remove(id, user.id, user.role);
   }

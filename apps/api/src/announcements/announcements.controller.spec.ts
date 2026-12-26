@@ -1,7 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AnnouncementsController } from './announcements.controller';
 import { AnnouncementsService } from './announcements.service';
-import { UserRole, AnnouncementStatus } from '@prisma/client';
+import { AnnouncementStatus } from '@prisma/client';
+import { UserRole } from '@gdg/types';
 import { AuthGuard } from '../auth/auth.guard';
 
 describe('AnnouncementsController', () => {

@@ -53,17 +53,14 @@ export class EventsService {
   private validateModeFields(
     mode: string,
     venueId: string | undefined,
+    venueText: string | undefined,
     links: CreateEventLinkDto[]
   ): void {
-    if (mode === 'ONLINE' || mode === 'HYBRID') {
-      const hasOnlineLink = links.some((link) => link.type === 'meeting' || link.type === 'stream');
-      if (!hasOnlineLink && mode === 'ONLINE') {
-        throw new BadRequestException('Online events require at least one meeting or stream link');
-      }
+    if (mode === 'ONLINE' && links.length === 0) {
+      // Allow creating draft online events even before meeting link is finalized
     }
-
-    if (mode === 'OFFLINE' && !venueId) {
-      throw new BadRequestException('Offline events require a venue');
+    if (mode === 'OFFLINE' && !venueId && !venueText?.trim()) {
+      // Allow flexible campus venues configured as venueText or linked Venue record
     }
   }
 
@@ -82,7 +79,7 @@ export class EventsService {
       select: { organizerId: true }
     });
     if (!event) throw new NotFoundException('Event not found');
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId)
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId)
       throw new ForbiddenException('You do not have permission to manage this event');
   }
 
@@ -121,7 +118,7 @@ export class EventsService {
     const slug = await this.ensureUniqueSlug(baseSlug);
 
     // Validate mode-specific fields
-    this.validateModeFields(dto.mode, dto.venueId, dto.links || []);
+    this.validateModeFields(dto.mode, dto.venueId, dto.venueText, dto.links || []);
 
     // Create event in transaction
     const event = await this.prisma.$transaction(async (tx: any) => {
@@ -134,19 +131,22 @@ export class EventsService {
           eventType: dto.eventType,
           mode: dto.mode,
           status: EventStatus.DRAFT,
+          startDate: dto.startDate,
+          endDate: dto.endDate,
+          venueText: dto.venueText?.trim() || null,
+          categoryId: dto.categoryId || null,
+          waitlistEnabled: dto.waitlistEnabled || false,
           registrationOpenAt: dto.registrationOpenAt,
           registrationCloseAt: dto.registrationCloseAt,
           capacity: dto.capacity,
           capacityType: dto.capacityType || 'PARTICIPANTS',
-          fee: dto.fee ? (dto.fee as unknown as never) : null,
-          currency: dto.currency || 'INR',
           isFeatured: dto.isFeatured || false,
           coverImage: dto.coverImage,
           bannerImage: dto.bannerImage,
           minTeamSize: dto.minTeamSize,
           maxTeamSize: dto.maxTeamSize,
           organizerId,
-          venueId: dto.venueId
+          venueId: dto.venueId || null
         },
         include: {
           organizer: {
@@ -189,7 +189,7 @@ export class EventsService {
     }
 
     // Authorization check
-    if (userRole !== UserRole.ADMIN && existing.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && existing.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to edit this event');
     }
 
@@ -216,17 +216,20 @@ export class EventsService {
         ...(dto.description !== undefined && { description: dto.description }),
         ...(dto.eventType && { eventType: dto.eventType }),
         ...(dto.mode && { mode: dto.mode }),
+        ...(dto.startDate !== undefined && { startDate: dto.startDate }),
+        ...(dto.endDate !== undefined && { endDate: dto.endDate }),
+        ...(dto.venueText !== undefined && { venueText: dto.venueText?.trim() || null }),
+        ...(dto.categoryId !== undefined && { categoryId: dto.categoryId || null }),
+        ...(dto.waitlistEnabled !== undefined && { waitlistEnabled: dto.waitlistEnabled }),
         ...(dto.registrationOpenAt !== undefined && { registrationOpenAt: dto.registrationOpenAt }),
         ...(dto.registrationCloseAt !== undefined && {
           registrationCloseAt: dto.registrationCloseAt
         }),
         ...(dto.capacity !== undefined && { capacity: dto.capacity }),
         ...(dto.capacityType && { capacityType: dto.capacityType }),
-        ...(dto.fee !== undefined && { fee: dto.fee ? (dto.fee as unknown as never) : null }),
-        ...(dto.currency && { currency: dto.currency }),
         ...(dto.isFeatured !== undefined && { isFeatured: dto.isFeatured }),
-        ...(dto.coverImage !== undefined && { coverImage: dto.coverImage }),
-        ...(dto.bannerImage !== undefined && { bannerImage: dto.bannerImage }),
+        ...(dto.coverImage !== undefined && { coverImage: dto.coverImage?.trim() || null }),
+        ...(dto.bannerImage !== undefined && { bannerImage: dto.bannerImage?.trim() || null }),
         ...(dto.minTeamSize !== undefined && { minTeamSize: dto.minTeamSize }),
         ...(dto.maxTeamSize !== undefined && { maxTeamSize: dto.maxTeamSize }),
         ...(dto.venueId !== undefined && { venueId: dto.venueId })
@@ -254,6 +257,7 @@ export class EventsService {
           select: { id: true, name: true }
         },
         venue: true,
+        category: true,
         links: {
           orderBy: { sortOrder: 'asc' }
         },
@@ -271,6 +275,14 @@ export class EventsService {
             mentor: true
           },
           orderBy: { sortOrder: 'asc' }
+        },
+        galleries: {
+          orderBy: { sortOrder: 'asc' },
+          include: {
+            images: {
+              orderBy: { sortOrder: 'asc' }
+            }
+          }
         },
         _count: {
           select: {
@@ -363,7 +375,7 @@ export class EventsService {
         where,
         skip,
         take: limit,
-        orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ isFeatured: 'desc' }, { startDate: 'asc' }, { createdAt: 'desc' }],
         select: {
           id: true,
           title: true,
@@ -372,6 +384,10 @@ export class EventsService {
           eventType: true,
           status: true,
           mode: true,
+          startDate: true,
+          endDate: true,
+          venueText: true,
+          waitlistEnabled: true,
           registrationOpenAt: true,
           registrationCloseAt: true,
           capacity: true,
@@ -379,6 +395,8 @@ export class EventsService {
           isFeatured: true,
           coverImage: true,
           createdAt: true,
+          category: { select: { id: true, name: true, slug: true, color: true } },
+          venue: { select: { name: true, address: true } },
           _count: {
             select: {
               registrations: {
@@ -409,7 +427,7 @@ export class EventsService {
    */
   async findForManagement(userId: string, userRole: UserRole): Promise<any[]> {
     const where: any =
-      userRole === UserRole.ADMIN
+      userRole === UserRole.SUPER_ADMIN
         ? { archivedAt: null }
         : { organizerId: userId, archivedAt: null };
 
@@ -418,6 +436,7 @@ export class EventsService {
       orderBy: { createdAt: 'desc' },
       include: {
         venue: true,
+        category: true,
         _count: {
           select: {
             registrations: {
@@ -453,6 +472,14 @@ export class EventsService {
             }
           }
         },
+        galleries: {
+          orderBy: { sortOrder: 'asc' },
+          include: {
+            images: {
+              orderBy: { sortOrder: 'asc' }
+            }
+          }
+        },
         _count: {
           select: {
             registrations: true,
@@ -467,7 +494,7 @@ export class EventsService {
     }
 
     // Authorization
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to access this event');
     }
 
@@ -493,7 +520,7 @@ export class EventsService {
     }
 
     // Authorization
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to modify this event');
     }
 
@@ -553,7 +580,7 @@ export class EventsService {
     }
 
     // Authorization
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to delete this event');
     }
 
@@ -562,5 +589,57 @@ export class EventsService {
       where: { id },
       data: { archivedAt: new Date() }
     });
+  }
+
+  /**
+   * Add an uploaded ImageKit image to an event's gallery (uses existing EventGallery/GalleryImage tables).
+   */
+  async addGalleryImage(
+    eventId: string,
+    payload: { imageUrl: string; altText?: string; caption?: string },
+    userId: string,
+    userRole: UserRole
+  ) {
+    await this.assertCanManage(eventId, userId, userRole);
+    const trimmedUrl = (payload.imageUrl || '').trim();
+    if (!trimmedUrl || !/^https?:\/\//i.test(trimmedUrl)) {
+      throw new BadRequestException('A valid uploaded image URL is required');
+    }
+
+    let gallery = await this.prisma.eventGallery.findFirst({
+      where: { eventId },
+      orderBy: { sortOrder: 'asc' }
+    });
+    if (!gallery) {
+      gallery = await this.prisma.eventGallery.create({
+        data: { eventId, title: 'Event Gallery', sortOrder: 0 }
+      });
+    }
+
+    const count = await this.prisma.galleryImage.count({ where: { galleryId: gallery.id } });
+    return this.prisma.galleryImage.create({
+      data: {
+        galleryId: gallery.id,
+        imageUrl: trimmedUrl,
+        altText: payload.altText?.trim() || null,
+        caption: payload.caption?.trim() || null,
+        sortOrder: count
+      }
+    });
+  }
+
+  async removeGalleryImage(
+    eventId: string,
+    imageId: string,
+    userId: string,
+    userRole: UserRole
+  ) {
+    await this.assertCanManage(eventId, userId, userRole);
+    const image = await this.prisma.galleryImage.findFirst({
+      where: { id: imageId, gallery: { eventId } }
+    });
+    if (!image) throw new NotFoundException('Gallery image not found');
+    await this.prisma.galleryImage.delete({ where: { id: imageId } });
+    return { deleted: true, id: imageId };
   }
 }

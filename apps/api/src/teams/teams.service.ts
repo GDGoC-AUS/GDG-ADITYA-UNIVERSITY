@@ -140,7 +140,7 @@ export class TeamsService {
     }
 
     const isMember = team.members.some((m: any) => m.userId === userId);
-    const isOrganizerOrAdmin = userRole === UserRole.ADMIN || team.event.organizerId === userId;
+    const isOrganizerOrAdmin = userRole === UserRole.SUPER_ADMIN || team.event.organizerId === userId;
 
     if (!isMember && !isOrganizerOrAdmin) {
       throw new ForbiddenException('You do not have permission to view this team');
@@ -193,7 +193,7 @@ export class TeamsService {
       select: { organizerId: true }
     });
     if (!event) throw new NotFoundException('Event not found');
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to view teams for this event');
     }
     return this.prisma.team.findMany({

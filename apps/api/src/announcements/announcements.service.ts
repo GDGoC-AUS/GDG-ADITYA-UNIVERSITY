@@ -25,7 +25,7 @@ export class AnnouncementsService {
    * Helper to verify event ownership or admin privileges
    */
   private async checkEventAuthorization(eventId: string, userId: string, userRole: UserRole) {
-    if (userRole === UserRole.ADMIN) {
+    if (userRole === UserRole.SUPER_ADMIN) {
       return;
     }
     const event = await this.prisma.event.findUnique({
@@ -85,7 +85,7 @@ export class AnnouncementsService {
    */
   async getEventAnnouncements(eventId: string, userId?: string, userRole?: UserRole) {
     const isAuthorized =
-      userRole === UserRole.ADMIN || (userId && (await this.isEventOrganizer(eventId, userId)));
+      userRole === UserRole.SUPER_ADMIN || (userId && (await this.isEventOrganizer(eventId, userId)));
 
     const where: any = { eventId };
     if (!isAuthorized) {
@@ -276,7 +276,9 @@ export class AnnouncementsService {
       select: { userId: true }
     });
 
-    const uniqueUserIds = Array.from(new Set(registrations.map((r) => r.userId)));
+    const uniqueUserIds = Array.from(
+      new Set(registrations.map((r) => r.userId).filter((id): id is string => Boolean(id)))
+    );
 
     for (const targetUserId of uniqueUserIds) {
       try {

@@ -74,7 +74,7 @@ export class RegistrationFormsService {
       throw new NotFoundException('Event not found');
     }
 
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to create a form for this event');
     }
 
@@ -147,7 +147,7 @@ export class RegistrationFormsService {
       throw new NotFoundException('Event not found');
     }
 
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to update this form');
     }
 
@@ -240,7 +240,7 @@ export class RegistrationFormsService {
       throw new NotFoundException('Event not found');
     }
 
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to delete this form');
     }
 
