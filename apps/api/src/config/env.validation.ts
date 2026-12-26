@@ -26,11 +26,23 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  REDIS_URL?: string;
+  CORS_ORIGINS: string = 'http://localhost:3000,http://127.0.0.1:3000';
 
   @IsString()
   @IsOptional()
-  CORS_ORIGINS: string = 'http://localhost:3000,http://127.0.0.1:3000';
+  SESSION_COOKIE_NAME?: string = 'gdg_session';
+
+  @IsNumber()
+  @IsOptional()
+  SESSION_TTL_HOURS?: number = 24;
+
+  @IsString()
+  @IsOptional()
+  COOKIE_SECURE?: string;
+
+  @IsString()
+  @IsOptional()
+  REQUIRE_ADMIN_OTP?: string;
 
   @IsString()
   @IsOptional()
@@ -38,11 +50,19 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
 
   @IsString()
   @IsOptional()
-  SUPABASE_SERVICE_ROLE_KEY?: string;
+  IMAGEKIT_PUBLIC_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  IMAGEKIT_PRIVATE_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  IMAGEKIT_URL_ENDPOINT?: string;
 
   @IsString()
   @IsOptional()
@@ -54,23 +74,15 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  CASHFREE_APP_ID?: string;
+  ADMIN_CONTACT_EMAIL?: string;
 
   @IsString()
   @IsOptional()
-  CASHFREE_SECRET_KEY?: string;
+  NEXT_PUBLIC_SITE_URL?: string;
 
   @IsString()
   @IsOptional()
-  CASHFREE_API_VERSION?: string = '2023-08-01';
-
-  @IsString()
-  @IsOptional()
-  CASHFREE_ENV?: string = 'TEST';
-
-  @IsString()
-  @IsOptional()
-  PAYMENT_WEBHOOK_SECRET?: string;
+  ENABLE_SWAGGER?: string;
 }
 
 export function validate(config: Record<string, unknown>) {
