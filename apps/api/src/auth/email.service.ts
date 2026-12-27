@@ -1,18 +1,24 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EmailStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { EmailStatus } from '@gdg/types';
+import * as crypto from 'crypto';
+import { PostgresService } from '../database/postgres.service';
+import { formatSafeDatabaseError } from '../database/postgres.errors';
 
 export interface EmailSendOptions {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  replyTo?: string;
+  idempotencyKey?: string;
   template: string;
   payload?: Record<string, unknown>;
   relatedEntityType?: string;
   relatedEntityId?: string;
 }
+
+const RESEND_TIMEOUT_MS = 10_000;
 
 @Injectable()
 export class EmailService {
@@ -21,15 +27,117 @@ export class EmailService {
 
   constructor(
     private readonly configService: ConfigService,
-    @Optional() private readonly prisma?: PrismaService
+    @Optional() private readonly db?: PostgresService
   ) {
     this.isProduction = this.configService.get<string>('nodeEnv') === 'production';
+  }
+
+  private getOperationalInboxes() {
+    const supportEmail =
+      this.configService.get<string>('supportEmail') || 'gdgaus.support@gmail.com';
+    const adminEmail =
+      this.configService.get<string>('adminEmail') ||
+      this.configService.get<string>('adminContactEmail') ||
+      'gdgaus.admin@gmail.com';
+    const replyTo = this.configService.get<string>('emailReplyTo') || supportEmail;
+    return { supportEmail, adminEmail, replyTo };
+  }
+
+  getProviderSummary() {
+    const apiKey = this.configService.get<string>('resendApiKey');
+    const from = this.configService.get<string>('emailFrom');
+    const webhookSecret = this.configService.get<string>('resendWebhookSecret');
+    const { supportEmail, adminEmail, replyTo } = this.getOperationalInboxes();
+    const isTestSender = Boolean(from && from.toLowerCase().includes('onboarding@resend.dev'));
+    return {
+      configured: Boolean(apiKey && from),
+      senderConfigured: Boolean(from),
+      senderAddress: from || null,
+      isTestSender,
+      webhookConfigured: Boolean(webhookSecret),
+      supportEmail,
+      adminEmail,
+      replyTo
+    };
+  }
+
+  verifyWebhookSignature(rawBody: string, headers: Record<string, string | undefined>): boolean {
+    const secret = this.configService.get<string>('resendWebhookSecret');
+    if (!secret) return false;
+    const svixId = headers['svix-id'];
+    const svixTimestamp = headers['svix-timestamp'];
+    const svixSignature = headers['svix-signature'];
+    if (!svixId || !svixTimestamp || !svixSignature) return false;
+
+    // Reject stale timestamps (> 5 minutes skew) to prevent replay attacks
+    const ts = Number(svixTimestamp);
+    if (!Number.isFinite(ts) || Math.abs(Math.floor(Date.now() / 1000) - ts) > 300) {
+      return false;
+    }
+
+    const base64Secret = secret.startsWith('whsec_') ? secret.slice(6) : secret;
+    const key = Buffer.from(base64Secret, 'base64');
+    const signedContent = `${svixId}.${svixTimestamp}.${rawBody}`;
+    const expected = crypto.createHmac('sha256', key).update(signedContent).digest('base64');
+    const expectedBuf = Buffer.from(expected, 'utf8');
+
+    const candidates = svixSignature.split(' ').map((part) => {
+      const idx = part.indexOf(',');
+      return idx >= 0 ? part.slice(idx + 1) : part;
+    });
+    return candidates.some((sig) => {
+      const sigBuf = Buffer.from(sig, 'utf8');
+      return sigBuf.length === expectedBuf.length && crypto.timingSafeEqual(sigBuf, expectedBuf);
+    });
   }
 
   async sendOtp(to: string, name: string, code: string, expiryMinutes: number): Promise<void> {
     const subject = 'GDG on Campus Aditya University - Verification Code';
     const text = `Hello ${name},\n\nYour verification code is: ${code}\n\nThis code expires in ${expiryMinutes} minutes.\n\nIf you did not request this, please ignore this email.\n\nGDG on Campus Aditya University`;
-    await this.deliver({ to, subject, text, template: 'admin_otp', payload: { name, expiryMinutes } });
+    await this.deliver({
+      to,
+      subject,
+      text,
+      template: 'admin_otp',
+      payload: { name, expiryMinutes }
+    });
+  }
+
+  async sendEmailVerification(to: string, name: string, verificationUrl: string): Promise<void> {
+    await this.deliver({
+      to,
+      subject: 'Verify your email — GDG on Campus Aditya University',
+      text: `Hello ${name},\n\nPlease verify your email address using this link:\n${verificationUrl}\n\nIf you did not create this request, you can safely ignore this email.\n\nGDG on Campus — Aditya University`,
+      template: 'email_verification',
+      payload: { name }
+    });
+  }
+
+  async sendPasswordReset(to: string, name: string, resetUrl: string, expiryMinutes = 30): Promise<void> {
+    await this.deliver({
+      to,
+      subject: 'Password reset — GDG on Campus Aditya University',
+      text: `Hello ${name},\n\nWe received a password reset request. Use the link below within ${expiryMinutes} minutes:\n${resetUrl}\n\nIf you did not request this, please ignore this email.\n\nGDG on Campus — Aditya University`,
+      template: 'password_reset',
+      payload: { name, expiryMinutes }
+    });
+  }
+
+  async sendSecurityNotification(
+    eventTitle: string,
+    details: string,
+    entityId?: string
+  ): Promise<void> {
+    const { adminEmail } = this.getOperationalInboxes();
+    await this.deliver({
+      to: adminEmail,
+      subject: `[Security] ${eventTitle}`,
+      text: `Security alert for GDG on Campus — Aditya University:\n\n${details}\n\nTime: ${new Date().toISOString()}`,
+      template: 'security_notification',
+      payload: { eventTitle },
+      relatedEntityType: 'SecurityEvent',
+      relatedEntityId: entityId
+    });
   }
 
   async sendRegistrationConfirmation(
@@ -67,14 +175,58 @@ export class EmailService {
     }
     lines.push('', 'See you there,', 'GDG on Campus — Aditya University');
 
+    const template = isWaitlisted ? 'registration_waitlisted' : 'registration_confirmation';
     await this.deliver({
       to,
       subject,
       text: lines.join('\n'),
-      template: isWaitlisted ? 'registration_waitlisted' : 'registration_confirmation',
+      template,
+      idempotencyKey: options?.registrationId
+        ? `reg:${options.registrationId}:${template}`
+        : undefined,
       payload: { name, eventTitle, registrationNumber, ...options },
       relatedEntityType: 'Registration',
       relatedEntityId: options?.registrationId
+    });
+  }
+
+  async sendAdminRegistrationNotification(
+    eventTitle: string,
+    attendeeName: string,
+    attendeeEmail: string,
+    registrationNumber: string,
+    status: string,
+    registrationId?: string
+  ): Promise<void> {
+    const { adminEmail } = this.getOperationalInboxes();
+    await this.deliver({
+      to: adminEmail,
+      subject: `[Registration] ${eventTitle} — ${attendeeName}`,
+      text: `New event registration received:\n\nEvent: ${eventTitle}\nName: ${attendeeName}\nEmail: ${attendeeEmail}\nRegistration #: ${registrationNumber}\nStatus: ${status}`,
+      template: 'admin_registration_notification',
+      idempotencyKey: registrationId ? `reg-admin:${registrationId}` : undefined,
+      payload: { eventTitle, attendeeName, registrationNumber, status },
+      relatedEntityType: 'Registration',
+      relatedEntityId: registrationId
+    });
+  }
+
+  async sendCancellationConfirmation(
+    to: string,
+    name: string,
+    eventTitle: string,
+    registrationNumber: string,
+    registrationId?: string
+  ): Promise<void> {
+    await this.deliver({
+      to,
+      subject: `Registration cancelled: ${eventTitle} (${registrationNumber})`,
+      text: `Hello ${name},\n\nYour registration (${registrationNumber}) for "${eventTitle}" has been cancelled as requested.\n\nIf this was a mistake, please register again while spots remain.\n\nGDG on Campus — Aditya University`,
+      template: 'registration_cancelled',
+      idempotencyKey: registrationId ? `reg-cancel:${registrationId}` : undefined,
+      payload: { name, eventTitle, registrationNumber },
+      relatedEntityType: 'Registration',
+      relatedEntityId: registrationId
     });
   }
 
@@ -126,18 +278,34 @@ export class EmailService {
     message: string,
     contactId?: string
   ): Promise<void> {
-    const adminEmail = this.configService.get<string>('adminContactEmail');
-    if (!adminEmail) {
-      this.logger.log(`Contact form message received from ${senderEmail} (no ADMIN_CONTACT_EMAIL configured).`);
-      return;
-    }
+    const { supportEmail } = this.getOperationalInboxes();
     const text = `New contact form submission:\n\nFrom: ${name} <${senderEmail}>\nSubject: ${subject}\n\n${message}`;
     await this.deliver({
-      to: adminEmail,
+      to: supportEmail,
+      replyTo: senderEmail,
       subject: `[Contact] ${subject}`,
       text,
       template: 'contact_notification',
+      idempotencyKey: contactId ? `contact-admin:${contactId}` : undefined,
       payload: { name, senderEmail, subject },
+      relatedEntityType: 'ContactMessage',
+      relatedEntityId: contactId
+    });
+  }
+
+  async sendContactAcknowledgement(
+    to: string,
+    name: string,
+    subject: string,
+    contactId?: string
+  ): Promise<void> {
+    await this.deliver({
+      to,
+      subject: `We received your message: ${subject}`,
+      text: `Hello ${name},\n\nThank you for contacting GDG on Campus — Aditya University. We have received your message regarding "${subject}" and our team will reply soon.\n\nGDG on Campus — Aditya University`,
+      template: 'contact_acknowledgement',
+      idempotencyKey: contactId ? `contact-ack:${contactId}` : undefined,
+      payload: { name, subject },
       relatedEntityType: 'ContactMessage',
       relatedEntityId: contactId
     });
@@ -176,38 +344,75 @@ export class EmailService {
   }
 
   /**
-   * Persist email delivery log first, then send via Resend REST API.
+   * Persist email delivery log first, guard against duplicates, then send via Resend REST API.
    * Failures are captured safely so callers (e.g. event registration) never fail
    * due to email provider outages.
    */
-  async deliver(options: EmailSendOptions): Promise<{ status: EmailStatus; logId?: string; providerMessageId?: string }> {
+  async deliver(
+    options: EmailSendOptions
+  ): Promise<{ status: EmailStatus; logId?: string; providerMessageId?: string; skipped?: boolean }> {
     let logId: string | undefined;
 
-    if (this.prisma?.emailDeliveryLog) {
-      try {
-        const log = await this.prisma.emailDeliveryLog.create({
-          data: {
-            recipient: options.to,
-            subject: options.subject,
-            template: options.template,
-            payload: {
-              text: options.text,
-              ...(options.payload || {})
-            } as never,
-            status: EmailStatus.PENDING,
-            attempts: 0,
-            relatedEntityType: options.relatedEntityType,
-            relatedEntityId: options.relatedEntityId
+    if (this.db?.isConfigured) {
+      // Idempotency check prevents duplicate SENT emails for the same entity & template
+      if (options.relatedEntityType && options.relatedEntityId) {
+        try {
+          const existing = await this.db.sql<Array<{ id: string }>>`
+            SELECT id
+            FROM email_delivery_logs
+            WHERE recipient = ${options.to}
+              AND template = ${options.template}
+              AND related_entity_type = ${options.relatedEntityType}
+              AND related_entity_id = ${options.relatedEntityId}
+              AND status::text = ${EmailStatus.SENT}
+            LIMIT 1
+          `;
+          if (existing.length > 0) {
+            this.logger.log(
+              `Skipping duplicate email (${options.template}, entity=${options.relatedEntityId})`
+            );
+            return { status: EmailStatus.SENT, logId: existing[0].id, skipped: true };
           }
+        } catch {
+          // Proceed cleanly if idempotency lookup fails
+        }
+      }
+
+      try {
+        const payload = this.db.json({
+          text: options.text,
+          ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+          ...(options.payload || {})
         });
-        logId = log.id;
+        const rows = await this.db.sql<Array<{ id: string }>>`
+          INSERT INTO email_delivery_logs (
+            id, recipient, subject, template, payload, status, attempts,
+            related_entity_type, related_entity_id, created_at, updated_at
+          )
+          VALUES (
+            gen_random_uuid(),
+            ${options.to},
+            ${options.subject},
+            ${options.template},
+            ${payload},
+            ${EmailStatus.PENDING},
+            0,
+            ${options.relatedEntityType ?? null},
+            ${options.relatedEntityId ?? null},
+            NOW(),
+            NOW()
+          )
+          RETURNING id
+        `;
+        logId = rows[0]?.id;
       } catch (err) {
-        this.logger.warn(`Could not persist EmailDeliveryLog: ${String(err)}`);
+        this.logger.warn(`Could not persist EmailDeliveryLog: ${formatSafeDatabaseError(err)}`);
       }
     }
 
     const apiKey = this.configService.get<string>('resendApiKey');
     const from = this.configService.get<string>('emailFrom');
+    const { replyTo } = this.getOperationalInboxes();
 
     if (!apiKey || !from) {
       if (!this.isProduction) {
@@ -215,24 +420,32 @@ export class EmailService {
         await this.updateLog(logId, EmailStatus.SENT, 1, undefined);
         return { status: EmailStatus.SENT, logId };
       }
-      const errMsg = 'Resend email provider is not configured (missing RESEND_API_KEY or EMAIL_FROM)';
+      const errMsg =
+        'Resend email provider is not configured (missing RESEND_API_KEY or EMAIL_FROM)';
       this.logger.error(errMsg);
       await this.updateLog(logId, EmailStatus.FAILED, 1, errMsg);
       return { status: EmailStatus.FAILED, logId };
     }
 
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    };
+    if (options.idempotencyKey) {
+      headers['Idempotency-Key'] = options.idempotencyKey;
+    }
+
     try {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json'
-        },
+        headers,
+        signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
         body: JSON.stringify({
           from,
           to: [options.to],
           subject: options.subject,
           text: options.text,
+          ...(options.replyTo || replyTo ? { reply_to: options.replyTo || replyTo } : {}),
           ...(options.html ? { html: options.html } : {})
         })
       });
@@ -252,7 +465,7 @@ export class EmailService {
       this.logger.log(
         `Email accepted by Resend (logId=${logId ?? 'none'}, messageId=${providerMessageId ?? 'unknown'})`
       );
-      await this.updateLog(logId, EmailStatus.SENT, 1, undefined);
+      await this.updateLog(logId, EmailStatus.SENT, 1, undefined, providerMessageId);
       return { status: EmailStatus.SENT, logId, providerMessageId };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -266,21 +479,30 @@ export class EmailService {
    * Safe retry helper for failed email logs (max 3 attempts).
    */
   async retryFailed(limit = 25): Promise<{ attempted: number; succeeded: number; failed: number }> {
-    if (!this.prisma?.emailDeliveryLog) {
+    if (!this.db?.isConfigured) {
       return { attempted: 0, succeeded: 0, failed: 0 };
     }
 
-    const pending = await this.prisma.emailDeliveryLog.findMany({
-      where: {
-        status: { in: [EmailStatus.FAILED, EmailStatus.PENDING] },
-        attempts: { lt: 3 }
-      },
-      orderBy: { createdAt: 'asc' },
-      take: limit
-    });
+    const pending = await this.db.sql<
+      Array<{
+        id: string;
+        recipient: string;
+        subject: string;
+        payload: Record<string, unknown> | null;
+        attempts: number;
+      }>
+    >`
+      SELECT id, recipient, subject, payload, attempts
+      FROM email_delivery_logs
+      WHERE status::text = ANY(${[EmailStatus.FAILED, EmailStatus.PENDING]})
+        AND attempts < 3
+      ORDER BY created_at ASC
+      LIMIT ${limit}
+    `;
 
     let succeeded = 0;
     let failed = 0;
+    const { replyTo } = this.getOperationalInboxes();
 
     for (const log of pending) {
       const payload = (log.payload || {}) as Record<string, unknown>;
@@ -300,22 +522,24 @@ export class EmailService {
             Authorization: `Bearer ${apiKey}`,
             'Content-Type': 'application/json'
           },
+          signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
           body: JSON.stringify({
             from,
             to: [log.recipient],
             subject: log.subject,
-            text
+            text,
+            ...(replyTo ? { reply_to: replyTo } : {})
           })
         });
 
         if (response.ok) {
           const data = (
-        typeof response.json === 'function' ? await response.json().catch(() => null) : null
-      ) as { id?: string } | null;
+            typeof response.json === 'function' ? await response.json().catch(() => null) : null
+          ) as { id?: string } | null;
           this.logger.log(
             `Retry email accepted by Resend (logId=${log.id}, messageId=${data?.id ?? 'unknown'})`
           );
-          await this.updateLog(log.id, EmailStatus.SENT, log.attempts + 1, undefined);
+          await this.updateLog(log.id, EmailStatus.SENT, log.attempts + 1, undefined, data?.id);
           succeeded += 1;
         } else {
           await this.updateLog(
@@ -340,25 +564,69 @@ export class EmailService {
     return { attempted: pending.length, succeeded, failed };
   }
 
+  async recordWebhookEvent(eventType: string, messageId?: string, reason?: string): Promise<void> {
+    if (!this.db?.isConfigured || !messageId) return;
+    if (eventType !== 'email.bounced' && eventType !== 'email.delivery_delayed' && eventType !== 'email.complained') {
+      return;
+    }
+    const nextStatus =
+      eventType === 'email.bounced' || eventType === 'email.complained'
+        ? EmailStatus.FAILED
+        : EmailStatus.PENDING;
+    try {
+      await this.db.sql`
+        UPDATE email_delivery_logs
+        SET
+          status = ${nextStatus},
+          last_error = ${reason || `Webhook: ${eventType}`},
+          updated_at = NOW()
+        WHERE payload->>'providerMessageId' = ${messageId}
+      `;
+    } catch (err) {
+      this.logger.warn(
+        `Could not apply Resend webhook (${eventType}): ${formatSafeDatabaseError(err)}`
+      );
+    }
+  }
+
   private async updateLog(
     logId: string | undefined,
     status: EmailStatus,
     attempts: number,
-    lastError: string | undefined
+    lastError: string | undefined,
+    providerMessageId?: string
   ): Promise<void> {
-    if (!logId || !this.prisma?.emailDeliveryLog) return;
+    if (!logId || !this.db?.isConfigured) return;
     try {
-      await this.prisma.emailDeliveryLog.update({
-        where: { id: logId },
-        data: {
-          status,
-          attempts,
-          lastError: lastError ?? null,
-          ...(status === EmailStatus.SENT ? { sentAt: new Date() } : {})
-        }
-      });
+      if (providerMessageId) {
+        const patch = this.db.json({ providerMessageId });
+        await this.db.sql`
+          UPDATE email_delivery_logs
+          SET
+            status = ${status},
+            attempts = ${attempts},
+            last_error = ${lastError ?? null},
+            payload = COALESCE(payload, '{}'::jsonb) || ${patch}::jsonb,
+            sent_at = CASE WHEN ${status === EmailStatus.SENT} THEN NOW() ELSE sent_at END,
+            updated_at = NOW()
+          WHERE id = ${logId}
+        `;
+      } else {
+        await this.db.sql`
+          UPDATE email_delivery_logs
+          SET
+            status = ${status},
+            attempts = ${attempts},
+            last_error = ${lastError ?? null},
+            sent_at = CASE WHEN ${status === EmailStatus.SENT} THEN NOW() ELSE sent_at END,
+            updated_at = NOW()
+          WHERE id = ${logId}
+        `;
+      }
     } catch (err) {
-      this.logger.warn(`Could not update EmailDeliveryLog ${logId}: ${String(err)}`);
+      this.logger.warn(
+        `Could not update EmailDeliveryLog ${logId}: ${formatSafeDatabaseError(err)}`
+      );
     }
   }
 }

@@ -1,40 +1,52 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { EventStatus, RegistrationStatus } from '@prisma/client';
+import { EventStatus, RegistrationStatus } from '@gdg/types';
 import { PublicRegistrationsService } from './public-registrations.service';
 
-function makeMocks(eventRow: Record<string, unknown>, existingDup: unknown = null, occupied = 0) {
-  const createdReg = {
-    id: 'reg-1',
-    registrationNumber: 'GDG-ABC123',
-    status: RegistrationStatus.CONFIRMED,
-    fullName: 'Aarav Rao',
-    email: 'aarav@adityauniversity.in',
-    department: 'CSE',
-    academicYear: '3rd Year',
-    createdAt: new Date()
-  };
-
-  const tx = {
-    $queryRaw: jest.fn().mockResolvedValue([eventRow]),
-    registration: {
-      findFirst: jest.fn().mockResolvedValue(existingDup),
-      count: jest.fn().mockResolvedValue(occupied),
-      create: jest.fn().mockImplementation(async ({ data }) => ({ ...createdReg, ...data }))
+function makeMocks(
+  eventRow: Record<string, unknown>,
+  existingDup: unknown = null,
+  occupied = 0
+) {
+  const tx = jest.fn();
+  tx.mockResolvedValueOnce([eventRow]); // SELECT ... FROM events FOR UPDATE
+  if (
+    !eventRow.archived_at &&
+    eventRow.status !== EventStatus.CANCELLED &&
+    (eventRow.status === EventStatus.REGISTRATION_OPEN ||
+      eventRow.status === EventStatus.PUBLISHED) &&
+    (!eventRow.registration_close_at || new Date(eventRow.registration_close_at as Date) >= new Date())
+  ) {
+    tx.mockResolvedValueOnce(existingDup ? [existingDup] : []); // duplicate check
+    if (!existingDup && eventRow.capacity !== null && Number(eventRow.capacity) > 0) {
+      tx.mockResolvedValueOnce([{ count: occupied }]); // capacity count
     }
-  };
+    tx.mockImplementationOnce(async (_strings: TemplateStringsArray, ...vals: unknown[]) => [
+      {
+        id: 'reg-1',
+        registrationNumber: vals[8],
+        status: vals[7],
+        fullName: vals[1],
+        email: vals[2],
+        department: vals[4],
+        academicYear: vals[5],
+        createdAt: new Date()
+      }
+    ]);
+  }
 
-  const prisma = {
-    $transaction: jest.fn().mockImplementation(async (fn) => fn(tx))
+  const db = {
+    withTransaction: jest.fn().mockImplementation(async (fn: (txClient: unknown) => Promise<unknown>) => fn(tx))
   };
 
   const emailService = {
-    sendRegistrationConfirmation: jest.fn().mockResolvedValue(undefined)
+    sendRegistrationConfirmation: jest.fn().mockResolvedValue(undefined),
+    sendAdminRegistrationNotification: jest.fn().mockResolvedValue(undefined)
   };
   const auditService = { log: jest.fn().mockResolvedValue(undefined) };
   const configService = { get: jest.fn().mockReturnValue('http://localhost:3000') };
 
   const service = new PublicRegistrationsService(
-    prisma as never,
+    db as never,
     emailService as never,
     auditService as never,
     configService as never
@@ -72,14 +84,8 @@ describe('PublicRegistrationsService', () => {
 
     const result = await service.register(dto);
     expect(result.status).toBe(RegistrationStatus.CONFIRMED);
-    expect(tx.registration.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          normalizedEmail: 'aarav@adityauniversity.in',
-          status: RegistrationStatus.CONFIRMED
-        })
-      })
-    );
+    const insertValues = tx.mock.calls[3].slice(1);
+    expect(insertValues).toContain('aarav@adityauniversity.in');
   });
 
   it('rejects duplicate registration for same event and normalized email', async () => {

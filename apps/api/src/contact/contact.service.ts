@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ContactMessageStatus } from '@prisma/client';
+import { ContactMessageStatus } from '@gdg/types';
 import { IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { EmailService } from '../auth/email.service';
 import { AuditService } from '../audit/audit.service';
 
@@ -38,13 +38,12 @@ export class UpdateContactStatusDto {
 @Injectable()
 export class ContactService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PostgresService,
     private readonly emailService: EmailService,
     private readonly auditService: AuditService
   ) {}
 
   async submit(dto: SubmitContactDto, ipAddress?: string) {
-    // Honeypot check: pretend success without storing spam
     if (dto.website && dto.website.trim().length > 0) {
       return { success: true, message: 'Thank you for reaching out!' };
     }
@@ -53,19 +52,31 @@ export class ContactService {
       throw new BadRequestException('Message cannot be empty');
     }
 
-    const record = await this.prisma.contactMessage.create({
-      data: {
-        name: dto.name.trim(),
-        email: dto.email.trim().toLowerCase(),
-        subject: dto.subject.trim(),
-        message: dto.message.trim(),
-        ipAddress
-      }
-    });
+    const [record] = await this.db.sql<
+      Array<{ id: string; name: string; email: string; subject: string; message: string }>
+    >`
+      INSERT INTO contact_messages (
+        id, name, email, subject, message, status, ip_address, created_at, updated_at
+      )
+      VALUES (
+        gen_random_uuid(),
+        ${dto.name.trim()},
+        ${dto.email.trim().toLowerCase()},
+        ${dto.subject.trim()},
+        ${dto.message.trim()},
+        ${ContactMessageStatus.NEW},
+        ${ipAddress ?? null},
+        NOW(),
+        NOW()
+      )
+      RETURNING id, name, email, subject, message
+    `;
 
-    // Notify admin asynchronously without blocking user submission
     void this.emailService
       .sendContactNotification(record.name, record.email, record.subject, record.message, record.id)
+      .catch(() => {});
+    void this.emailService
+      .sendContactAcknowledgement(record.email, record.name, record.subject, record.id)
       .catch(() => {});
 
     return {
@@ -76,19 +87,32 @@ export class ContactService {
   }
 
   findAllAdmin() {
-    return this.prisma.contactMessage.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 200
-    });
+    return this.db.sql`
+      SELECT
+        id, name, email, subject, message, status,
+        ip_address AS "ipAddress",
+        created_at AS "createdAt",
+        updated_at AS "updatedAt"
+      FROM contact_messages
+      ORDER BY created_at DESC
+      LIMIT 200
+    `;
   }
 
   async updateStatus(id: string, status: ContactMessageStatus, actorId: string) {
-    const existing = await this.prisma.contactMessage.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Message not found');
-    const updated = await this.prisma.contactMessage.update({
-      where: { id },
-      data: { status }
-    });
+    const existing = await this.db.sql`SELECT id FROM contact_messages WHERE id = ${id} LIMIT 1`;
+    if (existing.length === 0) throw new NotFoundException('Message not found');
+
+    const [updated] = await this.db.sql`
+      UPDATE contact_messages
+      SET status = ${status}, updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING
+        id, name, email, subject, message, status,
+        ip_address AS "ipAddress",
+        created_at AS "createdAt",
+        updated_at AS "updatedAt"
+    `;
     await this.auditService.log({
       userId: actorId,
       action: 'CONTACT_STATUS_UPDATED',
