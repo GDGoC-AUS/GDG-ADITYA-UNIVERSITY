@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { EmailService } from './email.service';
 import * as crypto from 'crypto';
 
@@ -13,8 +13,8 @@ export class OtpService {
   private readonly logger = new Logger(OtpService.name);
 
   constructor(
-    private prisma: PrismaService,
-    private emailService: EmailService
+    private readonly db: PostgresService,
+    private readonly emailService: EmailService
   ) {}
 
   /**
@@ -28,56 +28,45 @@ export class OtpService {
    * Generate and send OTP to user
    */
   async generateAndSend(userId: string, email: string, name: string): Promise<void> {
-    // Rate limiting: check recent OTP requests
-    const recentOtps = await this.prisma.$queryRaw<Array<{ count: number }>>`
-      SELECT COUNT(*) as count
+    const windowStart = new Date(Date.now() - OTP_RATE_LIMIT_WINDOW_MS);
+    const recentOtps = await this.db.sql<Array<{ count: number }>>`
+      SELECT COUNT(*)::int AS count
       FROM otp_codes
       WHERE user_id = ${userId}
-        AND created_at > NOW() - INTERVAL '${OTP_RATE_LIMIT_WINDOW_MS} milliseconds'
+        AND created_at > ${windowStart}
     `;
 
-    if (recentOtps[0]?.count >= OTP_MAX_REQUESTS_PER_WINDOW) {
+    if ((recentOtps[0]?.count ?? 0) >= OTP_MAX_REQUESTS_PER_WINDOW) {
       this.logger.warn(`OTP rate limit exceeded for user ${userId}`);
       throw new Error('Too many OTP requests. Please try again later.');
     }
 
-    // Invalidate any existing OTPs for this user
-    await this.prisma.$executeRaw`
+    await this.db.sql`
       UPDATE otp_codes
       SET used = true
       WHERE user_id = ${userId} AND used = false
     `;
 
-    // Generate new OTP
     const code = this.generateCode();
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
 
-    // Store OTP in database
-    await this.prisma.$executeRaw`
+    await this.db.sql`
       INSERT INTO otp_codes (id, user_id, code, expires_at, attempts, used, created_at)
-      VALUES (
-        gen_random_uuid(),
-        ${userId},
-        ${crypto.createHash('sha256').update(code).digest('hex')},
-        ${expiresAt},
-        0,
-        false,
-        NOW()
-      )
+      VALUES (gen_random_uuid(), ${userId}, ${codeHash}, ${expiresAt}, 0, false, NOW())
     `;
 
-    // Send OTP via email
     await this.emailService.sendOtp(email, name, code, OTP_EXPIRY_MINUTES);
 
     this.logger.log(`OTP generated for user ${userId}`); // code never logged
   }
 
   /**
-   * Verify OTP code
+   * Verify OTP code atomically using row locking
    */
   async verify(userId: string, code: string): Promise<boolean> {
-    return this.prisma.$transaction(async (tx: any) => {
-      const otpRecords = await tx.$queryRaw<Array<{ id: string; code: string; attempts: number }>>`
+    return this.db.withTransaction(async (tx) => {
+      const otpRecords = await tx<Array<{ id: string; code: string; attempts: number }>>`
         SELECT id, code, attempts
         FROM otp_codes
         WHERE user_id = ${userId}
@@ -95,11 +84,11 @@ export class OtpService {
 
       const otp = otpRecords[0];
       if (otp.attempts >= OTP_MAX_ATTEMPTS) {
-        await tx.$executeRaw`UPDATE otp_codes SET used = true WHERE id = ${otp.id}`;
+        await tx`UPDATE otp_codes SET used = true WHERE id = ${otp.id}`;
         return false;
       }
 
-      await tx.$executeRaw`
+      await tx`
         UPDATE otp_codes
         SET attempts = attempts + 1
         WHERE id = ${otp.id}
@@ -114,7 +103,7 @@ export class OtpService {
         return false;
       }
 
-      await tx.$executeRaw`UPDATE otp_codes SET used = true WHERE id = ${otp.id}`;
+      await tx`UPDATE otp_codes SET used = true WHERE id = ${otp.id}`;
       this.logger.log(`OTP verified successfully for user ${userId}`);
       return true;
     });
@@ -124,11 +113,11 @@ export class OtpService {
    * Cleanup expired OTPs (should be called periodically)
    */
   async cleanupExpired(): Promise<void> {
-    const result = await this.prisma.$executeRaw`
+    const result = await this.db.sql`
       DELETE FROM otp_codes
       WHERE expires_at < NOW() - INTERVAL '24 hours'
     `;
 
-    this.logger.log(`Cleaned up ${result} expired OTP records`);
+    this.logger.log(`Cleaned up ${result.count} expired OTP records`);
   }
 }

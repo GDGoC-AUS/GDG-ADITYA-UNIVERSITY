@@ -1,34 +1,35 @@
-import { UserRole } from '@prisma/client';
+import { UserRole } from '@gdg/types';
 import { bootstrapSuperAdmin, validateBootstrapInput } from './bootstrap-super-admin';
 import { verifyPassword } from './password.util';
 
 const STRONG_PW = 'Gdg#Campus!2026_Secure';
 
-function makeMockPrisma(overrides?: {
+function makeMockSql(overrides?: {
   existingSuperAdmin?: { id: string } | null;
   existingByEmail?: { id: string } | null;
 }) {
-  const tx = {
-    $executeRaw: jest.fn().mockResolvedValue(0),
-    user: {
-      findFirst: jest.fn().mockResolvedValue(overrides?.existingSuperAdmin ?? null),
-      findUnique: jest.fn().mockResolvedValue(overrides?.existingByEmail ?? null),
-      create: jest.fn().mockImplementation(async ({ data }) => ({
-        id: 'super-admin-1',
-        email: data.email,
-        name: data.name,
-        role: data.role,
-        createdAt: new Date('2026-12-26T00:00:00.000Z')
-      }))
-    },
-    auditLog: {
-      create: jest.fn().mockResolvedValue({ id: 'audit-1' })
+  const tx = Object.assign(jest.fn(), {
+    json: jest.fn((v: unknown) => v)
+  });
+
+  tx.mockResolvedValueOnce([]); // pg_advisory_xact_lock
+  tx.mockResolvedValueOnce(overrides?.existingSuperAdmin ? [overrides.existingSuperAdmin] : []);
+  tx.mockResolvedValueOnce(overrides?.existingByEmail ? [overrides.existingByEmail] : []);
+  tx.mockImplementationOnce(async (_strings: TemplateStringsArray, ...vals: unknown[]) => [
+    {
+      id: 'super-admin-1',
+      email: vals[0],
+      name: vals[1],
+      role: vals[3],
+      createdAt: new Date('2026-12-26T00:00:00.000Z')
     }
+  ]);
+  tx.mockResolvedValueOnce([]); // audit log
+
+  const sql = {
+    begin: jest.fn().mockImplementation(async (fn: (txClient: unknown) => Promise<unknown>) => fn(tx))
   };
-  const prisma = {
-    $transaction: jest.fn().mockImplementation(async (fn) => fn(tx))
-  };
-  return { prisma, tx };
+  return { sql, tx };
 }
 
 describe('bootstrapSuperAdmin', () => {
@@ -82,54 +83,52 @@ describe('bootstrapSuperAdmin', () => {
   });
 
   it('creates first SUPER_ADMIN with scrypt hash, normalized email, and audit log (no password leaked)', async () => {
-    const { prisma, tx } = makeMockPrisma();
-    const res = await bootstrapSuperAdmin(prisma as never, {
+    const { sql, tx } = makeMockSql();
+    const res = await bootstrapSuperAdmin(sql as never, {
       email: '  Lead@AdityaUniversity.IN ',
       name: 'GDG Lead',
       password: STRONG_PW,
       allowExecution: true
     });
 
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1); // advisory lock
+    expect(tx).toHaveBeenCalledTimes(5);
     expect(res.role).toBe(UserRole.SUPER_ADMIN);
     expect(res.email).toBe('lead@adityauniversity.in');
     expect(res).not.toHaveProperty('passwordHash');
 
-    const createData = tx.user.create.mock.calls[0][0].data;
-    expect(createData.role).toBe(UserRole.SUPER_ADMIN);
-    expect(createData.emailVerified).toBe(true);
-    expect(createData.passwordHash.startsWith('scrypt:')).toBe(true);
-    expect(verifyPassword(STRONG_PW, createData.passwordHash)).toBe(true);
+    const insertArgs = tx.mock.calls[3].slice(1);
+    const passwordHash = insertArgs[2] as string;
+    expect(passwordHash.startsWith('scrypt:')).toBe(true);
+    expect(verifyPassword(STRONG_PW, passwordHash)).toBe(true);
 
-    const auditData = tx.auditLog.create.mock.calls[0][0].data;
-    expect(auditData.action).toBe('SUPER_ADMIN_BOOTSTRAPPED');
-    expect(JSON.stringify(auditData)).not.toContain(STRONG_PW);
-    expect(JSON.stringify(auditData)).not.toContain(createData.passwordHash);
+    const auditArgs = tx.mock.calls[4].slice(1);
+    expect(JSON.stringify(auditArgs)).not.toContain(STRONG_PW);
+    expect(JSON.stringify(auditArgs)).not.toContain(passwordHash);
   });
 
   it('refuses repeated bootstrap when an active SUPER_ADMIN already exists', async () => {
-    const { prisma, tx } = makeMockPrisma({ existingSuperAdmin: { id: 'existing-sa' } });
+    const { sql, tx } = makeMockSql({ existingSuperAdmin: { id: 'existing-sa' } });
     await expect(
-      bootstrapSuperAdmin(prisma as never, {
+      bootstrapSuperAdmin(sql as never, {
         email: 'second@adityauniversity.in',
         name: 'Second Admin',
         password: STRONG_PW,
         allowExecution: true
       })
     ).rejects.toThrow(/already exists/);
-    expect(tx.user.create).not.toHaveBeenCalled();
+    expect(tx).toHaveBeenCalledTimes(2);
   });
 
   it('refuses to overwrite or escalate an existing email account', async () => {
-    const { prisma, tx } = makeMockPrisma({ existingByEmail: { id: 'participant-1' } });
+    const { sql, tx } = makeMockSql({ existingByEmail: { id: 'participant-1' } });
     await expect(
-      bootstrapSuperAdmin(prisma as never, {
+      bootstrapSuperAdmin(sql as never, {
         email: 'existing@adityauniversity.in',
         name: 'Existing User',
         password: STRONG_PW,
         allowExecution: true
       })
     ).rejects.toThrow(/never overwritten or escalated/);
-    expect(tx.user.create).not.toHaveBeenCalled();
+    expect(tx).toHaveBeenCalledTimes(3);
   });
 });

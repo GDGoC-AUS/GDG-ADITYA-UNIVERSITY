@@ -1,4 +1,5 @@
-import { PrismaClient, UserRole } from '@prisma/client';
+import { UserRole } from '@gdg/types';
+import type { Sql } from 'postgres';
 import { hashPassword } from './password.util';
 
 export interface BootstrapInput {
@@ -64,74 +65,82 @@ export function validateBootstrapInput(input: BootstrapInput): {
 }
 
 /**
- * One-time, race-safe SUPER_ADMIN bootstrap executed inside a Prisma transaction.
- * - Uses pg_advisory_xact_lock to serialize concurrent invocations (compatible with
- *   transaction-pooled PostgreSQL / Prisma Postgres).
+ * One-time, race-safe SUPER_ADMIN bootstrap executed inside a Postgres.js transaction.
+ * - Uses pg_advisory_xact_lock to serialize concurrent invocations.
  * - Refuses if ANY active SUPER_ADMIN already exists.
  * - Refuses if the target email already exists (never escalates or overwrites accounts).
  * - Uses the application's existing scrypt password hashing utility.
  * - Never prints, returns, or audits passwords or hashes.
  */
 export async function bootstrapSuperAdmin(
-  prisma: PrismaClient,
+  sql: Sql,
   input: BootstrapInput
 ): Promise<BootstrapResult> {
   const { normalizedEmail, trimmedName } = validateBootstrapInput(input);
   const passwordHash = hashPassword(input.password);
 
-  return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('gdg:bootstrap-super-admin'))`;
+  return (await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext('gdg:bootstrap-super-admin'))`;
 
-    const existingSuperAdmin = await tx.user.findFirst({
-      where: { role: UserRole.SUPER_ADMIN, archivedAt: null },
-      select: { id: true }
-    });
+    const existingSuperAdmin = await tx<Array<{ id: string }>>`
+      SELECT id FROM users
+      WHERE role::text = ${UserRole.SUPER_ADMIN} AND archived_at IS NULL
+      LIMIT 1
+    `;
 
-    if (existingSuperAdmin) {
+    if (existingSuperAdmin.length > 0) {
       throw new Error(
         'Bootstrap refused: an active SUPER_ADMIN account already exists. Use /admin/users to manage additional accounts.'
       );
     }
 
-    const existingByEmail = await tx.user.findUnique({
-      where: { email: normalizedEmail },
-      select: { id: true }
-    });
+    const existingByEmail = await tx<Array<{ id: string }>>`
+      SELECT id FROM users WHERE email = ${normalizedEmail} LIMIT 1
+    `;
 
-    if (existingByEmail) {
+    if (existingByEmail.length > 0) {
       throw new Error(
         'Bootstrap refused: a user with BOOTSTRAP_ADMIN_EMAIL already exists. Existing accounts are never overwritten or escalated.'
       );
     }
 
-    const created = await tx.user.create({
-      data: {
-        email: normalizedEmail,
-        name: trimmedName,
-        passwordHash,
-        role: UserRole.SUPER_ADMIN,
-        emailVerified: true,
-        college: 'Aditya University'
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        createdAt: true
-      }
-    });
+    const [created] = await tx<
+      Array<{ id: string; email: string; name: string; role: string; createdAt: Date }>
+    >`
+      INSERT INTO users (id, email, name, password_hash, role, email_verified, college, created_at, updated_at)
+      VALUES (
+        gen_random_uuid(),
+        ${normalizedEmail},
+        ${trimmedName},
+        ${passwordHash},
+        ${UserRole.SUPER_ADMIN},
+        true,
+        'Aditya University',
+        NOW(),
+        NOW()
+      )
+      RETURNING id, email, name, role, created_at AS "createdAt"
+    `;
 
-    await tx.auditLog.create({
-      data: {
-        userId: created.id,
-        action: 'SUPER_ADMIN_BOOTSTRAPPED',
-        entityType: 'User',
-        entityId: created.id,
-        metadata: { source: 'cli-bootstrap', role: UserRole.SUPER_ADMIN }
-      }
-    });
+    await tx`
+      INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, metadata, occurred_at)
+      VALUES (
+        gen_random_uuid(),
+        ${created.id},
+        'SUPER_ADMIN_BOOTSTRAPPED',
+        'User',
+        ${created.id},
+        ${tx.json({ source: 'cli-bootstrap', role: UserRole.SUPER_ADMIN })},
+        NOW()
+      )
+    `;
 
-    return created;
-  });
+    return {
+      id: created.id,
+      email: created.email,
+      name: created.name,
+      role: created.role as UserRole,
+      createdAt: new Date(created.createdAt)
+    };
+  })) as BootstrapResult;
 }

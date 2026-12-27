@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { generateOpaqueToken, hashOpaqueToken } from './password.util';
 
 const REFRESH_THRESHOLD_HOURS = 2;
@@ -17,7 +17,7 @@ export class SessionService {
   private readonly ttlHours: number;
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PostgresService,
     private readonly configService: ConfigService
   ) {
     this.ttlHours = this.configService.get<number>('auth.sessionTtlHours', 24);
@@ -34,15 +34,19 @@ export class SessionService {
     const tokenHash = hashOpaqueToken(rawToken);
     const expiresAt = new Date(Date.now() + this.ttlHours * 60 * 60 * 1000);
 
-    await this.prisma.session.create({
-      data: {
-        userId,
-        tokenHash,
-        ipAddress: meta?.ipAddress,
-        userAgent: meta?.userAgent?.slice(0, 255),
-        expiresAt
-      }
-    });
+    await this.db.sql`
+      INSERT INTO sessions (id, user_id, token_hash, ip_address, user_agent, expires_at, created_at, updated_at)
+      VALUES (
+        gen_random_uuid(),
+        ${userId},
+        ${tokenHash},
+        ${meta?.ipAddress ?? null},
+        ${meta?.userAgent?.slice(0, 255) ?? null},
+        ${expiresAt},
+        NOW(),
+        NOW()
+      )
+    `;
 
     this.logger.log(`Session created for user ${userId}`);
     return { rawToken, expiresAt };
@@ -55,55 +59,58 @@ export class SessionService {
     if (!rawToken || rawToken.length < 16) return null;
     const tokenHash = hashOpaqueToken(rawToken);
 
-    const session = await this.prisma.session.findUnique({
-      where: { tokenHash },
-      select: { id: true, userId: true, expiresAt: true }
-    });
+    const rows = await this.db.sql<SessionRecord[]>`
+      SELECT id, user_id AS "userId", expires_at AS "expiresAt"
+      FROM sessions
+      WHERE token_hash = ${tokenHash}
+      LIMIT 1
+    `;
+    const session = rows[0];
 
-    if (!session || session.expiresAt <= new Date()) {
+    if (!session || new Date(session.expiresAt) <= new Date()) {
       return null;
     }
 
-    // Slide expiry forward if within threshold
-    const timeUntilExpiry = session.expiresAt.getTime() - Date.now();
+    const expiresAt = new Date(session.expiresAt);
+    const timeUntilExpiry = expiresAt.getTime() - Date.now();
     const thresholdMs = REFRESH_THRESHOLD_HOURS * 60 * 60 * 1000;
     if (timeUntilExpiry <= thresholdMs) {
       const nextExpiry = new Date(Date.now() + this.ttlHours * 60 * 60 * 1000);
-      await this.prisma.session.update({
-        where: { id: session.id },
-        data: { expiresAt: nextExpiry }
-      });
-      return { ...session, expiresAt: nextExpiry };
+      await this.db.sql`
+        UPDATE sessions
+        SET expires_at = ${nextExpiry}, updated_at = NOW()
+        WHERE id = ${session.id}
+      `;
+      return { id: session.id, userId: session.userId, expiresAt: nextExpiry };
     }
 
-    return session;
+    return { id: session.id, userId: session.userId, expiresAt };
   }
 
   async invalidate(rawToken: string): Promise<void> {
     if (!rawToken) return;
     const tokenHash = hashOpaqueToken(rawToken);
-    await this.prisma.session.deleteMany({ where: { tokenHash } });
+    await this.db.sql`DELETE FROM sessions WHERE token_hash = ${tokenHash}`;
   }
 
   async refresh(rawToken: string): Promise<{ rawToken: string; expiresAt: Date } | null> {
     const valid = await this.validate(rawToken);
     if (!valid) return null;
     const nextExpiry = new Date(Date.now() + this.ttlHours * 60 * 60 * 1000);
-    await this.prisma.session.update({
-      where: { id: valid.id },
-      data: { expiresAt: nextExpiry }
-    });
+    await this.db.sql`
+      UPDATE sessions
+      SET expires_at = ${nextExpiry}, updated_at = NOW()
+      WHERE id = ${valid.id}
+    `;
     return { rawToken, expiresAt: nextExpiry };
   }
 
   async invalidateAllForUser(userId: string): Promise<void> {
-    await this.prisma.session.deleteMany({ where: { userId } });
+    await this.db.sql`DELETE FROM sessions WHERE user_id = ${userId}`;
   }
 
   async cleanupExpired(): Promise<number> {
-    const result = await this.prisma.session.deleteMany({
-      where: { expiresAt: { lt: new Date() } }
-    });
+    const result = await this.db.sql`DELETE FROM sessions WHERE expires_at < NOW()`;
     return result.count;
   }
 }
