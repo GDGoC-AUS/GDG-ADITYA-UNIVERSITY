@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 
 type PointerState = {
@@ -23,13 +23,92 @@ const INITIAL_POINTER: PointerState = {
   hue: 210
 };
 
+const EPSILON = 0.05;
+const EASE = 0.14;
+
 export function InteractiveGdgLogo() {
   const stageRef = useRef<HTMLDivElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
+  const shadowRef = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
+  const sheenRef = useRef<HTMLDivElement>(null);
+  const specularRef = useRef<HTMLDivElement>(null);
+
   const frameRef = useRef<number | null>(null);
-  const targetRef = useRef(INITIAL_POINTER);
-  const currentRef = useRef(INITIAL_POINTER);
-  const [pointer, setPointer] = useState(INITIAL_POINTER);
+  const targetRef = useRef<PointerState>({ ...INITIAL_POINTER });
+  const currentRef = useRef<PointerState>({ ...INITIAL_POINTER });
   const [interactive, setInteractive] = useState(false);
+
+  const applyVisualState = useCallback((state: PointerState) => {
+    if (glowRef.current) {
+      glowRef.current.style.background = `radial-gradient(circle at ${state.x}% ${state.y}%, hsla(${state.hue}, 90%, 62%, 0.16), transparent 44%)`;
+    }
+    if (shadowRef.current) {
+      shadowRef.current.style.transform = `translate3d(${state.shadowX}px, ${state.shadowY}px, 0) scale(0.86)`;
+    }
+    if (tiltRef.current) {
+      tiltRef.current.style.transform = `perspective(900px) rotateX(${state.rotateX}deg) rotateY(${state.rotateY}deg) translateZ(0)`;
+    }
+    if (sheenRef.current) {
+      sheenRef.current.style.background = `radial-gradient(circle at ${state.x}% ${state.y}%, hsla(${state.hue}, 100%, 78%, 0.92) 0%, hsla(${(state.hue + 55) % 360}, 100%, 68%, 0.48) 15%, transparent 38%)`;
+    }
+    if (specularRef.current) {
+      specularRef.current.style.background = `radial-gradient(circle at ${state.x}% ${state.y}%, rgba(255,255,255,0.72), transparent 20%)`;
+    }
+  }, []);
+
+  const stopAnimation = useCallback(() => {
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+  }, []);
+
+  const startAnimation = useCallback(() => {
+    if (!interactive || frameRef.current !== null) return;
+
+    const step = () => {
+      const current = currentRef.current;
+      const target = targetRef.current;
+
+      const dx = target.x - current.x;
+      const dy = target.y - current.y;
+      const drx = target.rotateX - current.rotateX;
+      const dry = target.rotateY - current.rotateY;
+      const dsx = target.shadowX - current.shadowX;
+      const dsy = target.shadowY - current.shadowY;
+      const dh = target.hue - current.hue;
+
+      const settled =
+        Math.abs(dx) < EPSILON &&
+        Math.abs(dy) < EPSILON &&
+        Math.abs(drx) < EPSILON &&
+        Math.abs(dry) < EPSILON &&
+        Math.abs(dsx) < EPSILON &&
+        Math.abs(dsy) < EPSILON &&
+        Math.abs(dh) < EPSILON;
+
+      if (settled) {
+        currentRef.current = { ...target };
+        applyVisualState(currentRef.current);
+        frameRef.current = null;
+        return;
+      }
+
+      current.x += dx * EASE;
+      current.y += dy * EASE;
+      current.rotateX += drx * EASE;
+      current.rotateY += dry * EASE;
+      current.shadowX += dsx * EASE;
+      current.shadowY += dsy * EASE;
+      current.hue += dh * EASE;
+
+      applyVisualState(current);
+      frameRef.current = requestAnimationFrame(step);
+    };
+
+    frameRef.current = requestAnimationFrame(step);
+  }, [applyVisualState, interactive]);
 
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -46,42 +125,29 @@ export function InteractiveGdgLogo() {
     return () => {
       reducedMotion.removeEventListener('change', updateAvailability);
       coarsePointer.removeEventListener('change', updateAvailability);
+      stopAnimation();
     };
-  }, []);
+  }, [stopAnimation]);
 
   useEffect(() => {
-    if (!interactive) return;
-
-    const animate = () => {
-      const current = currentRef.current;
-      const target = targetRef.current;
-      const ease = 0.12;
-
-      current.x += (target.x - current.x) * ease;
-      current.y += (target.y - current.y) * ease;
-      current.rotateX += (target.rotateX - current.rotateX) * ease;
-      current.rotateY += (target.rotateY - current.rotateY) * ease;
-      current.shadowX += (target.shadowX - current.shadowX) * ease;
-      current.shadowY += (target.shadowY - current.shadowY) * ease;
-      current.hue += (target.hue - current.hue) * ease;
-
-      setPointer({ ...current });
-      frameRef.current = requestAnimationFrame(animate);
-    };
-
-    frameRef.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    };
-  }, [interactive]);
+    if (!interactive) {
+      stopAnimation();
+      targetRef.current = { ...INITIAL_POINTER };
+      currentRef.current = { ...INITIAL_POINTER };
+      applyVisualState(INITIAL_POINTER);
+    }
+  }, [applyVisualState, interactive, stopAnimation]);
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!interactive || !stageRef.current) return;
 
     const rect = stageRef.current.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * 100;
-    const y = ((event.clientY - rect.top) / rect.height) * 100;
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const rawX = ((event.clientX - rect.left) / rect.width) * 100;
+    const rawY = ((event.clientY - rect.top) / rect.height) * 100;
+    const x = Math.min(100, Math.max(0, rawX));
+    const y = Math.min(100, Math.max(0, rawY));
 
     const normalizedX = (x - 50) / 50;
     const normalizedY = (y - 50) / 50;
@@ -97,10 +163,14 @@ export function InteractiveGdgLogo() {
       shadowY: 14 + normalizedY * 10,
       hue
     };
+
+    startAnimation();
   };
 
   const resetPointer = () => {
-    targetRef.current = INITIAL_POINTER;
+    if (!interactive) return;
+    targetRef.current = { ...INITIAL_POINTER };
+    startAnimation();
   };
 
   return (
@@ -112,23 +182,26 @@ export function InteractiveGdgLogo() {
       aria-hidden="true"
     >
       <div
+        ref={glowRef}
         className="pointer-events-none absolute inset-[8%] rounded-full blur-3xl"
         style={{
-          background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, hsla(${pointer.hue}, 90%, 62%, 0.16), transparent 44%)`
+          background: `radial-gradient(circle at ${INITIAL_POINTER.x}% ${INITIAL_POINTER.y}%, hsla(${INITIAL_POINTER.hue}, 90%, 62%, 0.16), transparent 44%)`
         }}
       />
 
       <div
+        ref={shadowRef}
         className="pointer-events-none absolute inset-[15%] rounded-[40px] bg-black/65 blur-2xl"
         style={{
-          transform: `translate3d(${pointer.shadowX}px, ${pointer.shadowY}px, 0) scale(0.86)`
+          transform: `translate3d(${INITIAL_POINTER.shadowX}px, ${INITIAL_POINTER.shadowY}px, 0) scale(0.86)`
         }}
       />
 
       <div
-        className="relative flex h-[78%] w-[92%] items-center justify-center"
+        ref={tiltRef}
+        className="relative flex h-[78%] w-[92%] items-center justify-center will-change-transform"
         style={{
-          transform: `perspective(900px) rotateX(${pointer.rotateX}deg) rotateY(${pointer.rotateY}deg) translateZ(0)`
+          transform: `perspective(900px) rotateX(${INITIAL_POINTER.rotateX}deg) rotateY(${INITIAL_POINTER.rotateY}deg) translateZ(0)`
         }}
       >
         <img
@@ -139,6 +212,7 @@ export function InteractiveGdgLogo() {
         />
 
         <div
+          ref={sheenRef}
           className="pointer-events-none absolute inset-0 z-20 bg-white/0"
           style={{
             WebkitMaskImage: "url('/gdg-aditya-logo.svg')",
@@ -149,13 +223,14 @@ export function InteractiveGdgLogo() {
             maskPosition: 'center',
             WebkitMaskSize: 'contain',
             maskSize: 'contain',
-            background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, hsla(${pointer.hue}, 100%, 78%, 0.92) 0%, hsla(${(pointer.hue + 55) % 360}, 100%, 68%, 0.48) 15%, transparent 38%)`,
+            background: `radial-gradient(circle at ${INITIAL_POINTER.x}% ${INITIAL_POINTER.y}%, hsla(${INITIAL_POINTER.hue}, 100%, 78%, 0.92) 0%, hsla(${(INITIAL_POINTER.hue + 55) % 360}, 100%, 68%, 0.48) 15%, transparent 38%)`,
             mixBlendMode: 'screen',
             opacity: interactive ? 0.9 : 0
           }}
         />
 
         <div
+          ref={specularRef}
           className="pointer-events-none absolute inset-0 z-20"
           style={{
             WebkitMaskImage: "url('/gdg-aditya-logo.svg')",
@@ -166,7 +241,7 @@ export function InteractiveGdgLogo() {
             maskPosition: 'center',
             WebkitMaskSize: 'contain',
             maskSize: 'contain',
-            background: `radial-gradient(circle at ${pointer.x}% ${pointer.y}%, rgba(255,255,255,0.72), transparent 20%)`,
+            background: `radial-gradient(circle at ${INITIAL_POINTER.x}% ${INITIAL_POINTER.y}%, rgba(255,255,255,0.72), transparent 20%)`,
             mixBlendMode: 'overlay',
             opacity: interactive ? 0.55 : 0
           }}
