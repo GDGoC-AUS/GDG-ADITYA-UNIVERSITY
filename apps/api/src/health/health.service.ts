@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HealthResponse, VersionResponse } from '@gdg/types';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
+import { formatSafeDatabaseError } from '../database/postgres.errors';
 
 @Injectable()
 export class HealthService {
@@ -12,7 +13,7 @@ export class HealthService {
 
   constructor(
     private readonly configService: ConfigService,
-    private readonly prisma: PrismaService
+    private readonly db: PostgresService
   ) {}
 
   async getHealth(): Promise<HealthResponse & { database?: string }> {
@@ -21,9 +22,10 @@ export class HealthService {
 
     let dbStatus = 'up';
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      const ok = await this.db.ping();
+      if (!ok) dbStatus = 'down';
     } catch (error) {
-      this.logger.error('Health check database query failed:', error);
+      this.logger.error(`Health check database ping failed: ${formatSafeDatabaseError(error)}`);
       dbStatus = 'down';
     }
 

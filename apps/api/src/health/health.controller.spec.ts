@@ -1,17 +1,18 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 
 describe('HealthController', () => {
   let controller: HealthController;
   let service: HealthService;
-  let prismaService: any;
+  let postgresService: { ping: jest.Mock };
 
   beforeEach(async () => {
-    prismaService = {
-      $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }])
+    postgresService = {
+      ping: jest.fn().mockResolvedValue(true)
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -19,8 +20,8 @@ describe('HealthController', () => {
       providers: [
         HealthService,
         {
-          provide: PrismaService,
-          useValue: prismaService
+          provide: PostgresService,
+          useValue: postgresService
         },
         {
           provide: ConfigService,
@@ -56,10 +57,23 @@ describe('HealthController', () => {
     });
 
     it('should return degraded health status when DB is down', async () => {
-      prismaService.$queryRaw.mockRejectedValueOnce(new Error('DB connection refused'));
+      postgresService.ping.mockRejectedValueOnce(new Error('DB connection refused'));
       const result = await controller.getHealth();
       expect(result).toHaveProperty('status', 'degraded');
       expect(result).toHaveProperty('database', 'down');
+    });
+  });
+
+  describe('getReadiness', () => {
+    it('should return 200 payload when database is up', async () => {
+      const result = await controller.getReadiness();
+      expect(result).toHaveProperty('status', 'ok');
+      expect(result).toHaveProperty('database', 'up');
+    });
+
+    it('should throw ServiceUnavailableException when database is down', async () => {
+      postgresService.ping.mockRejectedValueOnce(new Error('DB connection refused'));
+      await expect(controller.getReadiness()).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 

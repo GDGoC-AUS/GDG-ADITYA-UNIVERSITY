@@ -1,10 +1,12 @@
-import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { PrismaService } from '../prisma/prisma.service';
 import { UserRole } from '@gdg/types';
+import { PostgresService } from '../database/postgres.service';
+import { AuditService } from '../audit/audit.service';
+import { EmailService } from './email.service';
 import { OtpService } from './otp.service';
 import { SessionService } from './session.service';
+import { verifyPassword } from './password.util';
 
 export interface AuthUser {
   id: string;
@@ -12,180 +14,291 @@ export interface AuthUser {
   name: string;
   role: UserRole;
   emailVerified: boolean;
+  profilePhoto?: string | null;
 }
 
 export interface LoginResult {
   requiresOtp: boolean;
-  sessionToken?: string;
-  user?: AuthUser;
+  rawToken?: string;
+  expiresAt?: Date;
+  user: AuthUser;
 }
+
+interface DbUserAuthRow {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  passwordHash: string | null;
+  emailVerified: boolean;
+  profilePhoto: string | null;
+  archivedAt: Date | null;
+}
+
+const ADMIN_ROLES = new Set<string>([
+  UserRole.SUPER_ADMIN,
+  'ADMIN',
+  UserRole.ORGANIZER,
+  UserRole.EDITOR
+]);
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
-  private supabase!: SupabaseClient;
+  private readonly requireAdminOtp: boolean;
+  private readonly failedAttempts = new Map<string, { count: number; lockedUntil: number }>();
 
   constructor(
-    private configService: ConfigService,
-    private prisma: PrismaService,
-    private otpService: OtpService,
-    private sessionService: SessionService
+    private readonly configService: ConfigService,
+    private readonly db: PostgresService,
+    private readonly otpService: OtpService,
+    private readonly sessionService: SessionService,
+    private readonly auditService: AuditService,
+    private readonly emailService: EmailService
   ) {
-    const supabaseUrl = this.configService.get<string>('supabase.url');
-    const supabaseKey = this.configService.get<string>('supabase.serviceRoleKey');
+    this.requireAdminOtp = this.configService.get<boolean>('auth.requireAdminOtp', false);
+  }
 
-    if (supabaseUrl && supabaseKey) {
-      this.supabase = createClient(supabaseUrl, supabaseKey, {
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false
-        }
-      });
+  private cooldownKey(email: string, ipAddress?: string): string {
+    return `${email}|${ipAddress || 'unknown'}`;
+  }
+
+  private checkLoginCooldown(key: string): void {
+    const entry = this.failedAttempts.get(key);
+    if (!entry) return;
+    if (entry.lockedUntil > Date.now()) {
+      throw new HttpException(
+        'Too many failed login attempts. Please try again shortly.',
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+    if (entry.lockedUntil > 0 && entry.lockedUntil <= Date.now()) {
+      entry.lockedUntil = 0;
     }
   }
 
-  /**
-   * Initiate login for a user. Returns whether OTP is required.
-   * For participants: email/password login via Supabase
-   * For admin/organizer: email/password + OTP required
-   */
-  async login(email: string, password: string): Promise<LoginResult> {
-    if (!this.supabase) {
-      throw new UnauthorizedException('Authentication service not configured');
+  private async recordFailedAttempt(
+    key: string,
+    email: string,
+    userId?: string,
+    meta?: { ipAddress?: string; userAgent?: string }
+  ): Promise<void> {
+    const entry = this.failedAttempts.get(key) ?? { count: 0, lockedUntil: 0 };
+    entry.count += 1;
+
+    let cooldownMs = 0;
+    if (entry.count >= 15) cooldownMs = 15 * 60_000;
+    else if (entry.count >= 10) cooldownMs = 5 * 60_000;
+    else if (entry.count >= 5) cooldownMs = 60_000;
+
+    if (cooldownMs > 0) {
+      entry.lockedUntil = Date.now() + cooldownMs;
+      if (userId) {
+        await this.auditService.log({
+          userId,
+          action: 'AUTH_LOGIN_LOCKED',
+          entityType: 'User',
+          entityId: userId,
+          ipAddress: meta?.ipAddress,
+          userAgent: meta?.userAgent,
+          metadata: { attempts: entry.count, cooldownSeconds: cooldownMs / 1000 }
+        });
+      }
+      if (entry.count === 5 || entry.count === 10 || entry.count === 15) {
+        void this.emailService
+          .sendSecurityNotification(
+            'Repeated failed login attempts detected',
+            `Account: ${email}\nIP: ${meta?.ipAddress || 'unknown'}\nFailed attempts: ${entry.count}\nCooldown applied: ${cooldownMs / 1000}s`,
+            userId
+          )
+          .catch(() => {});
+      }
     }
 
-    // Authenticate with Supabase
-    const { data, error } = await this.supabase.auth.signInWithPassword({
-      email,
-      password
-    });
+    this.failedAttempts.set(key, entry);
+  }
 
-    if (error || !data.user) {
-      this.logger.warn(`Login failed for ${email}: ${error?.message}`);
-      throw new UnauthorizedException('Invalid credentials');
+  private async findUserByEmail(email: string): Promise<DbUserAuthRow | undefined> {
+    const rows = await this.db.sql<DbUserAuthRow[]>`
+      SELECT
+        id,
+        email,
+        name,
+        role,
+        password_hash AS "passwordHash",
+        email_verified AS "emailVerified",
+        profile_photo AS "profilePhoto",
+        archived_at AS "archivedAt"
+      FROM users
+      WHERE LOWER(email) = ${email}
+      LIMIT 1
+    `;
+    return rows[0];
+  }
+
+  private async findUserById(id: string): Promise<DbUserAuthRow | undefined> {
+    const rows = await this.db.sql<DbUserAuthRow[]>`
+      SELECT
+        id,
+        email,
+        name,
+        role,
+        password_hash AS "passwordHash",
+        email_verified AS "emailVerified",
+        profile_photo AS "profilePhoto",
+        archived_at AS "archivedAt"
+      FROM users
+      WHERE id = ${id}
+      LIMIT 1
+    `;
+    return rows[0];
+  }
+
+  async login(
+    email: string,
+    password: string,
+    meta?: { ipAddress?: string; userAgent?: string }
+  ): Promise<LoginResult> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const lockKey = this.cooldownKey(normalizedEmail, meta?.ipAddress);
+    this.checkLoginCooldown(lockKey);
+
+    const user = await this.findUserByEmail(normalizedEmail);
+
+    if (!user || user.archivedAt || !verifyPassword(password, user.passwordHash)) {
+      this.logger.warn(`Failed login attempt for ${normalizedEmail}`);
+      if (user) {
+        await this.auditService.log({
+          userId: user.id,
+          action: 'AUTH_LOGIN_FAILED',
+          entityType: 'User',
+          entityId: user.id,
+          ipAddress: meta?.ipAddress,
+          userAgent: meta?.userAgent
+        });
+      }
+      await this.recordFailedAttempt(lockKey, normalizedEmail, user?.id, meta);
+      throw new UnauthorizedException('Invalid email or password');
     }
 
-    // Fetch user from our database
-    const user = await this.prisma.user.findUnique({
-      where: { email: data.user.email! }
-    });
-
-    if (!user) {
-      throw new UnauthorizedException('User not found in system');
-    }
-
-    if (user.archivedAt) {
-      throw new UnauthorizedException('Account has been deactivated');
-    }
-
-    // Update last login
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() }
-    });
+    this.failedAttempts.delete(lockKey);
 
     const authUser: AuthUser = {
       id: user.id,
       email: user.email,
       name: user.name,
       role: user.role as UserRole,
-      emailVerified: user.emailVerified
+      emailVerified: user.emailVerified,
+      profilePhoto: user.profilePhoto
     };
 
-    // Admin/Organizer require OTP verification
-    if (user.role === 'ADMIN' || user.role === 'ORGANIZER') {
-      // Generate and send OTP
+    if (this.requireAdminOtp && ADMIN_ROLES.has(user.role)) {
       await this.otpService.generateAndSend(user.id, user.email, user.name);
-
-      return {
-        requiresOtp: true,
-        user: authUser
-      };
+      return { requiresOtp: true, user: authUser };
     }
 
-    // Participants get session directly
-    const sessionToken = await this.sessionService.createSession(
-      user.id,
-      data.session?.access_token || ''
-    );
+    const { rawToken, expiresAt } = await this.sessionService.createSession(user.id, meta);
+
+    await this.db.sql`
+      UPDATE users
+      SET last_login_at = NOW(), updated_at = NOW()
+      WHERE id = ${user.id}
+    `;
+
+    await this.auditService.log({
+      userId: user.id,
+      action: 'AUTH_LOGIN_SUCCESS',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent
+    });
 
     return {
       requiresOtp: false,
-      sessionToken,
+      rawToken,
+      expiresAt,
       user: authUser
     };
   }
 
-  /**
-   * Verify OTP for admin/organizer login
-   */
-  async verifyOtp(userId: string, code: string): Promise<{ sessionToken: string; user: AuthUser }> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId }
-    });
+  async verifyOtp(
+    userId: string,
+    code: string,
+    meta?: { ipAddress?: string; userAgent?: string }
+  ): Promise<{ rawToken: string; expiresAt: Date; user: AuthUser }> {
+    const user = await this.findUserById(userId);
 
-    if (!user || user.archivedAt || (user.role !== 'ADMIN' && user.role !== 'ORGANIZER')) {
+    if (!user || user.archivedAt || !ADMIN_ROLES.has(user.role)) {
       throw new UnauthorizedException('Invalid OTP verification request');
     }
 
     const valid = await this.otpService.verify(userId, code);
-
     if (!valid) {
-      throw new UnauthorizedException('Invalid or expired OTP');
+      throw new UnauthorizedException('Invalid or expired verification code');
     }
 
-    const sessionToken = await this.sessionService.createSession(userId, '');
+    const { rawToken, expiresAt } = await this.sessionService.createSession(userId, meta);
+
+    await this.db.sql`
+      UPDATE users
+      SET last_login_at = NOW(), updated_at = NOW()
+      WHERE id = ${user.id}
+    `;
+
+    await this.auditService.log({
+      userId: user.id,
+      action: 'AUTH_OTP_VERIFIED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent
+    });
 
     return {
-      sessionToken,
+      rawToken,
+      expiresAt,
       user: {
         id: user.id,
         email: user.email,
         name: user.name,
         role: user.role as UserRole,
-        emailVerified: user.emailVerified
+        emailVerified: user.emailVerified,
+        profilePhoto: user.profilePhoto
       }
     };
   }
 
-  /**
-   * Validate a session token and return the user
-   */
-  async validateSession(sessionToken: string): Promise<AuthUser | null> {
-    const session = await this.sessionService.validate(sessionToken);
+  async validateSession(rawToken: string): Promise<AuthUser | null> {
+    const session = await this.sessionService.validate(rawToken);
+    if (!session) return null;
 
-    if (!session) {
-      return null;
-    }
-
-    const user = await this.prisma.user.findUnique({
-      where: { id: session.userId }
-    });
-
-    if (!user || user.archivedAt) {
-      return null;
-    }
+    const user = await this.findUserById(session.userId);
+    if (!user || user.archivedAt) return null;
 
     return {
       id: user.id,
       email: user.email,
       name: user.name,
       role: user.role as UserRole,
-      emailVerified: user.emailVerified
+      emailVerified: user.emailVerified,
+      profilePhoto: user.profilePhoto
     };
   }
 
-  /**
-   * Logout - invalidate session
-   */
-  async logout(sessionToken: string): Promise<void> {
-    await this.sessionService.invalidate(sessionToken);
+  async logout(rawToken: string, userId?: string): Promise<void> {
+    await this.sessionService.invalidate(rawToken);
+    if (userId) {
+      await this.auditService.log({
+        userId,
+        action: 'AUTH_LOGOUT',
+        entityType: 'User',
+        entityId: userId
+      });
+    }
   }
 
-  /**
-   * Refresh session token
-   */
-  async refreshSession(sessionToken: string): Promise<string | null> {
-    return this.sessionService.refresh(sessionToken);
+  async refreshSession(rawToken: string): Promise<{ rawToken: string; expiresAt: Date } | null> {
+    return this.sessionService.refresh(rawToken);
   }
 }

@@ -1,45 +1,126 @@
 @import "tailwindcss";
 
-:root {
-  --background: #0b0f19;
-  --foreground: #f3f4f6;
-  --card: #111827;
-  --card-foreground: #f9fafb;
-  --popover: #111827;
-  --popover-foreground: #f9fafb;
-  --primary: #4285f4;
-  --primary-foreground: #ffffff;
-  --secondary: #1f2937;
-  --secondary-foreground: #f3f4f6;
-  --muted: #1f2937;
-  --muted-foreground: #9ca3af;
-  --accent: #374151;
-  --accent-foreground: #f9fafb;
-  --destructive: #ea4335;
-  --destructive-foreground: #ffffff;
-  --border: #374151;
-  --input: #374151;
-  --ring: #4285f4;
-  --radius: 0.75rem;
+@custom-variant dark (&:where(.dark, .dark *));
 
-  /* Google GDG Brand Colors */
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-elevated: var(--bg-surface-elevated);
+  --color-surface-muted: var(--bg-surface-muted);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+}
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #f8f9fb;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-muted: #f1f3f4;
+  --text-primary: #202124;
+  --text-muted: #5f6368;
+  --border-subtle: #e5e7eb;
+  --border-strong: #d1d5db;
+
+  --font-plus-jakarta: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-inter: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Google Developer Groups Brand Colors */
   --gdg-blue: #4285f4;
+  --gdg-blue-hover: #1a73e8;
   --gdg-red: #ea4335;
   --gdg-yellow: #fbbc04;
   --gdg-green: #34a853;
 }
 
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0b0d12;
+  --bg-surface: #13161f;
+  --bg-surface-elevated: #191d28;
+  --bg-surface-muted: #1e2330;
+  --text-primary: #f1f3f5;
+  --text-muted: #9aa4b2;
+  --border-subtle: #252b3b;
+  --border-strong: #343c52;
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
 body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-plus-jakarta), var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   min-height: 100vh;
   margin: 0;
   padding: 0;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-* {
-  box-sizing: border-box;
-  border-color: var(--border);
+/* Soft Google-tinted atmospheric backdrop for GlassCard & GlassAccordion sections */
+.gdg-backdrop-mesh {
+  background-color: #f3f6fb;
+  background-image:
+    radial-gradient(at 10% 18%, rgba(66, 133, 244, 0.12) 0px, transparent 48%),
+    radial-gradient(at 90% 12%, rgba(234, 67, 53, 0.08) 0px, transparent 45%),
+    radial-gradient(at 80% 85%, rgba(52, 168, 83, 0.1) 0px, transparent 48%),
+    radial-gradient(at 18% 82%, rgba(251, 188, 4, 0.1) 0px, transparent 46%);
+}
+
+.dark .gdg-backdrop-mesh {
+  background-color: #10131c;
+  background-image:
+    radial-gradient(at 12% 18%, rgba(66, 133, 244, 0.16) 0px, transparent 50%),
+    radial-gradient(at 88% 12%, rgba(234, 67, 53, 0.11) 0px, transparent 46%),
+    radial-gradient(at 82% 85%, rgba(52, 168, 83, 0.13) 0px, transparent 50%),
+    radial-gradient(at 18% 82%, rgba(251, 188, 4, 0.09) 0px, transparent 46%);
+}
+
+/* Header subtle frost rail */
+.gdg-header-rail {
+  background-color: rgba(248, 249, 251, 0.88);
+}
+
+.dark .gdg-header-rail {
+  background-color: rgba(11, 13, 18, 0.86);
+}
+
+/* ============================================================================
+ * Homepage Vertical Masonry Collage — Continuous Downward Infinite Loop
+ * Each track renders two identical photo sequences stacked vertically.
+ * Animating from translateY(-50%) to translateY(0%) creates seamless downward
+ * motion with zero jumps or blank gaps.
+ * ============================================================================ */
+@keyframes gdg-collage-scroll-down {
+  0% {
+    transform: translate3d(0, -50%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0%, 0);
+  }
+}
+
+.gdg-collage-track-col1 {
+  animation: gdg-collage-scroll-down 55s linear infinite;
+  will-change: transform;
+}
+
+.gdg-collage-track-col2 {
+  animation: gdg-collage-scroll-down 65s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gdg-collage-track-col1,
+  .gdg-collage-track-col2 {
+    animation: none !important;
+    transform: translate3d(0, 0, 0) !important;
+  }
 }

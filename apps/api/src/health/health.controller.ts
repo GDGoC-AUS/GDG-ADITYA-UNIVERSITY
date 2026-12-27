@@ -1,4 +1,10 @@
-import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  ServiceUnavailableException
+} from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { HealthService } from './health.service';
 import { HealthResponse, VersionResponse } from '@gdg/types';
@@ -28,6 +34,21 @@ export class HealthController {
   })
   async getHealth(): Promise<HealthResponse & { database?: string }> {
     return this.healthService.getHealth();
+  }
+
+  @Get('health/ready')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Readiness check endpoint (returns 503 when database is unavailable)' })
+  async getReadiness(): Promise<HealthResponse & { database?: string }> {
+    const health = await this.healthService.getHealth();
+    if (health.database !== 'up') {
+      throw new ServiceUnavailableException({
+        status: 'not_ready',
+        database: 'down',
+        timestamp: health.timestamp
+      });
+    }
+    return health;
   }
 
   @Get('version')

@@ -4,19 +4,43 @@ import {
   NotFoundException,
   ForbiddenException
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { CreateEventDto, CreateEventLinkDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { EventMode, EventStatus, UserRole } from '@gdg/types';
 import { StorageService } from '../storage/storage.service';
 
+const EVENT_COLS = `
+  e.id, e.title, e.slug, e.description,
+  e.short_description AS "shortDescription",
+  e.event_type AS "eventType",
+  e.status, e.mode,
+  e.start_date AS "startDate",
+  e.end_date AS "endDate",
+  e.venue_text AS "venueText",
+  e.registration_open_at AS "registrationOpenAt",
+  e.registration_close_at AS "registrationCloseAt",
+  e.capacity,
+  e.capacity_type AS "capacityType",
+  e.waitlist_enabled AS "waitlistEnabled",
+  e.is_featured AS "isFeatured",
+  e.published_at AS "publishedAt",
+  e.cover_image AS "coverImage",
+  e.banner_image AS "bannerImage",
+  e.min_team_size AS "minTeamSize",
+  e.max_team_size AS "maxTeamSize",
+  e.archived_at AS "archivedAt",
+  e.organizer_id AS "organizerId",
+  e.venue_id AS "venueId",
+  e.category_id AS "categoryId",
+  e.created_at AS "createdAt",
+  e.updated_at AS "updatedAt"
+`;
+
 @Injectable()
 export class EventsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private readonly db: PostgresService) {}
 
-  /**
-   * Generate URL-safe slug from title
-   */
   private generateSlug(title: string): string {
     return title
       .toLowerCase()
@@ -25,51 +49,27 @@ export class EventsService {
       .substring(0, 100);
   }
 
-  /**
-   * Ensure unique slug
-   */
   private async ensureUniqueSlug(baseSlug: string, excludeId?: string): Promise<string> {
     let slug = baseSlug;
     let counter = 1;
-
     while (true) {
-      const existing = await this.prisma.event.findUnique({
-        where: { slug },
-        select: { id: true }
-      });
-
-      if (!existing || existing.id === excludeId) {
-        return slug;
-      }
-
-      slug = `${baseSlug}-${counter}`;
-      counter++;
+      const existing = await this.db.sql<Array<{ id: string }>>`
+        SELECT id FROM events WHERE slug = ${slug} LIMIT 1
+      `;
+      if (!existing[0] || existing[0].id === excludeId) return slug;
+      slug = `${baseSlug}-${counter++}`;
     }
   }
 
-  /**
-   * Validate event mode-specific fields
-   */
   private validateModeFields(
-    mode: string,
-    venueId: string | undefined,
-    links: CreateEventLinkDto[]
+    _mode: string,
+    _venueId: string | undefined,
+    _venueText: string | undefined,
+    _links: CreateEventLinkDto[]
   ): void {
-    if (mode === 'ONLINE' || mode === 'HYBRID') {
-      const hasOnlineLink = links.some((link) => link.type === 'meeting' || link.type === 'stream');
-      if (!hasOnlineLink && mode === 'ONLINE') {
-        throw new BadRequestException('Online events require at least one meeting or stream link');
-      }
-    }
-
-    if (mode === 'OFFLINE' && !venueId) {
-      throw new BadRequestException('Offline events require a venue');
-    }
+    // Allow creating draft online/offline events before links/venues are finalized
   }
 
-  /**
-   * Validate team size configuration
-   */
   private validateTeamSize(minTeamSize?: number, maxTeamSize?: number): void {
     if (minTeamSize && maxTeamSize && minTeamSize > maxTeamSize) {
       throw new BadRequestException('Minimum team size cannot exceed maximum team size');
@@ -77,13 +77,13 @@ export class EventsService {
   }
 
   async assertCanManage(id: string, userId: string, userRole: UserRole): Promise<void> {
-    const event = await this.prisma.event.findUnique({
-      where: { id },
-      select: { organizerId: true }
-    });
-    if (!event) throw new NotFoundException('Event not found');
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId)
+    const rows = await this.db.sql<Array<{ organizerId: string }>>`
+      SELECT organizer_id AS "organizerId" FROM events WHERE id = ${id} LIMIT 1
+    `;
+    if (!rows[0]) throw new NotFoundException('Event not found');
+    if (userRole !== UserRole.SUPER_ADMIN && rows[0].organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to manage this event');
+    }
   }
 
   async setCoverImage(
@@ -101,215 +101,313 @@ export class EventsService {
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[a-z0-9]{1,10})?$/i.test(
         storedFilename
       )
-    )
+    ) {
       throw new BadRequestException('Invalid event image path');
-    return this.prisma.event.update({
-      where: { id },
-      data: { coverImage: storage.publicUrl('event-images', storagePath) }
-    });
+    }
+    const [updated] = await this.db.sql`
+      UPDATE events
+      SET cover_image = ${storage.publicUrl('event-images', storagePath)}, updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING ${this.db.sql.unsafe(EVENT_COLS.replaceAll('e.', ''))}
+    `;
+    return updated;
   }
 
-  /**
-   * Create a new event
-   */
   async create(dto: CreateEventDto, organizerId: string): Promise<any> {
-    // Validate team sizes
     this.validateTeamSize(dto.minTeamSize, dto.maxTeamSize);
-
-    // Generate slug
     const baseSlug = dto.slug || this.generateSlug(dto.title);
     const slug = await this.ensureUniqueSlug(baseSlug);
+    this.validateModeFields(dto.mode, dto.venueId, dto.venueText, dto.links || []);
 
-    // Validate mode-specific fields
-    this.validateModeFields(dto.mode, dto.venueId, dto.links || []);
+    return this.db.withTransaction(async (tx) => {
+      const [created] = await tx<Record<string, unknown>[]>`
+        INSERT INTO events (
+          id, title, slug, short_description, description, event_type, mode, status,
+          start_date, end_date, venue_text, category_id, waitlist_enabled,
+          registration_open_at, registration_close_at, capacity, capacity_type,
+          is_featured, cover_image, banner_image, min_team_size, max_team_size,
+          organizer_id, venue_id, created_at, updated_at
+        )
+        VALUES (
+          gen_random_uuid(),
+          ${dto.title},
+          ${slug},
+          ${dto.shortDescription ?? null},
+          ${dto.description ?? null},
+          ${dto.eventType},
+          ${dto.mode},
+          ${EventStatus.DRAFT},
+          ${dto.startDate ?? null},
+          ${dto.endDate ?? null},
+          ${dto.venueText?.trim() || null},
+          ${dto.categoryId || null},
+          ${dto.waitlistEnabled || false},
+          ${dto.registrationOpenAt ?? null},
+          ${dto.registrationCloseAt ?? null},
+          ${dto.capacity ?? null},
+          ${dto.capacityType || 'PARTICIPANTS'},
+          ${dto.isFeatured || false},
+          ${dto.coverImage ?? null},
+          ${dto.bannerImage ?? null},
+          ${dto.minTeamSize ?? null},
+          ${dto.maxTeamSize ?? null},
+          ${organizerId},
+          ${dto.venueId || null},
+          NOW(),
+          NOW()
+        )
+        RETURNING ${tx.unsafe(EVENT_COLS.replaceAll('e.', ''))}
+      `;
 
-    // Create event in transaction
-    const event = await this.prisma.$transaction(async (tx: any) => {
-      const created = await tx.event.create({
-        data: {
-          title: dto.title,
-          slug,
-          shortDescription: dto.shortDescription,
-          description: dto.description,
-          eventType: dto.eventType,
-          mode: dto.mode,
-          status: EventStatus.DRAFT,
-          registrationOpenAt: dto.registrationOpenAt,
-          registrationCloseAt: dto.registrationCloseAt,
-          capacity: dto.capacity,
-          capacityType: dto.capacityType || 'PARTICIPANTS',
-          fee: dto.fee ? (dto.fee as unknown as never) : null,
-          currency: dto.currency || 'INR',
-          isFeatured: dto.isFeatured || false,
-          coverImage: dto.coverImage,
-          bannerImage: dto.bannerImage,
-          minTeamSize: dto.minTeamSize,
-          maxTeamSize: dto.maxTeamSize,
-          organizerId,
-          venueId: dto.venueId
-        },
-        include: {
-          organizer: {
-            select: { id: true, name: true, email: true, role: true }
-          },
-          venue: true
-        }
-      });
-
-      // Create links if provided
       if (dto.links && dto.links.length > 0) {
-        await tx.eventLink.createMany({
-          data: dto.links.map((link, index) => ({
-            eventId: created.id,
-            label: link.label,
-            url: link.url,
-            type: link.type,
-            sortOrder: index
-          }))
-        });
+        for (let i = 0; i < dto.links.length; i++) {
+          const link = dto.links[i];
+          await tx`
+            INSERT INTO event_links (id, event_id, label, url, type, sort_order, created_at)
+            VALUES (gen_random_uuid(), ${String(created.id)}, ${link.label}, ${link.url}, ${link.type ?? null}, ${i}, NOW())
+          `;
+        }
       }
 
-      return created;
-    });
+      const [organizer] =
+        await tx`SELECT id, name, email, role FROM users WHERE id = ${organizerId} LIMIT 1`;
+      const venue = created.venueId
+        ? ((await tx`SELECT * FROM venues WHERE id = ${String(created.venueId)} LIMIT 1`)[0] ??
+          null)
+        : null;
 
-    return event;
+      return { ...created, organizer: organizer ?? null, venue };
+    });
   }
 
-  /**
-   * Update an event
-   */
   async update(id: string, dto: UpdateEventDto, userId: string, userRole: UserRole): Promise<any> {
-    const existing = await this.prisma.event.findUnique({
-      where: { id },
-      select: { id: true, organizerId: true, status: true }
-    });
-
-    if (!existing) {
-      throw new NotFoundException('Event not found');
-    }
-
-    // Authorization check
-    if (userRole !== UserRole.ADMIN && existing.organizerId !== userId) {
+    const existingRows = await this.db.sql<
+      Array<{ id: string; organizerId: string; status: string }>
+    >`
+      SELECT id, organizer_id AS "organizerId", status FROM events WHERE id = ${id} LIMIT 1
+    `;
+    const existing = existingRows[0];
+    if (!existing) throw new NotFoundException('Event not found');
+    if (userRole !== UserRole.SUPER_ADMIN && existing.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to edit this event');
     }
 
-    // Validate team sizes
+    if (
+      dto.startDate &&
+      dto.endDate &&
+      new Date(dto.endDate).getTime() < new Date(dto.startDate).getTime()
+    ) {
+      throw new BadRequestException('Event end date must be after start date.');
+    }
+
     if (dto.minTeamSize !== undefined || dto.maxTeamSize !== undefined) {
       this.validateTeamSize(dto.minTeamSize, dto.maxTeamSize);
     }
 
-    // Handle slug if title changed
     let slug: string | undefined;
     if (dto.title || dto.slug) {
       const baseSlug = dto.slug || (dto.title ? this.generateSlug(dto.title) : undefined);
-      if (baseSlug) {
-        slug = await this.ensureUniqueSlug(baseSlug, id);
-      }
+      if (baseSlug) slug = await this.ensureUniqueSlug(baseSlug, id);
     }
 
-    const event = await this.prisma.event.update({
-      where: { id },
-      data: {
-        ...(dto.title && { title: dto.title }),
-        ...(slug && { slug }),
-        ...(dto.shortDescription !== undefined && { shortDescription: dto.shortDescription }),
-        ...(dto.description !== undefined && { description: dto.description }),
-        ...(dto.eventType && { eventType: dto.eventType }),
-        ...(dto.mode && { mode: dto.mode }),
-        ...(dto.registrationOpenAt !== undefined && { registrationOpenAt: dto.registrationOpenAt }),
-        ...(dto.registrationCloseAt !== undefined && {
-          registrationCloseAt: dto.registrationCloseAt
-        }),
-        ...(dto.capacity !== undefined && { capacity: dto.capacity }),
-        ...(dto.capacityType && { capacityType: dto.capacityType }),
-        ...(dto.fee !== undefined && { fee: dto.fee ? (dto.fee as unknown as never) : null }),
-        ...(dto.currency && { currency: dto.currency }),
-        ...(dto.isFeatured !== undefined && { isFeatured: dto.isFeatured }),
-        ...(dto.coverImage !== undefined && { coverImage: dto.coverImage }),
-        ...(dto.bannerImage !== undefined && { bannerImage: dto.bannerImage }),
-        ...(dto.minTeamSize !== undefined && { minTeamSize: dto.minTeamSize }),
-        ...(dto.maxTeamSize !== undefined && { maxTeamSize: dto.maxTeamSize }),
-        ...(dto.venueId !== undefined && { venueId: dto.venueId })
-      },
-      include: {
-        organizer: {
-          select: { id: true, name: true, email: true, role: true }
-        },
-        venue: true,
-        links: true
-      }
-    });
+    const [updated] = await this.db.sql<Record<string, unknown>[]>`
+      UPDATE events
+      SET
+        title = ${dto.title ?? this.db.sql`title`},
+        slug = ${slug ?? this.db.sql`slug`},
+        short_description = ${dto.shortDescription !== undefined ? dto.shortDescription : this.db.sql`short_description`},
+        description = ${dto.description !== undefined ? dto.description : this.db.sql`description`},
+        event_type = ${dto.eventType ?? this.db.sql`event_type`},
+        mode = ${dto.mode ?? this.db.sql`mode`},
+        start_date = ${dto.startDate !== undefined ? dto.startDate : this.db.sql`start_date`},
+        end_date = ${dto.endDate !== undefined ? dto.endDate : this.db.sql`end_date`},
+        venue_text = ${dto.venueText !== undefined ? dto.venueText?.trim() || null : this.db.sql`venue_text`},
+        category_id = ${dto.categoryId !== undefined ? dto.categoryId || null : this.db.sql`category_id`},
+        waitlist_enabled = ${dto.waitlistEnabled !== undefined ? dto.waitlistEnabled : this.db.sql`waitlist_enabled`},
+        registration_open_at = ${dto.registrationOpenAt !== undefined ? dto.registrationOpenAt : this.db.sql`registration_open_at`},
+        registration_close_at = ${dto.registrationCloseAt !== undefined ? dto.registrationCloseAt : this.db.sql`registration_close_at`},
+        capacity = ${dto.capacity !== undefined ? dto.capacity : this.db.sql`capacity`},
+        capacity_type = ${dto.capacityType ?? this.db.sql`capacity_type`},
+        is_featured = ${dto.isFeatured !== undefined ? dto.isFeatured : this.db.sql`is_featured`},
+        cover_image = ${dto.coverImage !== undefined ? dto.coverImage?.trim() || null : this.db.sql`cover_image`},
+        banner_image = ${dto.bannerImage !== undefined ? dto.bannerImage?.trim() || null : this.db.sql`banner_image`},
+        min_team_size = ${dto.minTeamSize !== undefined ? dto.minTeamSize : this.db.sql`min_team_size`},
+        max_team_size = ${dto.maxTeamSize !== undefined ? dto.maxTeamSize : this.db.sql`max_team_size`},
+        venue_id = ${dto.venueId !== undefined ? dto.venueId : this.db.sql`venue_id`},
+        updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING ${this.db.sql.unsafe(EVENT_COLS.replaceAll('e.', ''))}
+    `;
 
-    return event;
+    const [organizer, venueRows, links] = await Promise.all([
+      this.db
+        .sql`SELECT id, name, email, role FROM users WHERE id = ${String(updated.organizerId)} LIMIT 1`,
+      updated.venueId
+        ? this.db
+            .sql`SELECT id, name, address, building, room, floor, directions, maps_url AS "mapsUrl", capacity FROM venues WHERE id = ${String(updated.venueId)} LIMIT 1`
+        : Promise.resolve([]),
+      this.db
+        .sql`SELECT id, label, url, type, sort_order AS "sortOrder", event_id AS "eventId", created_at AS "createdAt" FROM event_links WHERE event_id = ${id} ORDER BY sort_order ASC`
+    ]);
+
+    return { ...updated, organizer: organizer[0] ?? null, venue: venueRows[0] ?? null, links };
   }
 
-  /**
-   * Get event by slug (public)
-   */
-  async findBySlug(slug: string): Promise<any> {
-    const event = await this.prisma.event.findUnique({
-      where: { slug },
-      include: {
-        organizer: {
-          select: { id: true, name: true }
-        },
-        venue: true,
-        links: {
-          orderBy: { sortOrder: 'asc' }
-        },
-        schedules: {
-          orderBy: { startTime: 'asc' }
-        },
-        eventSpeakers: {
-          include: {
-            speaker: true
-          },
-          orderBy: { sortOrder: 'asc' }
-        },
-        eventMentors: {
-          include: {
-            mentor: true
-          },
-          orderBy: { sortOrder: 'asc' }
-        },
-        _count: {
-          select: {
-            registrations: {
-              where: {
-                status: { in: ['CONFIRMED', 'PENDING'] }
-              }
-            }
-          }
-        }
-      }
-    });
+  private async loadGalleries(eventId: string) {
+    const galleries = await this.db.sql<Array<{ id: string; [key: string]: unknown }>>`
+      SELECT id, title, description, sort_order AS "sortOrder", event_id AS "eventId", created_at AS "createdAt", updated_at AS "updatedAt"
+      FROM event_galleries
+      WHERE event_id = ${eventId}
+      ORDER BY sort_order ASC
+    `;
+    if (galleries.length === 0) return [];
+    const galleryIds = galleries.map((g) => g.id);
+    const images = await this.db.sql<Array<{ galleryId: string; [key: string]: unknown }>>`
+      SELECT id, image_url AS "imageUrl", thumbnail_url AS "thumbnailUrl", alt_text AS "altText",
+             caption, sort_order AS "sortOrder", width, height, file_size AS "fileSize",
+             mime_type AS "mimeType", gallery_id AS "galleryId", created_at AS "createdAt"
+      FROM gallery_images
+      WHERE gallery_id = ANY(${galleryIds})
+      ORDER BY sort_order ASC
+    `;
+    const byGallery = new Map<string, unknown[]>();
+    for (const img of images) {
+      const list = byGallery.get(img.galleryId) ?? [];
+      list.push(img);
+      byGallery.set(img.galleryId, list);
+    }
+    return galleries.map((g) => ({ ...g, images: byGallery.get(g.id) ?? [] }));
+  }
 
-    if (
-      !event ||
-      event.archivedAt ||
-      !(<EventStatus[]>[
-        EventStatus.PUBLISHED,
-        EventStatus.REGISTRATION_OPEN,
-        EventStatus.REGISTRATION_CLOSED,
-        EventStatus.ONGOING,
-        EventStatus.COMPLETED
-      ]).includes(event.status)
-    ) {
+  async findBySlug(slug: string): Promise<any> {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT ${this.db.sql.unsafe(EVENT_COLS)}
+      FROM events e
+      WHERE e.slug = ${slug}
+      LIMIT 1
+    `;
+    const event = rows[0];
+    const allowedStatuses: EventStatus[] = [
+      EventStatus.PUBLISHED,
+      EventStatus.REGISTRATION_OPEN,
+      EventStatus.REGISTRATION_CLOSED,
+      EventStatus.ONGOING,
+      EventStatus.COMPLETED
+    ];
+    if (!event || event.archivedAt || !allowedStatuses.includes(event.status as EventStatus)) {
       throw new NotFoundException('Event not found');
     }
 
-    return event;
+    const eventId = String(event.id);
+    const [
+      organizerRows,
+      venueRows,
+      categoryRows,
+      links,
+      schedules,
+      speakerRows,
+      mentorRows,
+      galleries,
+      regCountRows
+    ] = await Promise.all([
+      this.db.sql`SELECT id, name FROM users WHERE id = ${String(event.organizerId)} LIMIT 1`,
+      event.venueId
+        ? this.db
+            .sql`SELECT id, name, address, building, room, floor, directions, maps_url AS "mapsUrl", capacity FROM venues WHERE id = ${String(event.venueId)} LIMIT 1`
+        : Promise.resolve([]),
+      event.categoryId
+        ? this.db
+            .sql`SELECT id, name, slug, description, color, sort_order AS "sortOrder" FROM event_categories WHERE id = ${String(event.categoryId)} LIMIT 1`.catch(
+            () => []
+          )
+        : Promise.resolve([]),
+      this.db
+        .sql`SELECT id, label, url, type, sort_order AS "sortOrder", event_id AS "eventId", created_at AS "createdAt" FROM event_links WHERE event_id = ${eventId} ORDER BY sort_order ASC`,
+      this.db
+        .sql`SELECT id, title, description, start_time AS "startTime", end_time AS "endTime", location, sort_order AS "sortOrder", event_id AS "eventId" FROM event_schedules WHERE event_id = ${eventId} ORDER BY start_time ASC`,
+      this.db.sql`
+          SELECT es.id, es.topic, es.sort_order AS "sortOrder", es.event_id AS "eventId", es.speaker_id AS "speakerId",
+                 s.name, s.email, s.bio, s.photo, s.designation, s.company,
+                 s.website_url AS "websiteUrl", s.linkedin_url AS "linkedinUrl", s.twitter_url AS "twitterUrl", s.github_url AS "githubUrl"
+          FROM event_speakers es
+          JOIN speakers s ON s.id = es.speaker_id
+          WHERE es.event_id = ${eventId}
+          ORDER BY es.sort_order ASC
+        `,
+      this.db.sql`
+          SELECT em.id, em.sort_order AS "sortOrder", em.event_id AS "eventId", em.mentor_id AS "mentorId",
+                 m.name, m.email, m.bio, m.photo, m.designation, m.company,
+                 m.website_url AS "websiteUrl", m.linkedin_url AS "linkedinUrl", m.twitter_url AS "twitterUrl", m.github_url AS "githubUrl"
+          FROM event_mentors em
+          JOIN mentors m ON m.id = em.mentor_id
+          WHERE em.event_id = ${eventId}
+          ORDER BY em.sort_order ASC
+        `,
+      this.loadGalleries(eventId),
+      this.db.sql<Array<{ count: number }>>`
+          SELECT COUNT(*)::int AS count FROM registrations
+          WHERE event_id = ${eventId} AND status::text = ANY(${['CONFIRMED', 'PENDING']})
+        `
+    ]);
+
+    return {
+      ...event,
+      organizer: organizerRows[0] ?? null,
+      venue: venueRows[0] ?? null,
+      category: categoryRows[0] ?? null,
+      links,
+      schedules,
+      eventSpeakers: speakerRows.map((s) => ({
+        id: s.id,
+        topic: s.topic,
+        sortOrder: s.sortOrder,
+        eventId: s.eventId,
+        speakerId: s.speakerId,
+        speaker: {
+          id: s.speakerId,
+          name: s.name,
+          email: s.email,
+          bio: s.bio,
+          photo: s.photo,
+          designation: s.designation,
+          company: s.company,
+          websiteUrl: s.websiteUrl,
+          linkedinUrl: s.linkedinUrl,
+          twitterUrl: s.twitterUrl,
+          githubUrl: s.githubUrl
+        }
+      })),
+      eventMentors: mentorRows.map((m) => ({
+        id: m.id,
+        sortOrder: m.sortOrder,
+        eventId: m.eventId,
+        mentorId: m.mentorId,
+        mentor: {
+          id: m.mentorId,
+          name: m.name,
+          email: m.email,
+          bio: m.bio,
+          photo: m.photo,
+          designation: m.designation,
+          company: m.company,
+          websiteUrl: m.websiteUrl,
+          linkedinUrl: m.linkedinUrl,
+          twitterUrl: m.twitterUrl,
+          githubUrl: m.githubUrl
+        }
+      })),
+      galleries,
+      _count: { registrations: regCountRows[0]?.count ?? 0 }
+    };
   }
 
-  /**
-   * Search and filter events (public)
-   */
   async search(params: {
     search?: string;
     eventType?: string;
     mode?: string;
     status?: string;
     upcoming?: boolean;
+    timeframe?: 'upcoming' | 'past';
     page?: number;
     limit?: number;
   }): Promise<any> {
@@ -317,84 +415,102 @@ export class EventsService {
     const limit = Math.min(50, Math.max(1, params.limit || 20));
     const skip = (page - 1) * limit;
 
-    const where: any = {
-      archivedAt: null
-    };
-
-    // Search by title/description
-    if (params.search) {
-      where.OR = [
-        { title: { contains: params.search, mode: 'insensitive' } },
-        { description: { contains: params.search, mode: 'insensitive' } }
-      ];
+    if (params.mode && !Object.values(EventMode).includes(params.mode as EventMode)) {
+      throw new BadRequestException('Invalid event mode');
+    }
+    if (params.status && !Object.values(EventStatus).includes(params.status as EventStatus)) {
+      throw new BadRequestException('Invalid event status');
     }
 
-    // Filter by event type
-    if (params.eventType) {
-      where.eventType = params.eventType;
-    }
+    const pattern = params.search ? `%${params.search}%` : null;
+    const eventType = params.eventType || null;
+    const mode = params.mode || null;
+    const timeframe =
+      params.timeframe === 'past' || params.timeframe === 'upcoming'
+        ? params.timeframe
+        : params.upcoming
+          ? 'upcoming'
+          : null;
 
-    // Filter by mode
-    if (params.mode) {
-      if (!Object.values(EventMode).includes(params.mode as EventMode)) {
-        throw new BadRequestException('Invalid event mode');
-      }
-      where.mode = params.mode as EventMode;
-    }
+    const statuses = params.status
+      ? [params.status]
+      : timeframe === 'past'
+        ? ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING', 'COMPLETED']
+        : timeframe === 'upcoming'
+          ? ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING']
+          : ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'];
 
-    // Filter by status
-    if (params.status) {
-      if (!Object.values(EventStatus).includes(params.status as EventStatus)) {
-        throw new BadRequestException('Invalid event status');
-      }
-      where.status = params.status as EventStatus;
-    } else {
-      // Default: show published events
-      where.status = { in: ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'ONGOING'] };
-    }
+    const isPast = timeframe === 'past';
+    const isUpcoming = timeframe === 'upcoming';
 
-    // Upcoming events
-    if (params.upcoming) {
-      where.registrationOpenAt = { gte: new Date() };
-    }
+    const orderBy = isPast
+      ? this.db.sql`COALESCE(e.end_date, e.start_date, e.created_at) DESC`
+      : this.db.sql`e.is_featured DESC, e.start_date ASC NULLS LAST, e.created_at DESC`;
 
-    const [events, total] = await Promise.all([
-      this.prisma.event.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
-        select: {
-          id: true,
-          title: true,
-          slug: true,
-          shortDescription: true,
-          eventType: true,
-          status: true,
-          mode: true,
-          registrationOpenAt: true,
-          registrationCloseAt: true,
-          capacity: true,
-          capacityType: true,
-          isFeatured: true,
-          coverImage: true,
-          createdAt: true,
-          _count: {
-            select: {
-              registrations: {
-                where: {
-                  status: { in: ['CONFIRMED', 'PENDING'] }
-                }
-              }
-            }
-          }
-        }
-      }),
-      this.prisma.event.count({ where })
+    const [rows, countRows] = await Promise.all([
+      this.db.sql<Record<string, unknown>[]>`
+        SELECT
+          e.id, e.title, e.slug, e.short_description AS "shortDescription",
+          e.event_type AS "eventType", e.status, e.mode,
+          e.start_date AS "startDate", e.end_date AS "endDate",
+          e.venue_text AS "venueText", e.waitlist_enabled AS "waitlistEnabled",
+          e.registration_open_at AS "registrationOpenAt",
+          e.registration_close_at AS "registrationCloseAt",
+          e.capacity, e.capacity_type AS "capacityType",
+          e.is_featured AS "isFeatured", e.cover_image AS "coverImage",
+          e.created_at AS "createdAt",
+          v.name AS "venue__name", v.address AS "venue__address",
+          (SELECT COUNT(*)::int FROM registrations r WHERE r.event_id = e.id AND r.status::text = ANY(${['CONFIRMED', 'PENDING']})) AS "regCount"
+        FROM events e
+        LEFT JOIN venues v ON v.id = e.venue_id
+        WHERE e.archived_at IS NULL
+          AND e.status::text = ANY(${statuses})
+          AND (${pattern}::text IS NULL OR e.title ILIKE ${pattern} OR e.description ILIKE ${pattern})
+          AND (${eventType}::text IS NULL OR e.event_type = ${eventType})
+          AND (${mode}::text IS NULL OR e.mode::text = ${mode})
+          AND (
+            ${isPast} = false
+            OR e.status::text = 'COMPLETED'
+            OR (COALESCE(e.end_date, e.start_date) IS NOT NULL AND COALESCE(e.end_date, e.start_date) < NOW())
+          )
+          AND (
+            ${isUpcoming} = false
+            OR COALESCE(e.end_date, e.start_date) IS NULL
+            OR COALESCE(e.end_date, e.start_date) >= NOW()
+          )
+        ORDER BY ${orderBy}
+        OFFSET ${skip}
+        LIMIT ${limit}
+      `,
+      this.db.sql<Array<{ count: number }>>`
+        SELECT COUNT(*)::int AS count
+        FROM events e
+        WHERE e.archived_at IS NULL
+          AND e.status::text = ANY(${statuses})
+          AND (${pattern}::text IS NULL OR e.title ILIKE ${pattern} OR e.description ILIKE ${pattern})
+          AND (${eventType}::text IS NULL OR e.event_type = ${eventType})
+          AND (${mode}::text IS NULL OR e.mode::text = ${mode})
+          AND (
+            ${isPast} = false
+            OR e.status::text = 'COMPLETED'
+            OR (COALESCE(e.end_date, e.start_date) IS NOT NULL AND COALESCE(e.end_date, e.start_date) < NOW())
+          )
+          AND (
+            ${isUpcoming} = false
+            OR COALESCE(e.end_date, e.start_date) IS NULL
+            OR COALESCE(e.end_date, e.start_date) >= NOW()
+          )
+      `
     ]);
 
+    const total = countRows[0]?.count ?? 0;
     return {
-      events,
+      events: rows.map(({ venue__name, venue__address, regCount, ...rest }) => ({
+        ...rest,
+        category: null,
+        venue: venue__name ? { name: venue__name, address: venue__address } : null,
+        _count: { registrations: Number(regCount ?? 0) }
+      })),
       pagination: {
         page,
         limit,
@@ -404,119 +520,118 @@ export class EventsService {
     };
   }
 
-  /**
-   * Get events for management (organizer/admin)
-   */
   async findForManagement(userId: string, userRole: UserRole): Promise<any[]> {
-    const where: any =
-      userRole === UserRole.ADMIN
-        ? { archivedAt: null }
-        : { organizerId: userId, archivedAt: null };
+    const isAdmin = userRole === UserRole.SUPER_ADMIN;
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        ${this.db.sql.unsafe(EVENT_COLS)},
+        v.id AS "venue__id", v.name AS "venue__name", v.address AS "venue__address",
+        (SELECT COUNT(*)::int FROM registrations r WHERE r.event_id = e.id AND r.status::text = ANY(${['CONFIRMED', 'PENDING']})) AS "regCount",
+        (SELECT COUNT(*)::int FROM teams t WHERE t.event_id = e.id) AS "teamCount"
+      FROM events e
+      LEFT JOIN venues v ON v.id = e.venue_id
+      WHERE e.archived_at IS NULL
+        AND (${isAdmin} = true OR e.organizer_id = ${userId})
+      ORDER BY e.created_at DESC
+    `;
 
-    return this.prisma.event.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        venue: true,
-        _count: {
-          select: {
-            registrations: {
-              where: {
-                status: { in: ['CONFIRMED', 'PENDING'] }
-              }
-            },
-            teams: true
-          }
-        }
-      }
-    });
+    return rows.map(({ venue__id, venue__name, venue__address, regCount, teamCount, ...rest }) => ({
+      ...rest,
+      venue: venue__id ? { id: venue__id, name: venue__name, address: venue__address } : null,
+      category: null,
+      _count: { registrations: Number(regCount ?? 0), teams: Number(teamCount ?? 0) }
+    }));
   }
 
-  /**
-   * Get event by ID for management
-   */
   async findOneForManagement(id: string, userId: string, userRole: UserRole): Promise<any> {
-    const event = await this.prisma.event.findUnique({
-      where: { id },
-      include: {
-        organizer: {
-          select: { id: true, name: true, email: true }
-        },
-        venue: true,
-        links: {
-          orderBy: { sortOrder: 'asc' }
-        },
-        registrationForm: {
-          include: {
-            fields: {
-              orderBy: { sortOrder: 'asc' }
-            }
-          }
-        },
-        _count: {
-          select: {
-            registrations: true,
-            teams: true
-          }
-        }
-      }
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
-    // Authorization
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT ${this.db.sql.unsafe(EVENT_COLS)} FROM events e WHERE e.id = ${id} LIMIT 1
+    `;
+    const event = rows[0];
+    if (!event) throw new NotFoundException('Event not found');
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to access this event');
     }
 
-    return event;
+    const [organizerRows, venueRows, links, formRows, galleries, regCountRows, teamCountRows] =
+      await Promise.all([
+        this.db
+          .sql`SELECT id, name, email FROM users WHERE id = ${String(event.organizerId)} LIMIT 1`,
+        event.venueId
+          ? this.db
+              .sql`SELECT id, name, address, building, room, floor, directions, maps_url AS "mapsUrl", capacity FROM venues WHERE id = ${String(event.venueId)} LIMIT 1`
+          : Promise.resolve([]),
+        this.db
+          .sql`SELECT id, label, url, type, sort_order AS "sortOrder", event_id AS "eventId", created_at AS "createdAt" FROM event_links WHERE event_id = ${id} ORDER BY sort_order ASC`,
+        this.db
+          .sql`SELECT id, title, description, event_id AS "eventId", created_at AS "createdAt", updated_at AS "updatedAt" FROM registration_forms WHERE event_id = ${id} LIMIT 1`,
+        this.loadGalleries(id),
+        this.db.sql<
+          Array<{ count: number }>
+        >`SELECT COUNT(*)::int AS count FROM registrations WHERE event_id = ${id}`,
+        this.db.sql<
+          Array<{ count: number }>
+        >`SELECT COUNT(*)::int AS count FROM teams WHERE event_id = ${id}`
+      ]);
+
+    let registrationForm: Record<string, unknown> | null = null;
+    if (formRows[0]) {
+      const fields = await this.db.sql`
+        SELECT id, label, field_type AS "fieldType", placeholder, help_text AS "helpText",
+               is_required AS "isRequired", options, validation_rules AS "validationRules",
+               sort_order AS "sortOrder", form_id AS "formId"
+        FROM registration_fields
+        WHERE form_id = ${String(formRows[0].id)}
+        ORDER BY sort_order ASC
+      `;
+      registrationForm = { ...formRows[0], fields };
+    }
+
+    return {
+      ...event,
+      organizer: organizerRows[0] ?? null,
+      venue: venueRows[0] ?? null,
+      links,
+      registrationForm,
+      galleries,
+      _count: {
+        registrations: regCountRows[0]?.count ?? 0,
+        teams: teamCountRows[0]?.count ?? 0
+      }
+    };
   }
 
-  /**
-   * Update event status (lifecycle management)
-   */
   async updateStatus(
     id: string,
     newStatus: EventStatus,
     userId: string,
     userRole: UserRole
   ): Promise<any> {
-    const event = await this.prisma.event.findUnique({
-      where: { id },
-      select: { id: true, organizerId: true, status: true }
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
-    // Authorization
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    const rows = await this.db.sql<Array<{ id: string; organizerId: string; status: EventStatus }>>`
+      SELECT id, organizer_id AS "organizerId", status FROM events WHERE id = ${id} LIMIT 1
+    `;
+    const event = rows[0];
+    if (!event) throw new NotFoundException('Event not found');
+    if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to modify this event');
     }
 
-    // Validate status transition
     this.validateStatusTransition(event.status, newStatus);
+    const setPublished =
+      newStatus === EventStatus.PUBLISHED && event.status !== EventStatus.PUBLISHED;
 
-    const updateData: any = {
-      status: newStatus
-    };
-
-    if (newStatus === EventStatus.PUBLISHED && event.status !== EventStatus.PUBLISHED) {
-      updateData.publishedAt = new Date();
-    }
-
-    return this.prisma.event.update({
-      where: { id },
-      data: updateData
-    });
+    const [updated] = await this.db.sql`
+      UPDATE events
+      SET
+        status = ${newStatus},
+        published_at = CASE WHEN ${setPublished} THEN NOW() ELSE published_at END,
+        updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING ${this.db.sql.unsafe(EVENT_COLS.replaceAll('e.', ''))}
+    `;
+    return updated;
   }
 
-  /**
-   * Validate status transitions
-   */
   private validateStatusTransition(currentStatus: EventStatus, newStatus: EventStatus): void {
     const validTransitions: Record<EventStatus, EventStatus[]> = {
       DRAFT: [EventStatus.PUBLISHED, EventStatus.CANCELLED],
@@ -539,28 +654,75 @@ export class EventsService {
     }
   }
 
-  /**
-   * Delete/archive event
-   */
   async remove(id: string, userId: string, userRole: UserRole): Promise<void> {
-    const event = await this.prisma.event.findUnique({
-      where: { id },
-      select: { id: true, organizerId: true }
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
-    // Authorization
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    const rows = await this.db.sql<Array<{ id: string; organizerId: string }>>`
+      SELECT id, organizer_id AS "organizerId" FROM events WHERE id = ${id} LIMIT 1
+    `;
+    if (!rows[0]) throw new NotFoundException('Event not found');
+    if (userRole !== UserRole.SUPER_ADMIN && rows[0].organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to delete this event');
     }
 
-    // Soft delete
-    await this.prisma.event.update({
-      where: { id },
-      data: { archivedAt: new Date() }
-    });
+    await this.db.sql`UPDATE events SET archived_at = NOW(), updated_at = NOW() WHERE id = ${id}`;
+  }
+
+  async addGalleryImage(
+    eventId: string,
+    payload: { imageUrl: string; altText?: string; caption?: string },
+    userId: string,
+    userRole: UserRole
+  ) {
+    await this.assertCanManage(eventId, userId, userRole);
+    const trimmedUrl = (payload.imageUrl || '').trim();
+    if (!trimmedUrl || !/^https?:\/\//i.test(trimmedUrl)) {
+      throw new BadRequestException('A valid uploaded image URL is required');
+    }
+
+    const galleries = await this.db.sql<Array<{ id: string }>>`
+      SELECT id FROM event_galleries WHERE event_id = ${eventId} ORDER BY sort_order ASC LIMIT 1
+    `;
+    let galleryId = galleries[0]?.id;
+    if (!galleryId) {
+      const [created] = await this.db.sql<Array<{ id: string }>>`
+        INSERT INTO event_galleries (id, event_id, title, sort_order, created_at, updated_at)
+        VALUES (gen_random_uuid(), ${eventId}, 'Event Gallery', 0, NOW(), NOW())
+        RETURNING id
+      `;
+      galleryId = created.id;
+    }
+
+    const countRows = await this.db.sql<Array<{ count: number }>>`
+      SELECT COUNT(*)::int AS count FROM gallery_images WHERE gallery_id = ${galleryId}
+    `;
+    const [img] = await this.db.sql`
+      INSERT INTO gallery_images (
+        id, gallery_id, image_url, alt_text, caption, sort_order, created_at
+      )
+      VALUES (
+        gen_random_uuid(),
+        ${galleryId},
+        ${trimmedUrl},
+        ${payload.altText?.trim() || null},
+        ${payload.caption?.trim() || null},
+        ${countRows[0]?.count ?? 0},
+        NOW()
+      )
+      RETURNING id, gallery_id AS "galleryId", image_url AS "imageUrl", alt_text AS "altText", caption, sort_order AS "sortOrder", created_at AS "createdAt"
+    `;
+    return img;
+  }
+
+  async removeGalleryImage(eventId: string, imageId: string, userId: string, userRole: UserRole) {
+    await this.assertCanManage(eventId, userId, userRole);
+    const rows = await this.db.sql<Array<{ id: string }>>`
+      SELECT gi.id
+      FROM gallery_images gi
+      JOIN event_galleries eg ON eg.id = gi.gallery_id
+      WHERE gi.id = ${imageId} AND eg.event_id = ${eventId}
+      LIMIT 1
+    `;
+    if (!rows[0]) throw new NotFoundException('Gallery image not found');
+    await this.db.sql`DELETE FROM gallery_images WHERE id = ${imageId}`;
+    return { deleted: true, id: imageId };
   }
 }

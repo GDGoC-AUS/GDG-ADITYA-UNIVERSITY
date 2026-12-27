@@ -5,10 +5,9 @@ import {
   Logger,
   Optional
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
-import { TicketStatus, NotificationCategory } from '@prisma/client';
+import { TicketStatus, NotificationCategory, UserRole } from '@gdg/types';
+import { PostgresService, PostgresTransaction } from '../database/postgres.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { UserRole } from '@gdg/types';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -16,91 +15,96 @@ export class TicketsService {
   private readonly logger = new Logger(TicketsService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PostgresService,
     @Optional() private readonly notificationsService?: NotificationsService
   ) {}
 
-  /**
-   * Generates a unique, human-readable ticket number.
-   */
   private generateTicketNumber(prefix: string): string {
     const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
     const timestamp = Date.now().toString(36).toUpperCase();
     return `TKT-${prefix}-${timestamp}-${randomHex}`;
   }
 
-  /**
-   * Generates a cryptographically secure QR token.
-   */
   private generateQrToken(): string {
     return crypto.randomBytes(32).toString('hex');
   }
 
-  /**
-   * Issue ticket for a confirmed registration with concurrency/duplicate protection.
-   */
-  async issueTicket(registrationId: string, userId: string, txClient?: any): Promise<any> {
-    const execute = async (tx: any) => {
-      // Serialize ticket creation for this registration using Postgres advisory lock
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ticket-reg:${registrationId}`}))`;
+  async issueTicket(
+    registrationId: string,
+    userId: string,
+    txClient?: PostgresTransaction
+  ): Promise<any> {
+    const execute = async (tx: PostgresTransaction) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`ticket-reg:${registrationId}`}))`;
 
-      // Check if ticket already exists (duplicate prevention)
-      const existingTicket = await tx.ticket.findFirst({
-        where: {
-          registrationId,
-          status: { not: TicketStatus.CANCELLED }
-        }
-      });
+      const existingRows = await tx<Record<string, unknown>[]>`
+        SELECT
+          id, ticket_number AS "ticketNumber", qr_token AS "qrToken",
+          status, issued_at AS "issuedAt", registration_id AS "registrationId",
+          user_id AS "userId", created_at AS "createdAt", updated_at AS "updatedAt"
+        FROM tickets
+        WHERE registration_id = ${registrationId}
+          AND status::text <> ${TicketStatus.CANCELLED}
+        LIMIT 1
+      `;
 
-      if (existingTicket) {
+      if (existingRows[0]) {
         this.logger.log(
-          `Ticket already exists for registration ${registrationId}: ${existingTicket.ticketNumber}`
+          `Ticket already exists for registration ${registrationId}: ${existingRows[0].ticketNumber}`
         );
-        return existingTicket;
+        return existingRows[0];
       }
 
-      // Verify registration exists
-      const registration = await tx.registration.findUnique({
-        where: { id: registrationId },
-        include: {
-          event: {
-            select: { id: true, slug: true, title: true }
-          }
-        }
-      });
+      const regRows = await tx<
+        Array<{
+          id: string;
+          eventId: string;
+          eventSlug: string | null;
+          eventTitle: string | null;
+          eventMode: string | null;
+          venueId: string | null;
+        }>
+      >`
+        SELECT
+          r.id, r.event_id AS "eventId",
+          e.slug AS "eventSlug", e.title AS "eventTitle",
+          e.mode AS "eventMode", e.venue_id AS "venueId"
+        FROM registrations r
+        LEFT JOIN events e ON e.id = r.event_id
+        WHERE r.id = ${registrationId}
+        LIMIT 1
+      `;
+      const registration = regRows[0];
 
       if (!registration) {
         throw new NotFoundException('Registration not found for ticket issuance');
       }
 
-      const eventPrefix = (registration.event?.slug || 'EVT').substring(0, 6).toUpperCase();
+      const eventPrefix = (registration.eventSlug || 'EVT').substring(0, 6).toUpperCase();
       const ticketNumber = this.generateTicketNumber(eventPrefix);
       const qrToken = this.generateQrToken();
 
-      const newTicket = await tx.ticket.create({
-        data: {
-          ticketNumber,
-          qrToken,
-          status: TicketStatus.ACTIVE,
-          registrationId,
-          userId
-        },
-        include: {
-          registration: {
-            include: {
-              event: {
-                select: {
-                  id: true,
-                  title: true,
-                  slug: true,
-                  mode: true,
-                  venueId: true
-                }
-              }
-            }
-          }
-        }
-      });
+      const [newTicket] = await tx<Record<string, unknown>[]>`
+        INSERT INTO tickets (
+          id, ticket_number, qr_token, status, issued_at,
+          registration_id, user_id, created_at, updated_at
+        )
+        VALUES (
+          gen_random_uuid(),
+          ${ticketNumber},
+          ${qrToken},
+          ${TicketStatus.ACTIVE},
+          NOW(),
+          ${registrationId},
+          ${userId},
+          NOW(),
+          NOW()
+        )
+        RETURNING
+          id, ticket_number AS "ticketNumber", qr_token AS "qrToken",
+          status, issued_at AS "issuedAt", registration_id AS "registrationId",
+          user_id AS "userId", created_at AS "createdAt", updated_at AS "updatedAt"
+      `;
 
       this.logger.log(
         `Issued ticket ${ticketNumber} for registration ${registrationId} (user: ${userId})`
@@ -111,7 +115,7 @@ export class TicketsService {
           .send({
             userId,
             title: 'Ticket Issued',
-            message: `Your ticket (${ticketNumber}) for ${registration.event?.title || 'event'} has been issued.`,
+            message: `Your ticket (${ticketNumber}) for ${registration.eventTitle || 'event'} has been issued.`,
             category: NotificationCategory.EVENTS,
             eventId: registration.eventId,
             actionUrl: `/events/${registration.eventId}/ticket`
@@ -121,129 +125,142 @@ export class TicketsService {
           );
       }
 
-      return newTicket;
+      return {
+        ...newTicket,
+        registration: {
+          id: registration.id,
+          eventId: registration.eventId,
+          event: {
+            id: registration.eventId,
+            title: registration.eventTitle,
+            slug: registration.eventSlug,
+            mode: registration.eventMode,
+            venueId: registration.venueId
+          }
+        }
+      };
     };
 
     if (txClient) {
       return execute(txClient);
     }
 
-    return this.prisma.$transaction(execute, {
-      isolationLevel: 'Serializable' as unknown as never,
-      timeout: 10000
-    });
+    return this.db.withTransaction(execute);
   }
 
-  /**
-   * Cancel tickets for a registration (e.g. upon registration cancellation or refund).
-   */
-  async cancelTicketByRegistration(registrationId: string, txClient?: any): Promise<void> {
-    const client = txClient || this.prisma;
-    await client.ticket.updateMany({
-      where: {
-        registrationId,
-        status: { in: [TicketStatus.ACTIVE, TicketStatus.EXPIRED] }
-      },
-      data: {
-        status: TicketStatus.CANCELLED
-      }
-    });
+  async cancelTicketByRegistration(
+    registrationId: string,
+    txClient?: PostgresTransaction
+  ): Promise<void> {
+    const q = txClient ?? this.db.sql;
+    await q`
+      UPDATE tickets
+      SET status = ${TicketStatus.CANCELLED}, updated_at = NOW()
+      WHERE registration_id = ${registrationId}
+        AND status::text = ANY(${[TicketStatus.ACTIVE, TicketStatus.EXPIRED]})
+    `;
   }
 
-  /**
-   * Retrieve all tickets belonging to the authenticated user.
-   * qrToken is intentionally excluded from participant-facing responses.
-   */
-  async findMyTickets(userId: string): Promise<any[]> {
-    return this.prisma.ticket.findMany({
-      where: { userId },
-      orderBy: { issuedAt: 'desc' },
-      select: {
-        id: true,
-        ticketNumber: true,
-        status: true,
-        issuedAt: true,
-        registration: {
-          include: {
-            event: {
-              select: {
-                id: true,
-                title: true,
-                slug: true,
-                mode: true,
-                eventType: true,
-                coverImage: true,
-                venue: true
-              }
-            },
-            team: {
-              select: {
-                id: true,
-                name: true
-              }
-            }
+  private mapTicketRow(r: Record<string, unknown>) {
+    return {
+      id: r.id,
+      ticketNumber: r.ticketNumber,
+      status: r.status,
+      issuedAt: r.issuedAt,
+      userId: r.userId,
+      registrationId: r.registrationId,
+      registration: r.registrationId
+        ? {
+            id: r.registrationId,
+            eventId: r.eventId,
+            event: r.eventId
+              ? {
+                  id: r.eventId,
+                  title: r.eventTitle,
+                  slug: r.eventSlug,
+                  mode: r.eventMode,
+                  organizerId: r.eventOrganizerId,
+                  eventType: r.eventType,
+                  coverImage: r.eventCoverImage,
+                  venue: r.venueId ? { id: r.venueId, name: r.venueName } : null
+                }
+              : null,
+            team: r.teamId ? { id: r.teamId, name: r.teamName } : null
           }
-        }
-      }
-    });
+        : null
+    };
   }
 
-  /**
-   * Retrieve ticket for a specific registration, with ownership and organizer/admin verification.
-   * qrToken is intentionally excluded from participant-facing responses.
-   */
+  async findMyTickets(userId: string): Promise<any[]> {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        t.id, t.ticket_number AS "ticketNumber", t.status, t.issued_at AS "issuedAt",
+        t.user_id AS "userId", t.registration_id AS "registrationId",
+        e.id AS "eventId", e.title AS "eventTitle", e.slug AS "eventSlug",
+        e.mode AS "eventMode", e.organizer_id AS "eventOrganizerId",
+        e.event_type AS "eventType", e.cover_image AS "eventCoverImage",
+        v.id AS "venueId", v.name AS "venueName",
+        tm.id AS "teamId", tm.name AS "teamName"
+      FROM tickets t
+      LEFT JOIN registrations r ON r.id = t.registration_id
+      LEFT JOIN events e ON e.id = r.event_id
+      LEFT JOIN venues v ON v.id = e.venue_id
+      LEFT JOIN teams tm ON tm.id = r.team_id
+      WHERE t.user_id = ${userId}
+      ORDER BY t.issued_at DESC
+    `;
+    return rows.map((r) => this.mapTicketRow(r));
+  }
+
+  private async queryTicketByRegistrationId(registrationId: string) {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        t.id, t.ticket_number AS "ticketNumber", t.status, t.issued_at AS "issuedAt",
+        t.user_id AS "userId", t.registration_id AS "registrationId",
+        e.id AS "eventId", e.title AS "eventTitle", e.slug AS "eventSlug",
+        e.mode AS "eventMode", e.organizer_id AS "eventOrganizerId",
+        e.event_type AS "eventType", e.cover_image AS "eventCoverImage",
+        v.id AS "venueId", v.name AS "venueName",
+        tm.id AS "teamId", tm.name AS "teamName"
+      FROM tickets t
+      LEFT JOIN registrations r ON r.id = t.registration_id
+      LEFT JOIN events e ON e.id = r.event_id
+      LEFT JOIN venues v ON v.id = e.venue_id
+      LEFT JOIN teams tm ON tm.id = r.team_id
+      WHERE t.registration_id = ${registrationId}
+      LIMIT 1
+    `;
+    return rows[0] ? this.mapTicketRow(rows[0]) : null;
+  }
+
   async findByRegistration(
     registrationId: string,
     userId: string,
     userRole: UserRole
   ): Promise<any> {
-    const safeQuery = {
-      where: { registrationId },
-      select: {
-        id: true,
-        ticketNumber: true,
-        status: true,
-        issuedAt: true,
-        userId: true,
-        registrationId: true,
-        registration: {
-          include: {
-            event: {
-              select: {
-                id: true,
-                title: true,
-                slug: true,
-                mode: true,
-                organizerId: true,
-                eventType: true,
-                coverImage: true,
-                venue: true
-              }
-            },
-            team: {
-              select: {
-                id: true,
-                name: true
-              }
-            }
-          }
-        }
-      }
-    } as const;
-    let ticket = await this.prisma.ticket.findFirst(safeQuery);
+    let ticket = await this.queryTicketByRegistrationId(registrationId);
 
     if (!ticket) {
-      const reg = await this.prisma.registration.findUnique({
-        where: { id: registrationId },
-        include: { event: true }
-      });
+      const regRows = await this.db.sql<
+        Array<{ userId: string | null; status: string; organizerId: string | null }>
+      >`
+        SELECT r.user_id AS "userId", r.status, e.organizer_id AS "organizerId"
+        FROM registrations r
+        LEFT JOIN events e ON e.id = r.event_id
+        WHERE r.id = ${registrationId}
+        LIMIT 1
+      `;
+      const reg = regRows[0];
       if (
         reg &&
+        reg.userId &&
         reg.status === 'CONFIRMED' &&
-        (reg.userId === userId || userRole === UserRole.ADMIN || reg.event?.organizerId === userId)
+        (reg.userId === userId ||
+          userRole === UserRole.SUPER_ADMIN ||
+          reg.organizerId === userId)
       ) {
         await this.issueTicket(registrationId, reg.userId);
-        ticket = await this.prisma.ticket.findFirst(safeQuery);
+        ticket = await this.queryTicketByRegistrationId(registrationId);
       }
     }
 
@@ -251,9 +268,8 @@ export class TicketsService {
       throw new NotFoundException('Ticket not found for this registration');
     }
 
-    // Authorization: User owns the ticket, or is Admin, or is Event Organizer
     const isOwner = ticket.userId === userId;
-    const isAdmin = userRole === UserRole.ADMIN;
+    const isAdmin = userRole === UserRole.SUPER_ADMIN;
     const isOrganizer = ticket.registration?.event?.organizerId === userId;
 
     if (!isOwner && !isAdmin && !isOrganizer) {
@@ -263,51 +279,32 @@ export class TicketsService {
     return ticket;
   }
 
-  /**
-   * Retrieve ticket by ID.
-   * qrToken is intentionally excluded from participant-facing responses.
-   */
   async findOne(id: string, userId: string, userRole: UserRole): Promise<any> {
-    const ticket = await this.prisma.ticket.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        ticketNumber: true,
-        status: true,
-        issuedAt: true,
-        userId: true,
-        registrationId: true,
-        registration: {
-          include: {
-            event: {
-              select: {
-                id: true,
-                title: true,
-                slug: true,
-                mode: true,
-                organizerId: true,
-                eventType: true,
-                coverImage: true,
-                venue: true
-              }
-            },
-            team: {
-              select: {
-                id: true,
-                name: true
-              }
-            }
-          }
-        }
-      }
-    });
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        t.id, t.ticket_number AS "ticketNumber", t.status, t.issued_at AS "issuedAt",
+        t.user_id AS "userId", t.registration_id AS "registrationId",
+        e.id AS "eventId", e.title AS "eventTitle", e.slug AS "eventSlug",
+        e.mode AS "eventMode", e.organizer_id AS "eventOrganizerId",
+        e.event_type AS "eventType", e.cover_image AS "eventCoverImage",
+        v.id AS "venueId", v.name AS "venueName",
+        tm.id AS "teamId", tm.name AS "teamName"
+      FROM tickets t
+      LEFT JOIN registrations r ON r.id = t.registration_id
+      LEFT JOIN events e ON e.id = r.event_id
+      LEFT JOIN venues v ON v.id = e.venue_id
+      LEFT JOIN teams tm ON tm.id = r.team_id
+      WHERE t.id = ${id}
+      LIMIT 1
+    `;
+    const ticket = rows[0] ? this.mapTicketRow(rows[0]) : null;
 
     if (!ticket) {
       throw new NotFoundException('Ticket not found');
     }
 
     const isOwner = ticket.userId === userId;
-    const isAdmin = userRole === UserRole.ADMIN;
+    const isAdmin = userRole === UserRole.SUPER_ADMIN;
     const isOrganizer = ticket.registration?.event?.organizerId === userId;
 
     if (!isOwner && !isAdmin && !isOrganizer) {

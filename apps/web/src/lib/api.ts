@@ -47,8 +47,8 @@ export type RegistrationField = {
 };
 
 export function getSessionToken(): string {
-  if (typeof window === 'undefined') return '';
-  return localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
+  // Authentication uses HttpOnly cookies exclusively; tokens are never stored in localStorage.
+  return '';
 }
 
 export function apiUrl(path: string): string {

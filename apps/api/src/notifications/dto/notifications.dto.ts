@@ -9,7 +9,7 @@ import {
   Max
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { NotificationCategory, AnnouncementStatus } from '@prisma/client';
+import { NotificationCategory, AnnouncementStatus } from '@gdg/types';
 
 export class NotificationQueryDto {
   @IsOptional()

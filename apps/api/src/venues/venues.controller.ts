@@ -21,21 +21,21 @@ export class VenuesController {
 
   @Post()
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN)
   create(@Body() createVenueDto: any) {
     return this.venuesService.create(createVenueDto);
   }
 
   @Patch(':id')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN)
   update(@Param('id') id: string, @Body() updateVenueDto: any) {
     return this.venuesService.update(id, updateVenueDto);
   }
 
   @Delete(':id')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN)
   remove(@Param('id') id: string) {
     return this.venuesService.remove(id);
   }

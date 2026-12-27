@@ -1,21 +1,54 @@
 import type { Metadata, Viewport } from 'next';
+import { GlassAppProvider } from '@/components/providers/GlassAppProvider';
 import './globals.css';
-import Link from 'next/link';
-import { PublicFooter } from '@/components/public-footer';
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
 
 export const metadata: Metadata = {
-  title: 'GDG on Campus - Aditya University',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: 'GDG on Campus — Aditya University',
+    template: '%s | GDG on Campus Aditya University'
+  },
   description:
-    'Official event management, hackathons, and community platform for Google Developer Groups on Campus at Aditya University.',
-  keywords: ['GDG', 'Google Developer Groups', 'Aditya University', 'Tech Events', 'Hackathons'],
-  authors: [{ name: 'GDG Aditya University Core Team' }]
+    'Google Developer Groups on Campus at Aditya University. A community of developers, designers, and innovators building the future of technology together.',
+  keywords: [
+    'GDG on Campus',
+    'Google Developer Groups',
+    'Aditya University',
+    'Workshops',
+    'Hackathons',
+    'Developer Community'
+  ],
+  alternates: {
+    canonical: '/'
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'GDG on Campus — Aditya University',
+    title: 'GDG on Campus — Aditya University',
+    description:
+      'Student-led developer community at Aditya University hosting free workshops, talks, study jams, and hackathons.',
+    url: SITE_URL
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'GDG on Campus — Aditya University',
+    description:
+      'Student-led developer community at Aditya University hosting free workshops, talks, study jams, and hackathons.'
+  }
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#0b0f19'
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f8f9fb' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0d12' }
+  ]
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var k='gdg-theme';var s=localStorage.getItem(k);var d=s==='dark'||(s!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');r.style.colorScheme='dark';r.dataset.theme='dark';}else{r.classList.remove('dark');r.style.colorScheme='light';r.dataset.theme='light';}}catch(e){}})();`;
 
 export default function RootLayout({
   children
@@ -23,32 +56,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#0b0f19] text-gray-100 antialiased selection:bg-blue-500/30 selection:text-blue-200">
-        <header className="border-b border-gray-800 bg-gray-950/70 backdrop-blur sticky top-0 z-50">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-            <Link href="/" className="flex items-center space-x-3">
-              <div className="flex space-x-1 items-center" aria-hidden="true">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#4285F4]" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#EA4335]" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#FBBC04]" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#34A853]" />
-              </div>
-              <span className="font-bold tracking-tight text-white sm:text-lg">
-                GDG on Campus <span className="text-gray-400 font-normal">| Aditya University</span>
-              </span>
-            </Link>
-            <div className="flex items-center space-x-2">
-              <span className="rounded-full border border-gray-700 bg-gray-900 px-2.5 py-1 text-xs text-gray-300">
-                Community Platform
-              </span>
-            </div>
-          </div>
-        </header>
-
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">{children}</main>
-
-        <PublicFooter />
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-canvas text-ink antialiased selection:bg-[#4285F4]/25 selection:text-[#174ea6] dark:selection:text-[#8AB4F8]">
+        <GlassAppProvider>{children}</GlassAppProvider>
       </body>
     </html>
   );

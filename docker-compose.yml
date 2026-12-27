@@ -1,7 +1,30 @@
-version: '3.8'
-
 services:
-  # Backend NestJS API Service
+  # Optional local PostgreSQL for offline development only.
+  # Not started by default because the application uses hosted Supabase PostgreSQL
+  # via DATABASE_URL in .env.
+  # Opt in with: docker compose --profile local-db up -d postgres
+  postgres:
+    image: postgres:16-alpine
+    container_name: gdg_postgres
+    profiles:
+      - local-db
+    restart: unless-stopped
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: gdg_aditya
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d gdg_aditya']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - gdg_network
+
   api:
     build:
       context: .
@@ -10,61 +33,75 @@ services:
     restart: unless-stopped
     ports:
       - '3001:3001'
+    env_file:
+      - path: .env
+        required: true
     environment:
-      - NODE_ENV=development
-      - PORT=3001
-      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/gdg_aditya?schema=public}
-      - DIRECT_URL=${DIRECT_URL:-postgresql://postgres:postgres@postgres:5432/gdg_aditya?schema=public}
-      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
-      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-    depends_on:
-      - redis
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3001
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in .env (hosted Supabase PostgreSQL connection URL)}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      DB_IDLE_TIMEOUT_SECONDS: ${DB_IDLE_TIMEOUT_SECONDS:-20}
+      DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-10}
+      DB_PREPARE: ${DB_PREPARE:-true}
+      DB_SSL: ${DB_SSL:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_PUBLIC_BUCKET: ${SUPABASE_PUBLIC_BUCKET:-event-media}
+      SUPABASE_PRIVATE_BUCKET: ${SUPABASE_PRIVATE_BUCKET:-user-private}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-ap-southeast-2}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3001/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     networks:
       - gdg_network
 
-  # Frontend Next.js Web Service
   web:
     build:
       context: .
       dockerfile: docker/Dockerfile.web
+      args:
+        API_URL: http://api:3001
     container_name: gdg_web
     restart: unless-stopped
     ports:
       - '3000:3000'
     environment:
-      - NODE_ENV=development
-      - PORT=3000
-      - NEXT_PUBLIC_API_URL=http://localhost:3001
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      API_URL: http://api:3001
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
     depends_on:
-      - api
-    networks:
-      - gdg_network
-
-  # Redis (BullMQ queue ready for async background workloads)
-  redis:
-    image: redis:7-alpine
-    container_name: gdg_redis
-    restart: unless-stopped
-    ports:
-      - '6379:6379'
-    volumes:
-      - redis_data:/data
-    networks:
-      - gdg_network
-
-  # Optional local PostgreSQL (for offline development without Supabase)
-  postgres:
-    image: postgres:16-alpine
-    container_name: gdg_postgres
-    restart: unless-stopped
-    ports:
-      - '5432:5432'
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: gdg_aditya
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     networks:
       - gdg_network
 
@@ -73,5 +110,4 @@ networks:
     driver: bridge
 
 volumes:
-  redis_data:
   postgres_data:

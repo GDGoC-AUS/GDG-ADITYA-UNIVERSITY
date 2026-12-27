@@ -1,119 +1,242 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Field, FieldLabel } from '@ui-sdk/react/field';
+import { ArrowLeft } from 'lucide-react';
+import { GlassActionButton, GlassButton } from '@/components/liquid-glass';
+import { GlassInput, GlassInputError } from '@/components/liquid-glass/glass-input';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import { GdgLogo } from '@/components/public/GdgLogo';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 
-export default function AdminLoginPage() {
+function LoginFormInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get('next') || '/admin/dashboard';
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpStep, setOtpStep] = useState<{ userId: string } | null>(null);
+  const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const performLogin = async () => {
     setError(null);
-    setLoading(true);
-
-    try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Login failed');
-      }
-
-      const data = await response.json();
-
-      if (data.requiresOtp) {
-        // Admin/Organizer - redirect to OTP verification
-        router.push(`/verify-otp?userId=${data.user.id}`);
-        return;
-      }
-
-      // Should not happen for admin, but handle gracefully
-      localStorage.setItem('sessionToken', data.sessionToken);
-      localStorage.setItem('user', JSON.stringify(data.user));
-      router.push('/dashboard');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
-    } finally {
-      setLoading(false);
+    if (!email.trim() || !password) {
+      throw new Error('Enter both your email and password.');
     }
+
+    const res = await fetch('/api/v1/auth/login', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim(), password })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+      throw new Error(msg || 'Invalid email or password');
+    }
+
+    if (data.requiresOtp) {
+      setOtpStep({ userId: data.user.id });
+      toast.info('Verification required', {
+        description: 'Enter the 6-digit code sent to your email.'
+      });
+      return;
+    }
+
+    // Session token is stored strictly in an HttpOnly cookie set by the backend.
+    toast.success('Signed in');
+    router.replace(nextPath.startsWith('/admin') ? nextPath : '/admin/dashboard');
+  };
+
+  const performVerifyOtp = async () => {
+    if (!otpStep) return;
+    setError(null);
+    const res = await fetch('/api/v1/auth/verify-otp', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: otpStep.userId, code: otpCode.trim() })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Invalid verification code');
+    toast.success('Verified');
+    router.replace('/admin/dashboard');
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0b0f19] px-4">
-      <div className="max-w-md w-full space-y-8">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold text-white">Admin Portal</h1>
-          <p className="mt-2 text-gray-400">GDG on Campus - Aditya University</p>
-          <p className="mt-4 text-sm text-[#ea4335]">Admin & Organizer access only</p>
-        </div>
+    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+      <div className="max-w-[1440px] w-full mx-auto px-5 sm:px-8 pt-6 flex items-center justify-between">
+        <GlassButton
+          asChild
+          size="md"
+          material="tinted"
+          pull={false}
+          icon={<ArrowLeft />}
+          iconPosition="start"
+          className="bg-surface text-ink dark:bg-surface-elevated border border-line"
+        >
+          <Link href="/">Public Site</Link>
+        </GlassButton>
+        <ThemeToggle size="md" />
+      </div>
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+      <main className="flex-1 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[420px] rounded-3xl bg-surface border border-line shadow-[0_12px_36px_rgba(15,23,42,0.06)] dark:shadow-none p-7 sm:p-9 space-y-6">
+          <div className="text-center space-y-2.5">
+            <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-surface-muted border border-line mx-auto">
+              <GdgLogo className="w-9 h-5" />
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Admin Sign In</h1>
+            <p className="text-xs text-muted">
+              GDG on Campus — Aditya University
+            </p>
+          </div>
+
           {error && (
-            <div className="bg-red-900/20 border border-red-800 text-red-200 px-4 py-3 rounded-lg text-sm">
+            <div
+              role="alert"
+              className="rounded-xl bg-[#FCE8E6] border border-[#f5c2c0] dark:bg-[#3a1818] dark:border-[#6e2a2a] px-4 py-3 text-sm text-[#c5221f] dark:text-[#F28B82]"
+            >
               {error}
             </div>
           )}
 
-          <div className="space-y-4">
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-300">
-                Email address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-[#151b2e] border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#ea4335] focus:border-transparent"
-                placeholder="admin@example.com"
-              />
-            </div>
+          {!otpStep ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+              }}
+              className="space-y-4"
+            >
+              <Field name="email" className="flex flex-col gap-1.5">
+                <FieldLabel className="text-xs font-semibold text-ink">Email</FieldLabel>
+                <GlassInput
+                  id="admin-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  size="md"
+                  clearable={false}
+                  material="tinted"
+                  value={email}
+                  onValueChange={setEmail}
+                  placeholder="admin@adityauniversity.in"
+                  className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
+                />
+                <GlassInputError match="valueMissing">Enter your email.</GlassInputError>
+              </Field>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-300">
-                Password
-              </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-[#151b2e] border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#ea4335] focus:border-transparent"
-                placeholder="••••••••"
-              />
-            </div>
-          </div>
+              <Field name="password" className="flex flex-col gap-1.5">
+                <FieldLabel className="text-xs font-semibold text-ink">Password</FieldLabel>
+                <GlassInput
+                  id="admin-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  size="md"
+                  clearable={false}
+                  material="tinted"
+                  value={password}
+                  onValueChange={setPassword}
+                  placeholder="Enter password"
+                  className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
+                />
+                <GlassInputError match="valueMissing">Enter your password.</GlassInputError>
+              </Field>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-[#ea4335] hover:bg-[#c5221f] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#ea4335] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {loading ? 'Signing in...' : 'Sign in'}
-          </button>
-
-          <div className="text-center text-sm text-gray-400">
-            <span>Participant? </span>
-            <a href="/login" className="text-[#4285f4] hover:underline">
-              Login here
-            </a>
-          </div>
-        </form>
-      </div>
+              <div className="pt-3 flex items-center justify-end gap-3">
+                <GlassActionButton
+                  type="submit"
+                  size="lg"
+                  material="tinted"
+                  className="bg-[#1a73e8] text-white shadow-[0_6px_18px_rgba(26,115,232,0.28)]"
+                  pendingLabel="Signing In"
+                  successLabel="Signed In"
+                  errorLabel="Try Again"
+                  onAction={performLogin}
+                  onActionError={(err) => {
+                    const msg = err instanceof Error ? err.message : 'Unable to sign in';
+                    setError(msg);
+                    toast.error('Sign in failed', { description: msg });
+                  }}
+                >
+                  Sign In
+                </GlassActionButton>
+              </div>
+            </form>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+              }}
+              className="space-y-4"
+            >
+              <p className="text-sm text-muted">
+                Enter the 6-digit verification code sent to your email.
+              </p>
+              <Field name="otp" className="flex flex-col gap-1.5">
+                <FieldLabel className="text-xs font-semibold text-ink">Verification Code</FieldLabel>
+                <GlassInput
+                  type="text"
+                  required
+                  maxLength={6}
+                  size="lg"
+                  clearable={false}
+                  material="tinted"
+                  value={otpCode}
+                  onValueChange={setOtpCode}
+                  placeholder="000000"
+                  className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
+                  inputClassName="text-center font-mono text-lg tracking-[0.3em]"
+                />
+              </Field>
+              <div className="pt-2 flex items-center justify-between gap-3">
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  onClick={() => {
+                    setOtpStep(null);
+                    setOtpCode('');
+                    setError(null);
+                  }}
+                  className="bg-surface-muted text-ink border border-line"
+                >
+                  Back
+                </GlassButton>
+                <GlassActionButton
+                  type="submit"
+                  size="lg"
+                  material="tinted"
+                  className="bg-[#1a73e8] text-white"
+                  pendingLabel="Verifying"
+                  successLabel="Verified"
+                  errorLabel="Try Again"
+                  onAction={performVerifyOtp}
+                  onActionError={(err) => {
+                    const msg = err instanceof Error ? err.message : 'Verification failed';
+                    setError(msg);
+                  }}
+                >
+                  Verify
+                </GlassActionButton>
+              </div>
+            </form>
+          )}
+        </div>
+      </main>
     </div>
+  );
+}
+
+export default function AdminLoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
+      <LoginFormInner />
+    </Suspense>
   );
 }

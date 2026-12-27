@@ -1,14 +1,31 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import AdminEventForm from '@/components/events/AdminEventForm';
+import React from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
+import { AdminShell } from '@/components/admin/AdminShell';
+import { EventEditorForm } from '@/components/admin/EventEditorForm';
 
-export default function NewEventPage() {
-  const router = useRouter();
+export default function AdminNewEventPage() {
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-8">
-      <h1 className="text-3xl font-bold">Create event</h1>
-      <AdminEventForm onSaved={(id) => router.push(`/admin/events/${id}`)} />
-    </main>
+    <AdminShell
+      title="Create Event"
+      subtitle="Upload poster, banner, and gallery photos directly to Supabase Storage"
+      actions={
+        <GlassButton
+          asChild
+          size="md"
+          material="tinted"
+          icon={<ArrowLeft />}
+          iconPosition="start"
+          className="bg-surface text-ink dark:bg-surface-elevated border border-line"
+        >
+          <Link href="/admin/events">Events</Link>
+        </GlassButton>
+      }
+    >
+      <EventEditorForm />
+    </AdminShell>
   );
 }

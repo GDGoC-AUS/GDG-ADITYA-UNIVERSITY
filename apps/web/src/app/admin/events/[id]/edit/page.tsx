@@ -1,28 +1,51 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
-import { fetchManagementEvent, getSessionToken } from '@/lib/api';
-import { useRouter } from 'next/navigation';
-import AdminEventForm from '@/components/events/AdminEventForm';
-import RegistrationFormBuilder from '@/components/events/RegistrationFormBuilder';
+import React, { use, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
+import { AdminShell } from '@/components/admin/AdminShell';
+import { EventEditorForm, type EventEditorInitial } from '@/components/admin/EventEditorForm';
+import { apiRequest } from '@/lib/admin-api';
 
-export default function EventEditPage({ params }: { params: Promise<{ id: string }> }) {
+export default function AdminEditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const router = useRouter();
-  const [event, setEvent] = useState<Record<string, unknown> | null>(null);
-  const [error, setError] = useState('');
+  const [event, setEvent] = useState<EventEditorInitial | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    void fetchManagementEvent(id, getSessionToken())
+    void apiRequest<EventEditorInitial>(`/events/${id}`)
       .then(setEvent)
-      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Unable to load event.'));
+      .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load event'));
   }, [id]);
-  if (error) return <main className="p-8 text-red-700">{error}</main>;
-  if (!event) return <main className="p-8">Loading event…</main>;
+
   return (
-    <main className="mx-auto max-w-6xl space-y-8 p-8">
-      <h1 className="text-3xl font-bold">Edit {String(event.title)}</h1>
-      <AdminEventForm event={event} onSaved={() => router.push(`/admin/events/${id}`)} />
-      <RegistrationFormBuilder eventId={id} />
-    </main>
+    <AdminShell
+      title={event?.title ? `Edit: ${event.title}` : 'Edit Event'}
+      subtitle="Update details, replace poster/banner, or manage gallery images"
+      actions={
+        <GlassButton
+          asChild
+          size="md"
+          material="tinted"
+          icon={<ArrowLeft />}
+          iconPosition="start"
+          className="bg-surface text-ink dark:bg-surface-elevated border border-line"
+        >
+          <Link href="/admin/events">Events</Link>
+        </GlassButton>
+      }
+    >
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl bg-[#FCE8E6] border border-[#f5c2c0] dark:bg-[#3a1818] dark:border-[#6e2a2a] px-4 py-3 text-sm text-[#c5221f] dark:text-[#F28B82]"
+        >
+          {error}
+        </div>
+      )}
+      {!event && !error && <div className="text-sm text-muted">Loading event…</div>}
+      {event && <EventEditorForm initial={event} />}
+    </AdminShell>
   );
 }

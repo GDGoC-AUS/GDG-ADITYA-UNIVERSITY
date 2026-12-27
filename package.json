@@ -17,20 +17,12 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "format:write": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
-    "db:generate": "prisma generate --schema=./prisma/schema.prisma",
-    "db:push": "prisma db push --schema=./prisma/schema.prisma",
-    "db:seed": "tsx prisma/seed.ts",
     "clean": "turbo run clean && rm -rf node_modules"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
-  },
   "devDependencies": {
-    "@prisma/client": "^6.4.1",
     "@types/node": "^22.13.9",
     "eslint": "^9.21.0",
     "prettier": "^3.5.3",
-    "prisma": "^6.4.1",
     "tsx": "^4.23.13",
     "turbo": "^2.4.4",
     "typescript": "^5.7.3"
@@ -40,6 +32,6 @@
     "@supabase/auth-helpers-nextjs": "^0.15.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.116.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   }
 }

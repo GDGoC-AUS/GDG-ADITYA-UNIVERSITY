@@ -1,121 +1,98 @@
 import { Test } from '@nestjs/testing';
-import { Prisma } from '@prisma/client';
 import { TeamsService } from './teams.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { EmailService } from '../auth/email.service';
 import { UserRole } from '@gdg/types';
 
 describe('TeamsService concurrency and authorization', () => {
   let service: TeamsService;
-  let tx: {
-    event: { findUnique: jest.Mock };
-    team: { findUnique: jest.Mock; count: jest.Mock; create: jest.Mock };
-    teamMember: { findFirst: jest.Mock; create: jest.Mock };
-    teamInvitation: { findUnique: jest.Mock; update: jest.Mock };
-    $executeRaw: jest.Mock;
-  };
-  let prisma: {
-    $transaction: jest.Mock;
-    event: { findUnique: jest.Mock };
-    teamInvitation: { findUnique: jest.Mock };
-  };
+  let mockTx: jest.Mock;
+  let mockSql: jest.Mock;
+  let db: { sql: jest.Mock; withTransaction: jest.Mock };
 
   beforeEach(async () => {
-    tx = {
-      event: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: 'event-1',
-          minTeamSize: 1,
-          maxTeamSize: 3,
-          capacity: 1,
-          capacityType: 'TEAMS',
-          status: 'PUBLISHED'
-        })
-      },
-      team: {
-        findUnique: jest
-          .fn()
-          .mockImplementation((args: { where: { id?: string } }) =>
-            Promise.resolve(args.where.id ? { id: 'team-1', members: [] } : null)
-          ),
-        count: jest.fn().mockResolvedValue(0),
-        create: jest.fn().mockResolvedValue({ id: 'team-1' })
-      },
-      teamMember: {
-        findFirst: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockResolvedValue({ id: 'member-1' })
-      },
-      teamInvitation: {
-        findUnique: jest.fn(),
-        update: jest.fn().mockResolvedValue({})
-      },
-      $executeRaw: jest.fn().mockResolvedValue(1)
-    };
-    const email = { sendTeamInvitation: jest.fn().mockResolvedValue(undefined) };
-    prisma = {
-      $transaction: jest
-        .fn()
-        .mockImplementation(async (callback: (client: unknown) => unknown) => callback(tx)),
-      event: { findUnique: jest.fn() },
-      teamInvitation: { findUnique: jest.fn() }
+    mockTx = jest.fn().mockResolvedValue([]);
+    mockSql = jest.fn().mockResolvedValue([]);
+    db = {
+      sql: mockSql,
+      withTransaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(mockTx))
     };
 
     const module = await Test.createTestingModule({
       providers: [
         TeamsService,
-        { provide: PrismaService, useValue: prisma },
-        { provide: EmailService, useValue: email }
+        { provide: PostgresService, useValue: db },
+        { provide: EmailService, useValue: { sendTeamInvitation: jest.fn().mockResolvedValue(undefined) } }
       ]
     }).compile();
     service = module.get(TeamsService);
   });
 
-  it('checks team capacity inside the locked serializable transaction', async () => {
-    await service.create({ eventId: 'event-1', name: 'Team One' }, 'user-1');
+  it('checks team capacity inside the locked transaction', async () => {
+    mockTx
+      .mockResolvedValueOnce([
+        { id: 'event-1', minTeamSize: 1, maxTeamSize: 3, capacity: 1, capacityType: 'TEAMS' }
+      ])
+      .mockResolvedValueOnce([]) // advisory lock
+      .mockResolvedValueOnce([]) // name check
+      .mockResolvedValueOnce([]) // user team check
+      .mockResolvedValueOnce([{ count: 0 }]) // team capacity count
+      .mockResolvedValueOnce([{ id: 'team-1', name: 'Team One' }]) // insert team
+      .mockResolvedValueOnce([]) // insert member
+      .mockResolvedValueOnce([]); // loadTeamMembers
 
-    expect(prisma.$transaction).toHaveBeenCalledWith(
-      expect.any(Function),
-      expect.objectContaining({
-        isolationLevel: (Prisma as any)?.TransactionIsolationLevel?.Serializable ?? 'Serializable'
-      })
-    );
-    expect(tx.$executeRaw).toHaveBeenCalled();
-    expect(tx.team.count).toHaveBeenCalledWith({ where: { eventId: 'event-1' } });
+    const result = await service.create({ eventId: 'event-1', name: 'Team One' }, 'user-1');
+
+    expect(result.id).toBe('team-1');
+    expect(db.withTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTx).toHaveBeenCalledTimes(8);
   });
 
   it('rejects team creation at capacity without creating a team', async () => {
-    tx.team.count.mockResolvedValue(1);
+    mockTx
+      .mockResolvedValueOnce([
+        { id: 'event-1', minTeamSize: 1, maxTeamSize: 3, capacity: 1, capacityType: 'TEAMS' }
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ count: 1 }]);
 
     await expect(
       service.create({ eventId: 'event-1', name: 'Team Two' }, 'user-2')
     ).rejects.toThrow('Maximum team capacity');
-    expect(tx.team.create).not.toHaveBeenCalled();
+    expect(mockTx).toHaveBeenCalledTimes(5);
   });
 
   it('rechecks invitation membership and size after taking the team lock', async () => {
-    const invitation = {
-      id: 'invitation-1',
-      teamId: 'team-1',
-      recipientId: 'user-2',
-      status: 'PENDING',
-      expiresAt: new Date(Date.now() + 60_000),
-      team: { event: { id: 'event-1', maxTeamSize: 3 }, members: [] }
-    };
-    prisma.teamInvitation.findUnique.mockResolvedValue(invitation);
-    tx.teamInvitation.findUnique.mockResolvedValue(invitation);
-    tx.team.findUnique.mockResolvedValue({ id: 'team-1', members: [] });
+    mockTx
+      .mockResolvedValueOnce([
+        {
+          id: 'invitation-1',
+          teamId: 'team-1',
+          recipientId: 'user-2',
+          status: 'PENDING',
+          expiresAt: new Date(Date.now() + 60_000),
+          eventId: 'event-1',
+          maxTeamSize: 3
+        }
+      ])
+      .mockResolvedValueOnce([]) // advisory lock
+      .mockResolvedValueOnce([]) // existingMembership
+      .mockResolvedValueOnce([{ count: 1 }]) // member count
+      .mockResolvedValueOnce([]) // update invitation ACCEPTED
+      .mockResolvedValueOnce([]) // insert team member
+      .mockResolvedValueOnce([{ id: 'team-1', name: 'Team One' }]) // select team
+      .mockResolvedValueOnce([]); // loadTeamMembers
 
-    await service.respondToInvitation('invitation-1', 'user-2', true);
+    const result = await service.respondToInvitation('invitation-1', 'user-2', true);
 
-    expect(tx.$executeRaw).toHaveBeenCalled();
-    expect(tx.teamInvitation.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: 'ACCEPTED' }) })
-    );
-    expect(tx.teamMember.create).toHaveBeenCalled();
+    expect(result.id).toBe('team-1');
+    expect(mockTx).toHaveBeenCalledTimes(8);
   });
 
   it('requires event ownership for event team listings', async () => {
-    prisma.event.findUnique.mockResolvedValue({ organizerId: 'organizer-1' });
+    mockSql.mockResolvedValueOnce([{ organizerId: 'organizer-1' }]);
 
     await expect(
       service.findByEvent('event-1', 'other-user', UserRole.PARTICIPANT)

@@ -67,6 +67,29 @@ export class CreateEventDto {
   @IsOptional()
   @Type(() => Date)
   @IsDate()
+  startDate?: Date;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  endDate?: Date;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  venueText?: string;
+
+  @IsOptional()
+  @IsString()
+  categoryId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  waitlistEnabled?: boolean;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
   registrationOpenAt?: Date;
 
   @IsOptional()
@@ -82,16 +105,6 @@ export class CreateEventDto {
   @IsOptional()
   @IsEnum(EventCapacityType)
   capacityType?: EventCapacityType;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  fee?: number;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(10)
-  currency?: string;
 
   @IsOptional()
   @IsBoolean()

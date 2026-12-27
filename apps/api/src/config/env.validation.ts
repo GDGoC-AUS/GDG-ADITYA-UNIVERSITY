@@ -24,9 +24,33 @@ export class EnvironmentVariables {
   @IsOptional()
   DIRECT_URL?: string;
 
+  @IsNumber()
+  @IsOptional()
+  DB_POOL_MAX?: number = 10;
+
+  @IsNumber()
+  @IsOptional()
+  DB_IDLE_TIMEOUT_SEC?: number = 20;
+
+  @IsNumber()
+  @IsOptional()
+  DB_IDLE_TIMEOUT_SECONDS?: number;
+
+  @IsNumber()
+  @IsOptional()
+  DB_CONNECT_TIMEOUT_SEC?: number = 10;
+
+  @IsNumber()
+  @IsOptional()
+  DB_CONNECT_TIMEOUT_SECONDS?: number;
+
   @IsString()
   @IsOptional()
-  REDIS_URL?: string;
+  DB_SSL?: string;
+
+  @IsString()
+  @IsOptional()
+  DB_PREPARE?: string;
 
   @IsString()
   @IsOptional()
@@ -34,11 +58,27 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  NEXT_PUBLIC_SUPABASE_URL?: string;
+  SESSION_COOKIE_NAME?: string = 'gdg_session';
+
+  @IsNumber()
+  @IsOptional()
+  SESSION_TTL_HOURS?: number = 24;
 
   @IsString()
   @IsOptional()
-  NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
+  COOKIE_SECURE?: string;
+
+  @IsString()
+  @IsOptional()
+  REQUIRE_ADMIN_OTP?: string;
+
+  @IsString()
+  @IsOptional()
+  SUPABASE_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  NEXT_PUBLIC_SUPABASE_URL?: string;
 
   @IsString()
   @IsOptional()
@@ -46,7 +86,51 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
+  SUPABASE_PUBLIC_BUCKET?: string = 'event-media';
+
+  @IsString()
+  @IsOptional()
+  SUPABASE_PRIVATE_BUCKET?: string = 'user-private';
+
+  @IsString()
+  @IsOptional()
+  S3_ENDPOINT?: string;
+
+  @IsString()
+  @IsOptional()
+  S3_REGION?: string = 'ap-southeast-2';
+
+  @IsString()
+  @IsOptional()
+  S3_ACCESS_KEY_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  S3_SECRET_ACCESS_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  S3_PUBLIC_BASE_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  IMAGEKIT_PUBLIC_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  IMAGEKIT_PRIVATE_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  IMAGEKIT_URL_ENDPOINT?: string;
+
+  @IsString()
+  @IsOptional()
   RESEND_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  RESEND_WEBHOOK_SECRET?: string;
 
   @IsString()
   @IsOptional()
@@ -54,23 +138,27 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  CASHFREE_APP_ID?: string;
+  EMAIL_REPLY_TO?: string;
 
   @IsString()
   @IsOptional()
-  CASHFREE_SECRET_KEY?: string;
+  SUPPORT_EMAIL?: string;
 
   @IsString()
   @IsOptional()
-  CASHFREE_API_VERSION?: string = '2023-08-01';
+  ADMIN_EMAIL?: string;
 
   @IsString()
   @IsOptional()
-  CASHFREE_ENV?: string = 'TEST';
+  ADMIN_CONTACT_EMAIL?: string;
 
   @IsString()
   @IsOptional()
-  PAYMENT_WEBHOOK_SECRET?: string;
+  NEXT_PUBLIC_SITE_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  ENABLE_SWAGGER?: string;
 }
 
 export function validate(config: Record<string, unknown>) {
@@ -82,5 +170,33 @@ export function validate(config: Record<string, unknown>) {
   if (errors.length > 0) {
     throw new Error(`Environment validation failed: ${errors.toString()}`);
   }
+
+  if (validatedConfig.DATABASE_URL) {
+    let parsed: URL;
+    try {
+      parsed = new URL(validatedConfig.DATABASE_URL);
+    } catch {
+      throw new Error('Environment validation failed: DATABASE_URL must be a valid PostgreSQL URL.');
+    }
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      throw new Error(
+        'Environment validation failed: DATABASE_URL must use postgres:// or postgresql://.'
+      );
+    }
+    if (
+      validatedConfig.NODE_ENV === Environment.Production &&
+      (validatedConfig.DB_SSL || '').trim().toLowerCase() === 'disable' &&
+      parsed.hostname !== 'localhost' &&
+      parsed.hostname !== '127.0.0.1' &&
+      parsed.hostname !== '::1'
+    ) {
+      throw new Error(
+        'Environment validation failed: DB_SSL cannot be disabled for hosted PostgreSQL in production.'
+      );
+    }
+  } else if (validatedConfig.NODE_ENV === Environment.Production) {
+    throw new Error('Environment validation failed: DATABASE_URL is required in production.');
+  }
+
   return validatedConfig;
 }

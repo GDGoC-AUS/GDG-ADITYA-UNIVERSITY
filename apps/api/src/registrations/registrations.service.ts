@@ -7,11 +7,19 @@ import {
   Optional,
   Logger
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
-import { CreateRegistrationDto } from './dto/create-registration.dto';
-import { EventStatus, RegistrationStatus, TicketStatus, UserRole } from '@gdg/types';
-import { NotificationCategory } from '@prisma/client';
-import { FinalizeRegistrationFileDto } from './dto/create-registration.dto';
+import { PostgresService, PostgresTransaction } from '../database/postgres.service';
+import { isPostgresError } from '../database/postgres.errors';
+import {
+  CreateRegistrationDto,
+  FinalizeRegistrationFileDto
+} from './dto/create-registration.dto';
+import {
+  EventStatus,
+  NotificationCategory,
+  RegistrationStatus,
+  TicketStatus,
+  UserRole
+} from '@gdg/types';
 import { EmailService } from '../auth/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import ExcelJS from 'exceljs';
@@ -32,56 +40,46 @@ export class RegistrationsService {
   private readonly logger = new Logger(RegistrationsService.name);
 
   constructor(
-    private prisma: PrismaService,
-    private emailService: EmailService,
+    private readonly db: PostgresService,
+    private readonly emailService: EmailService,
     @Optional() private readonly notificationsService?: NotificationsService
   ) {}
 
   private async generateRegistrationNumber(
     eventId: string,
-    client: any = this.prisma
+    tx: PostgresTransaction
   ): Promise<string> {
-    const event = await client.event.findUnique({
-      where: { id: eventId },
-      select: { slug: true }
-    });
-    const prefix = event?.slug.substring(0, 8).toUpperCase() || 'REG';
-    // Keep the public PREFIX-000001 format while serializing the allocation
-    // across transactions that can otherwise observe the same next number.
-    await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
-    const rows = await client.$queryRaw<Array<{ nextNumber: bigint }>>`
+    const eventRows = await tx<Array<{ slug: string }>>`
+      SELECT slug FROM events WHERE id = ${eventId} LIMIT 1
+    `;
+    const prefix = eventRows[0]?.slug.substring(0, 8).toUpperCase() || 'REG';
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
+    const rows = await tx<Array<{ nextNumber: bigint | string | number }>>`
       SELECT COALESCE(MAX(CAST(SUBSTRING(registration_number FROM '-([0-9]+)$') AS BIGINT)), 0) + 1 AS "nextNumber"
       FROM registrations
       WHERE registration_number ~ ${`^${prefix}-[0-9]+$`}
     `;
-    const nextNumber = rows[0]?.nextNumber ?? 1n;
+    const nextNumber = BigInt(rows[0]?.nextNumber ?? 1);
     return `${prefix}-${nextNumber.toString().padStart(6, '0')}`;
   }
 
-  /**
-   * Validate registration is open
-   */
-  private validateRegistrationOpen(event: any): void {
+  private validateRegistrationOpen(event: {
+    status: string;
+    registrationOpenAt: Date | null;
+    registrationCloseAt: Date | null;
+  }): void {
     const now = new Date();
-
-    // Check event status
     if (event.status !== EventStatus.REGISTRATION_OPEN && event.status !== EventStatus.PUBLISHED) {
       throw new BadRequestException('Registration is not open for this event');
     }
-
-    // Check registration window
-    if (event.registrationOpenAt && event.registrationOpenAt > now) {
+    if (event.registrationOpenAt && new Date(event.registrationOpenAt) > now) {
       throw new BadRequestException('Registration has not opened yet');
     }
-
-    if (event.registrationCloseAt && event.registrationCloseAt < now) {
+    if (event.registrationCloseAt && new Date(event.registrationCloseAt) < now) {
       throw new BadRequestException('Registration has closed');
     }
   }
 
-  /**
-   * Validate form answers
-   */
   private validateAnswers(
     fields: RegistrationFieldForValidation[],
     answers: RegistrationAnswerInput[]
@@ -119,9 +117,7 @@ export class RegistrationsService {
       if (field.isRequired && isBlank && field.fieldType !== 'FILE_UPLOAD') {
         throw new BadRequestException(`Required field "${field.label}" is missing`);
       }
-      if (isBlank) {
-        continue;
-      }
+      if (isBlank) continue;
 
       const options = Array.isArray(field.options)
         ? field.options.filter((option: any): option is string => typeof option === 'string')
@@ -145,18 +141,14 @@ export class RegistrationsService {
       if (field.fieldType === 'TEXT' || field.fieldType === 'NUMBER') {
         const rules = this.getValidationRules(field.validationRules);
         if (rules.min !== undefined) {
-          const meetsMinimum =
+          const ok =
             field.fieldType === 'NUMBER' ? Number(value) >= rules.min : value.length >= rules.min;
-          if (!meetsMinimum) {
-            throw new BadRequestException(`Field "${field.label}" is below the minimum`);
-          }
+          if (!ok) throw new BadRequestException(`Field "${field.label}" is below the minimum`);
         }
         if (rules.max !== undefined) {
-          const meetsMaximum =
+          const ok =
             field.fieldType === 'NUMBER' ? Number(value) <= rules.max : value.length <= rules.max;
-          if (!meetsMaximum) {
-            throw new BadRequestException(`Field "${field.label}" exceeds the maximum`);
-          }
+          if (!ok) throw new BadRequestException(`Field "${field.label}" exceeds the maximum`);
         }
         if (rules.pattern !== undefined) {
           if (!this.isSafePattern(rules.pattern)) {
@@ -167,8 +159,7 @@ export class RegistrationsService {
           }
           let matches = false;
           try {
-            const safeValue = value.slice(0, 2000);
-            matches = new RegExp(rules.pattern).test(safeValue);
+            matches = new RegExp(rules.pattern).test(value.slice(0, 2000));
           } catch {
             throw new BadRequestException(`Field "${field.label}" has invalid validation rules`);
           }
@@ -192,9 +183,7 @@ export class RegistrationsService {
     max?: number;
     pattern?: string;
   } {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return {};
-    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
     const rules = value as { min?: unknown; max?: unknown; pattern?: unknown };
     return {
       ...(typeof rules.min === 'number' && Number.isFinite(rules.min) ? { min: rules.min } : {}),
@@ -204,16 +193,9 @@ export class RegistrationsService {
   }
 
   private isSafePattern(pattern: string): boolean {
-    if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) {
-      return false;
-    }
-    if (/(\([^)]*[+*][^)]*\))[+*]/.test(pattern)) {
-      return false;
-    }
-    const quantifierCount = (pattern.match(/[+*{]/g) || []).length;
-    if (quantifierCount > 10) {
-      return false;
-    }
+    if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) return false;
+    if (/(\([^)]*[+*][^)]*\))[+*]/.test(pattern)) return false;
+    if ((pattern.match(/[+*{]/g) || []).length > 10) return false;
     try {
       void new RegExp(pattern);
     } catch {
@@ -223,171 +205,166 @@ export class RegistrationsService {
   }
 
   private isRetryableTransactionError(error: unknown): boolean {
-    const e = error as { code?: string; name?: string };
-    return Boolean(e && (e.code === 'P2034' || e.code === 'P2002'));
+    return isPostgresError(error) && ['23505', '40001', '40P01'].includes(error.code ?? '');
   }
 
-  /**
-   * Create registration with capacity check (transaction-safe)
-   */
   async create(dto: CreateRegistrationDto, userId: string): Promise<any> {
     let registration: { event: { title: string }; registrationNumber: string | null } | null = null;
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
-        registration = await this.prisma.$transaction(
-          async (tx: any) => {
-            // Fetch event with lock
-            const event = await tx.event.findUnique({
-              where: { id: dto.eventId },
-              include: {
-                registrationForm: {
-                  include: {
-                    fields: true
-                  }
-                }
-              }
-            });
+        registration = await this.db.withTransaction(async (tx) => {
+          const eventRows = await tx<
+            Array<{
+              id: string;
+              title: string;
+              slug: string;
+              eventType: string;
+              mode: string;
+              status: string;
+              capacity: number | null;
+              capacityType: string;
+              maxTeamSize: number | null;
+              registrationOpenAt: Date | null;
+              registrationCloseAt: Date | null;
+            }>
+          >`
+            SELECT
+              id, title, slug, event_type AS "eventType", mode, status,
+              capacity, capacity_type AS "capacityType", max_team_size AS "maxTeamSize",
+              registration_open_at AS "registrationOpenAt", registration_close_at AS "registrationCloseAt"
+            FROM events
+            WHERE id = ${dto.eventId}
+            LIMIT 1
+          `;
+          const event = eventRows[0];
+          if (!event) throw new NotFoundException('Event not found');
 
-            if (!event) {
-              throw new NotFoundException('Event not found');
-            }
+          this.validateRegistrationOpen(event);
+          await tx`SELECT pg_advisory_xact_lock(hashtext(${`registration-capacity:${dto.eventId}`}))`;
 
-            // Validate registration is open
-            this.validateRegistrationOpen(event);
-
-            // Serialize all capacity decisions for this event before counting.
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`registration-capacity:${dto.eventId}`}))`;
-
-            // Check if user already registered
-            const existingReg = await tx.registration.findUnique({
-              where: {
-                eventId_userId: {
-                  eventId: dto.eventId,
-                  userId
-                }
-              }
-            });
-
-            if (existingReg) {
-              throw new ConflictException('You are already registered for this event');
-            }
-
-            // Check capacity based on type
-            if (event.capacity) {
-              if (event.capacityType === 'PARTICIPANTS') {
-                const confirmedCount = await tx.registration.count({
-                  where: {
-                    eventId: dto.eventId,
-                    status: { in: [RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING] }
-                  }
-                });
-
-                if (confirmedCount >= event.capacity) {
-                  throw new BadRequestException('Event has reached maximum capacity');
-                }
-              } else if (event.capacityType === 'TEAMS' && dto.teamId) {
-                const teamCount = await tx.team.count({
-                  where: {
-                    eventId: dto.eventId
-                  }
-                });
-
-                if (teamCount >= event.capacity) {
-                  throw new BadRequestException('Event has reached maximum team capacity');
-                }
-              }
-            }
-
-            // Validate team if provided
-            if (dto.teamId) {
-              const team = await tx.team.findUnique({
-                where: { id: dto.teamId },
-                include: {
-                  members: true
-                }
-              });
-
-              if (!team || team.eventId !== dto.eventId) {
-                throw new BadRequestException('Invalid team for this event');
-              }
-
-              // Check if user is a member
-              const isMember = team.members.some((m: any) => m.userId === userId);
-              if (!isMember) {
-                throw new BadRequestException('You are not a member of this team');
-              }
-
-              // Check max team size
-              if (event.maxTeamSize) {
-                const teamRegistrations = await tx.registration.count({
-                  where: {
-                    teamId: dto.teamId,
-                    status: { in: [RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING] }
-                  }
-                });
-
-                if (teamRegistrations >= event.maxTeamSize) {
-                  throw new BadRequestException('Team has reached maximum size');
-                }
-              }
-            }
-
-            // Validate form answers
-            this.validateAnswers(event.registrationForm?.fields ?? [], dto.answers);
-
-            // Generate registration number
-            const registrationNumber = await this.generateRegistrationNumber(dto.eventId, tx);
-
-            // Create registration
-            const registration = await tx.registration.create({
-              data: {
-                eventId: dto.eventId,
-                userId,
-                teamId: dto.teamId,
-                status: event.fee ? RegistrationStatus.PENDING : RegistrationStatus.CONFIRMED,
-                registrationNumber,
-                confirmedAt: event.fee ? null : new Date()
-              }
-            });
-
-            // Save answers
-            if (dto.answers.length > 0) {
-              await tx.registrationAnswer.createMany({
-                data: dto.answers.map((answer: any) => ({
-                  registrationId: registration.id,
-                  fieldId: answer.fieldId,
-                  value: answer.value
-                }))
-              });
-            }
-
-            const result = await tx.registration.findUnique({
-              where: { id: registration.id },
-              include: {
-                event: {
-                  select: {
-                    id: true,
-                    title: true,
-                    slug: true,
-                    eventType: true,
-                    mode: true
-                  }
-                },
-                team: true,
-                answers: {
-                  include: {
-                    field: true
-                  }
-                }
-              }
-            });
-            return result;
-          },
-          {
-            isolationLevel: 'Serializable' as unknown as never,
-            timeout: 10000
+          const existingReg = await tx`
+            SELECT id FROM registrations WHERE event_id = ${dto.eventId} AND user_id = ${userId} LIMIT 1
+          `;
+          if (existingReg.length > 0) {
+            throw new ConflictException('You are already registered for this event');
           }
-        );
+
+          if (event.capacity) {
+            if (event.capacityType === 'PARTICIPANTS') {
+              const countRows = await tx<Array<{ count: number }>>`
+                SELECT COUNT(*)::int AS count FROM registrations
+                WHERE event_id = ${dto.eventId}
+                  AND status::text = ANY(${[RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING]})
+              `;
+              if ((countRows[0]?.count ?? 0) >= event.capacity) {
+                throw new BadRequestException('Event has reached maximum capacity');
+              }
+            } else if (event.capacityType === 'TEAMS' && dto.teamId) {
+              const countRows = await tx<Array<{ count: number }>>`
+                SELECT COUNT(*)::int AS count FROM teams WHERE event_id = ${dto.eventId}
+              `;
+              if ((countRows[0]?.count ?? 0) >= event.capacity) {
+                throw new BadRequestException('Event has reached maximum team capacity');
+              }
+            }
+          }
+
+          let teamObj: Record<string, unknown> | null = null;
+          if (dto.teamId) {
+            const teamRows = await tx<Array<{ id: string; eventId: string; name: string }>>`
+              SELECT id, event_id AS "eventId", name FROM teams WHERE id = ${dto.teamId} LIMIT 1
+            `;
+            const team = teamRows[0];
+            if (!team || team.eventId !== dto.eventId) {
+              throw new BadRequestException('Invalid team for this event');
+            }
+            const memberRows = await tx`
+              SELECT id FROM team_members WHERE team_id = ${dto.teamId} AND user_id = ${userId} LIMIT 1
+            `;
+            if (memberRows.length === 0) {
+              throw new BadRequestException('You are not a member of this team');
+            }
+            if (event.maxTeamSize) {
+              const countRows = await tx<Array<{ count: number }>>`
+                SELECT COUNT(*)::int AS count FROM registrations
+                WHERE team_id = ${dto.teamId}
+                  AND status::text = ANY(${[RegistrationStatus.CONFIRMED, RegistrationStatus.PENDING]})
+              `;
+              if ((countRows[0]?.count ?? 0) >= event.maxTeamSize) {
+                throw new BadRequestException('Team has reached maximum size');
+              }
+            }
+            teamObj = team;
+          }
+
+          const fields = await tx<RegistrationFieldForValidation[]>`
+            SELECT rf.id, rf.label, rf.field_type AS "fieldType", rf.is_required AS "isRequired",
+                   rf.options, rf.validation_rules AS "validationRules"
+            FROM registration_fields rf
+            JOIN registration_forms form ON form.id = rf.form_id
+            WHERE form.event_id = ${dto.eventId}
+            ORDER BY rf.sort_order ASC
+          `;
+
+          this.validateAnswers(fields, dto.answers);
+          const registrationNumber = await this.generateRegistrationNumber(dto.eventId, tx);
+
+          const [created] = await tx<Record<string, unknown>[]>`
+            INSERT INTO registrations (
+              id, event_id, user_id, team_id, status, registration_number, confirmed_at, created_at, updated_at
+            )
+            VALUES (
+              gen_random_uuid(),
+              ${dto.eventId},
+              ${userId},
+              ${dto.teamId ?? null},
+              ${RegistrationStatus.CONFIRMED},
+              ${registrationNumber},
+              NOW(),
+              NOW(),
+              NOW()
+            )
+            RETURNING
+              id, event_id AS "eventId", user_id AS "userId", team_id AS "teamId",
+              status, registration_number AS "registrationNumber",
+              confirmed_at AS "confirmedAt", created_at AS "createdAt", updated_at AS "updatedAt"
+          `;
+
+          const savedAnswers = [];
+          for (const answer of dto.answers) {
+            const [ans] = await tx<Record<string, unknown>[]>`
+              INSERT INTO registration_answers (
+                id, registration_id, field_id, value, created_at, updated_at
+              )
+              VALUES (
+                gen_random_uuid(),
+                ${String(created.id)},
+                ${answer.fieldId},
+                ${answer.value ?? null},
+                NOW(),
+                NOW()
+              )
+              RETURNING id, registration_id AS "registrationId", field_id AS "fieldId", value
+            `;
+            savedAnswers.push({
+              ...ans,
+              field: fields.find((f) => f.id === answer.fieldId) ?? null
+            });
+          }
+
+          return {
+            ...created,
+            event: {
+              id: event.id,
+              title: event.title,
+              slug: event.slug,
+              eventType: event.eventType,
+              mode: event.mode
+            },
+            team: teamObj,
+            answers: savedAnswers
+          } as unknown as { event: { title: string }; registrationNumber: string | null };
+        });
         break;
       } catch (error) {
         if (!this.isRetryableTransactionError(error) || attempt === 3) {
@@ -398,14 +375,13 @@ export class RegistrationsService {
     }
 
     if (registration) {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { email: true, name: true }
-      });
-      if (user) {
+      const userRows = await this.db.sql<Array<{ email: string; name: string }>>`
+        SELECT email, name FROM users WHERE id = ${userId} LIMIT 1
+      `;
+      if (userRows[0]) {
         await this.emailService.sendRegistrationConfirmation(
-          user.email,
-          user.name,
+          userRows[0].email,
+          userRows[0].name,
           registration.event.title,
           registration.registrationNumber || ''
         );
@@ -433,17 +409,24 @@ export class RegistrationsService {
     fieldId: string,
     userId: string
   ): Promise<void> {
-    const registration = await this.prisma.registration.findUnique({
-      where: { id: registrationId },
-      include: { event: { include: { registrationForm: { include: { fields: true } } } } }
-    });
-    if (!registration || registration.userId !== userId)
+    const rows = await this.db.sql<Array<{ userId: string | null; eventId: string }>>`
+      SELECT user_id AS "userId", event_id AS "eventId"
+      FROM registrations WHERE id = ${registrationId} LIMIT 1
+    `;
+    const reg = rows[0];
+    if (!reg || reg.userId !== userId) {
       throw new ForbiddenException('You do not have permission to upload this file');
-    const field = registration.event.registrationForm?.fields.find(
-      (item: any) => item.id === fieldId
-    );
-    if (!field || field.fieldType !== 'FILE_UPLOAD')
+    }
+    const fieldRows = await this.db.sql<Array<{ fieldType: string }>>`
+      SELECT rf.field_type AS "fieldType"
+      FROM registration_fields rf
+      JOIN registration_forms form ON form.id = rf.form_id
+      WHERE form.event_id = ${reg.eventId} AND rf.id = ${fieldId}
+      LIMIT 1
+    `;
+    if (!fieldRows[0] || fieldRows[0].fieldType !== 'FILE_UPLOAD') {
       throw new BadRequestException('This is not a file upload field');
+    }
   }
 
   async finalizeFile(
@@ -466,291 +449,328 @@ export class RegistrationsService {
     ) {
       throw new BadRequestException('Invalid storage path');
     }
-    const existing = await this.prisma.registrationFile.findFirst({
-      where: { registrationId, fieldId: dto.fieldId }
-    });
-    const data = {
-      storagePath: dto.storagePath,
-      originalFilename: dto.originalFilename,
-      mimeType: dto.mimeType,
-      fileSize: dto.fileSize
-    };
-    return existing
-      ? this.prisma.registrationFile.update({ where: { id: existing.id }, data })
-      : this.prisma.registrationFile.create({
-          data: { registrationId, fieldId: dto.fieldId, ...data }
-        });
-  }
 
-  /**
-   * Get user's registrations
-   */
-  async findByUser(userId: string): Promise<any[]> {
-    return this.prisma.registration.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        event: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            eventType: true,
-            status: true,
-            mode: true,
-            coverImage: true,
-            fee: true,
-            currency: true,
-            registrationOpenAt: true,
-            registrationCloseAt: true
-          }
-        },
-        payments: {
-          select: {
-            id: true,
-            status: true,
-            amount: true,
-            currency: true,
-            gatewayOrderId: true,
-            paidAt: true
-          },
-          orderBy: { createdAt: 'desc' }
-        },
-        tickets: {
-          select: {
-            id: true,
-            ticketNumber: true,
-            status: true,
-            issuedAt: true
-          }
-        },
-        team: {
-          include: {
-            members: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    name: true,
-                    email: true
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    });
-  }
-
-  /**
-   * Get registrations for an event (management)
-   */
-  async findByEvent(eventId: string, userId: string, userRole: UserRole): Promise<any[]> {
-    // Check authorization
-    const event = await this.prisma.event.findUnique({
-      where: { id: eventId },
-      select: { id: true, organizerId: true }
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
+    const existing = await this.db.sql<Array<{ id: string }>>`
+      SELECT id FROM registration_files
+      WHERE registration_id = ${registrationId} AND field_id = ${dto.fieldId}
+      LIMIT 1
+    `;
+    if (existing[0]) {
+      const [updated] = await this.db.sql`
+        UPDATE registration_files
+        SET storage_path = ${dto.storagePath}, original_filename = ${dto.originalFilename},
+            mime_type = ${dto.mimeType}, file_size = ${dto.fileSize}
+        WHERE id = ${existing[0].id}
+        RETURNING id, registration_id AS "registrationId", field_id AS "fieldId",
+                  storage_path AS "storagePath", original_filename AS "originalFilename",
+                  mime_type AS "mimeType", file_size AS "fileSize", created_at AS "createdAt"
+      `;
+      return updated;
     }
 
-    if (userRole !== UserRole.ADMIN && event.organizerId !== userId) {
+    const [created] = await this.db.sql`
+      INSERT INTO registration_files (
+        id, registration_id, field_id, storage_path, original_filename, mime_type, file_size, created_at
+      )
+      VALUES (
+        gen_random_uuid(), ${registrationId}, ${dto.fieldId}, ${dto.storagePath},
+        ${dto.originalFilename}, ${dto.mimeType}, ${dto.fileSize}, NOW()
+      )
+      RETURNING id, registration_id AS "registrationId", field_id AS "fieldId",
+                storage_path AS "storagePath", original_filename AS "originalFilename",
+                mime_type AS "mimeType", file_size AS "fileSize", created_at AS "createdAt"
+    `;
+    return created;
+  }
+
+  async findByUser(userId: string): Promise<any[]> {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        r.id, r.status, r.registration_number AS "registrationNumber", r.notes,
+        r.confirmed_at AS "confirmedAt", r.cancelled_at AS "cancelledAt",
+        r.created_at AS "createdAt", r.updated_at AS "updatedAt",
+        r.event_id AS "eventId", r.user_id AS "userId", r.team_id AS "teamId",
+        e.title AS "event__title", e.slug AS "event__slug", e.event_type AS "event__eventType",
+        e.status AS "event__status", e.mode AS "event__mode", e.cover_image AS "event__coverImage",
+        e.registration_open_at AS "event__registrationOpenAt",
+        e.registration_close_at AS "event__registrationCloseAt",
+        t.name AS "team__name"
+      FROM registrations r
+      JOIN events e ON e.id = r.event_id
+      LEFT JOIN teams t ON t.id = r.team_id
+      WHERE r.user_id = ${userId}
+      ORDER BY r.created_at DESC
+    `;
+
+    const regIds = rows.map((r) => String(r.id));
+    const tickets =
+      regIds.length > 0
+        ? await this.db.sql<Array<{ registrationId: string; [key: string]: unknown }>>`
+            SELECT id, ticket_number AS "ticketNumber", status, issued_at AS "issuedAt",
+                   registration_id AS "registrationId"
+            FROM tickets WHERE registration_id = ANY(${regIds})
+          `
+        : [];
+    const ticketsByReg = new Map<string, unknown[]>();
+    for (const tk of tickets) {
+      const list = ticketsByReg.get(tk.registrationId) ?? [];
+      list.push(tk);
+      ticketsByReg.set(tk.registrationId, list);
+    }
+
+    return rows.map((r) => ({
+      id: r.id,
+      status: r.status,
+      registrationNumber: r.registrationNumber,
+      notes: r.notes,
+      confirmedAt: r.confirmedAt,
+      cancelledAt: r.cancelledAt,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      eventId: r.eventId,
+      userId: r.userId,
+      teamId: r.teamId,
+      event: {
+        id: r.eventId,
+        title: r.event__title,
+        slug: r.event__slug,
+        eventType: r.event__eventType,
+        status: r.event__status,
+        mode: r.event__mode,
+        coverImage: r.event__coverImage,
+        registrationOpenAt: r.event__registrationOpenAt,
+        registrationCloseAt: r.event__registrationCloseAt
+      },
+      tickets: ticketsByReg.get(String(r.id)) ?? [],
+      team: r.teamId ? { id: r.teamId, name: r.team__name, members: [] } : null
+    }));
+  }
+
+  async findByEvent(eventId: string, userId: string, userRole: UserRole): Promise<any[]> {
+    const eventRows = await this.db.sql<Array<{ id: string; organizerId: string }>>`
+      SELECT id, organizer_id AS "organizerId" FROM events WHERE id = ${eventId} LIMIT 1
+    `;
+    if (!eventRows[0]) throw new NotFoundException('Event not found');
+    if (userRole !== UserRole.SUPER_ADMIN && eventRows[0].organizerId !== userId) {
       throw new ForbiddenException(
         'You do not have permission to view registrations for this event'
       );
     }
 
-    return this.prisma.registration.findMany({
-      where: { eventId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            college: true
-          }
-        },
-        team: {
-          select: {
-            id: true,
-            name: true
-          }
-        },
-        payments: {
-          select: {
-            id: true,
-            status: true,
-            amount: true,
-            currency: true,
-            gatewayOrderId: true,
-            paidAt: true
-          },
-          orderBy: { createdAt: 'desc' }
-        },
-        tickets: {
-          select: {
-            id: true,
-            ticketNumber: true,
-            status: true,
-            issuedAt: true
-          }
-        },
-        answers: {
-          include: {
-            field: {
-              select: {
-                id: true,
-                label: true,
-                fieldType: true
-              }
-            }
-          }
-        }
-      }
-    });
-  }
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        r.id, r.status, r.registration_number AS "registrationNumber", r.notes,
+        r.confirmed_at AS "confirmedAt", r.cancelled_at AS "cancelledAt",
+        r.created_at AS "createdAt", r.updated_at AS "updatedAt",
+        r.event_id AS "eventId", r.user_id AS "userId", r.team_id AS "teamId",
+        u.name AS "user__name", u.email AS "user__email",
+        u.phone AS "user__phone", u.college AS "user__college",
+        t.name AS "team__name"
+      FROM registrations r
+      LEFT JOIN users u ON u.id = r.user_id
+      LEFT JOIN teams t ON t.id = r.team_id
+      WHERE r.event_id = ${eventId}
+      ORDER BY r.created_at DESC
+    `;
 
-  /**
-   * Get single registration details
-   */
-  async findOne(id: string, userId: string, userRole: UserRole): Promise<any> {
-    const registration = await this.prisma.registration.findUnique({
-      where: { id },
-      include: {
-        event: true,
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            college: true
-          }
-        },
-        team: {
-          include: {
-            members: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    name: true,
-                    email: true
-                  }
-                }
-              }
-            }
-          }
-        },
-        answers: {
-          include: {
-            field: true
-          }
-        }
-      }
-    });
+    const regIds = rows.map((r) => String(r.id));
+    const [tickets, answers] =
+      regIds.length > 0
+        ? await Promise.all([
+            this.db.sql<Array<{ registrationId: string; [key: string]: unknown }>>`
+              SELECT id, ticket_number AS "ticketNumber", status, issued_at AS "issuedAt",
+                     registration_id AS "registrationId"
+              FROM tickets WHERE registration_id = ANY(${regIds})
+            `,
+            this.db.sql<Array<{ registrationId: string; [key: string]: unknown }>>`
+              SELECT ra.id, ra.value, ra.registration_id AS "registrationId", ra.field_id AS "fieldId",
+                     rf.label AS "field__label", rf.field_type AS "field__fieldType"
+              FROM registration_answers ra
+              JOIN registration_fields rf ON rf.id = ra.field_id
+              WHERE ra.registration_id = ANY(${regIds})
+            `
+          ])
+        : [[], []];
 
-    if (!registration) {
-      throw new NotFoundException('Registration not found');
+    const ticketsByReg = new Map<string, unknown[]>();
+    for (const tk of tickets) {
+      const list = ticketsByReg.get(tk.registrationId) ?? [];
+      list.push(tk);
+      ticketsByReg.set(tk.registrationId, list);
     }
 
-    // Authorization: user owns registration OR user manages the event
+    const answersByReg = new Map<string, unknown[]>();
+    for (const ans of answers) {
+      const list = answersByReg.get(ans.registrationId) ?? [];
+      list.push({
+        id: ans.id,
+        value: ans.value,
+        fieldId: ans.fieldId,
+        field: { id: ans.fieldId, label: ans.field__label, fieldType: ans.field__fieldType }
+      });
+      answersByReg.set(ans.registrationId, list);
+    }
+
+    return rows.map((r) => ({
+      id: r.id,
+      status: r.status,
+      registrationNumber: r.registrationNumber,
+      notes: r.notes,
+      confirmedAt: r.confirmedAt,
+      cancelledAt: r.cancelledAt,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      eventId: r.eventId,
+      userId: r.userId,
+      teamId: r.teamId,
+      user: r.userId
+        ? {
+            id: r.userId,
+            name: r.user__name,
+            email: r.user__email,
+            phone: r.user__phone,
+            college: r.user__college
+          }
+        : { id: null, name: '', email: '', phone: '', college: '' },
+      team: r.teamId ? { id: r.teamId, name: r.team__name } : null,
+      tickets: ticketsByReg.get(String(r.id)) ?? [],
+      answers: answersByReg.get(String(r.id)) ?? []
+    }));
+  }
+
+  async findOne(id: string, userId: string, userRole: UserRole): Promise<any> {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        r.id, r.status, r.registration_number AS "registrationNumber", r.notes,
+        r.confirmed_at AS "confirmedAt", r.cancelled_at AS "cancelledAt",
+        r.created_at AS "createdAt", r.updated_at AS "updatedAt",
+        r.event_id AS "eventId", r.user_id AS "userId", r.team_id AS "teamId",
+        e.title AS "event__title", e.slug AS "event__slug", e.organizer_id AS "event__organizerId",
+        e.status AS "event__status",
+        u.name AS "user__name", u.email AS "user__email",
+        u.phone AS "user__phone", u.college AS "user__college"
+      FROM registrations r
+      JOIN events e ON e.id = r.event_id
+      LEFT JOIN users u ON u.id = r.user_id
+      WHERE r.id = ${id}
+      LIMIT 1
+    `;
+    const r = rows[0];
+    if (!r) throw new NotFoundException('Registration not found');
     if (
-      registration.userId !== userId &&
-      userRole !== UserRole.ADMIN &&
-      registration.event.organizerId !== userId
+      r.userId !== userId &&
+      userRole !== UserRole.SUPER_ADMIN &&
+      r.event__organizerId !== userId
     ) {
       throw new ForbiddenException('You do not have permission to view this registration');
     }
 
-    return registration;
+    const answers = await this.db.sql`
+      SELECT ra.id, ra.value, ra.field_id AS "fieldId",
+             rf.label AS "field__label", rf.field_type AS "field__fieldType"
+      FROM registration_answers ra
+      JOIN registration_fields rf ON rf.id = ra.field_id
+      WHERE ra.registration_id = ${id}
+    `;
+
+    return {
+      id: r.id,
+      status: r.status,
+      registrationNumber: r.registrationNumber,
+      notes: r.notes,
+      confirmedAt: r.confirmedAt,
+      cancelledAt: r.cancelledAt,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      eventId: r.eventId,
+      userId: r.userId,
+      teamId: r.teamId,
+      event: {
+        id: r.eventId,
+        title: r.event__title,
+        slug: r.event__slug,
+        organizerId: r.event__organizerId,
+        status: r.event__status
+      },
+      user: r.userId
+        ? {
+            id: r.userId,
+            name: r.user__name,
+            email: r.user__email,
+            phone: r.user__phone,
+            college: r.user__college
+          }
+        : null,
+      answers: answers.map((a) => ({
+        id: a.id,
+        value: a.value,
+        fieldId: a.fieldId,
+        field: { id: a.fieldId, label: a.field__label, fieldType: a.field__fieldType }
+      }))
+    };
   }
 
-  /**
-   * Cancel registration
-   */
   async cancel(id: string, userId: string, userRole: UserRole): Promise<any> {
-    const registration = await this.prisma.registration.findUnique({
-      where: { id },
-      include: {
-        event: {
-          select: {
-            id: true,
-            organizerId: true,
-            status: true
-          }
-        }
-      }
-    });
+    const rows = await this.db.sql<
+      Array<{
+        id: string;
+        userId: string | null;
+        status: string;
+        eventId: string;
+        organizerId: string;
+        eventStatus: string;
+      }>
+    >`
+      SELECT r.id, r.user_id AS "userId", r.status, r.event_id AS "eventId",
+             e.organizer_id AS "organizerId", e.status AS "eventStatus"
+      FROM registrations r
+      JOIN events e ON e.id = r.event_id
+      WHERE r.id = ${id}
+      LIMIT 1
+    `;
+    const registration = rows[0];
+    if (!registration) throw new NotFoundException('Registration not found');
 
-    if (!registration) {
-      throw new NotFoundException('Registration not found');
-    }
-
-    // Authorization: user owns registration OR user manages the event
     if (
       registration.userId !== userId &&
-      userRole !== UserRole.ADMIN &&
-      registration.event.organizerId !== userId
+      userRole !== UserRole.SUPER_ADMIN &&
+      registration.organizerId !== userId
     ) {
       throw new ForbiddenException('You do not have permission to cancel this registration');
     }
-
-    // Check if already cancelled
     if (registration.status === RegistrationStatus.CANCELLED) {
       throw new BadRequestException('Registration is already cancelled');
     }
-
-    // Prevent cancellation if event has started
     if (
-      registration.event.status === EventStatus.ONGOING ||
-      registration.event.status === EventStatus.COMPLETED
+      registration.eventStatus === EventStatus.ONGOING ||
+      registration.eventStatus === EventStatus.COMPLETED
     ) {
       throw new BadRequestException(
         'Cannot cancel registration for an event that has started or completed'
       );
     }
 
-    const updated = await this.prisma.registration.update({
-      where: { id },
-      data: {
-        status: RegistrationStatus.CANCELLED,
-        cancelledAt: new Date()
-      }
+    return this.db.withTransaction(async (tx) => {
+      const [updated] = await tx`
+        UPDATE registrations
+        SET status = ${RegistrationStatus.CANCELLED}, cancelled_at = NOW(), updated_at = NOW()
+        WHERE id = ${id}
+        RETURNING id, event_id AS "eventId", user_id AS "userId", status, cancelled_at AS "cancelledAt", updated_at AS "updatedAt"
+      `;
+      await tx`
+        UPDATE tickets
+        SET status = ${TicketStatus.CANCELLED}, updated_at = NOW()
+        WHERE registration_id = ${id}
+          AND status::text = ANY(${[TicketStatus.ACTIVE, TicketStatus.EXPIRED]})
+      `;
+      return updated;
     });
-
-    if (this.prisma.ticket?.updateMany) {
-      await this.prisma.ticket.updateMany({
-        where: {
-          registrationId: id,
-          status: { in: [TicketStatus.ACTIVE, TicketStatus.EXPIRED] }
-        },
-        data: {
-          status: TicketStatus.CANCELLED
-        }
-      });
-    }
-
-    return updated;
   }
 
-  /**
-   * Export registrations (CSV format)
-   */
   async exportRegistrations(eventId: string, userId: string, userRole: UserRole): Promise<string> {
     const registrations = await this.findByEvent(eventId, userId, userRole);
+    if (registrations.length === 0) return 'No registrations found';
 
-    if (registrations.length === 0) {
-      return 'No registrations found';
-    }
-
-    // Build CSV header
     const headers = [
       'Registration Number',
       'Name',
@@ -761,20 +781,14 @@ export class RegistrationsService {
       'Team',
       'Registered At'
     ];
-
-    // Add custom field headers
     const customFields = new Set<string>();
     registrations.forEach((reg) => {
-      reg.answers.forEach((answer: any) => {
-        customFields.add(answer.field.label);
-      });
+      reg.answers.forEach((answer: any) => customFields.add(answer.field.label));
     });
     headers.push(...Array.from(customFields));
 
-    // Build CSV rows
     const rows = registrations.map((reg) => {
       const answerMap = new Map(reg.answers.map((a: any) => [a.field.label, a.value || '']));
-
       const row = [
         reg.registrationNumber || '',
         reg.user.name || '',
@@ -783,23 +797,13 @@ export class RegistrationsService {
         reg.user.college || '',
         reg.status || '',
         reg.team?.name || '',
-        reg.createdAt.toISOString() || ''
+        new Date(reg.createdAt).toISOString()
       ];
-
-      // Add custom field values
-      customFields.forEach((field) => {
-        row.push(answerMap.get(field) || '');
-      });
-
+      customFields.forEach((field) => row.push(answerMap.get(field) || ''));
       return row;
     });
 
-    // Convert to CSV
-    const csvContent = [headers, ...rows]
-      .map((row) => row.map((cell) => `"${cell}"`).join(','))
-      .join('\n');
-
-    return csvContent;
+    return [headers, ...rows].map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
   }
 
   async exportDocument(
@@ -839,7 +843,7 @@ export class RegistrationsService {
         registration.user.college || '',
         registration.status,
         registration.team?.name || '',
-        registration.createdAt.toISOString(),
+        new Date(registration.createdAt).toISOString(),
         ...customFields.map((field) => answers.get(field) || '')
       ];
     });

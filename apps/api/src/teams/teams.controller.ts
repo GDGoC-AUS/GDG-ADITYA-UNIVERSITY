@@ -42,7 +42,7 @@ export class TeamsController {
    */
   @Get('event/:eventId')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   findByEvent(@Param('eventId') eventId: string, @CurrentUser() user: AuthUser) {
     return this.teamsService.findByEvent(eventId, user.id, user.role);
   }

@@ -6,13 +6,21 @@ import {
   Param,
   Patch,
   Delete,
+  Query,
   UseGuards,
   Header,
   Res
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { RegistrationStatus } from '@gdg/types';
 import { Response } from 'express';
 import { RegistrationsService } from './registrations.service';
 import { RegistrationFormsService } from './registration-forms.service';
+import {
+  CancelPublicRegistrationDto,
+  PublicRegistrationDto,
+  PublicRegistrationsService
+} from './public-registrations.service';
 import { CreateRegistrationDto, FinalizeRegistrationFileDto } from './dto/create-registration.dto';
 import { CreateRegistrationFormDto, UpdateRegistrationFormDto } from './dto/registration-form.dto';
 import { AuthGuard } from '../auth/auth.guard';
@@ -28,8 +36,70 @@ export class RegistrationsController {
   constructor(
     private readonly registrationsService: RegistrationsService,
     private readonly registrationFormsService: RegistrationFormsService,
+    private readonly publicRegistrationsService: PublicRegistrationsService,
     private readonly storageService: StorageService
   ) {}
+
+  /**
+   * Free guest student registration (no account required).
+   */
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  @Post('public')
+  registerPublic(@Body() dto: PublicRegistrationDto) {
+    return this.publicRegistrationsService.register(dto);
+  }
+
+  /**
+   * Self-service guest cancellation using registration number + cancellation token.
+   */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('public/cancel')
+  cancelPublic(@Body() dto: CancelPublicRegistrationDto) {
+    return this.publicRegistrationsService.cancelPublic(dto);
+  }
+
+  /**
+   * Admin cross-event registration search & filter.
+   */
+  @Get('admin')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
+  findAllAdmin(
+    @Query('eventId') eventId?: string,
+    @Query('search') search?: string,
+    @Query('status') status?: RegistrationStatus,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string
+  ) {
+    return this.publicRegistrationsService.findAllAdmin({
+      eventId,
+      search,
+      status,
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined
+    });
+  }
+
+  @Get('admin/export')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="gdg-registrations.csv"')
+  async exportAllAdmin(@Query('eventId') eventId: string | undefined, @Res() res: Response) {
+    const csv = await this.publicRegistrationsService.exportAdminCsv(eventId);
+    res.send(csv);
+  }
+
+  @Patch(':id/checkin')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
+  toggleCheckIn(
+    @Param('id') id: string,
+    @Body('checkedIn') checkedIn: boolean,
+    @CurrentUser('id') actorId: string
+  ) {
+    return this.publicRegistrationsService.toggleCheckIn(id, Boolean(checkedIn), actorId);
+  }
 
   /**
    * Create registration (authenticated participants)
@@ -75,7 +145,7 @@ export class RegistrationsController {
    */
   @Get('event/:eventId')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   findByEvent(@Param('eventId') eventId: string, @CurrentUser() user: AuthUser) {
     return this.registrationsService.findByEvent(eventId, user.id, user.role);
   }
@@ -85,7 +155,7 @@ export class RegistrationsController {
    */
   @Get('event/:eventId/export')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   @Header('Content-Type', 'text/csv')
   @Header('Content-Disposition', 'attachment; filename="registrations.csv"')
   async exportRegistrations(
@@ -99,7 +169,7 @@ export class RegistrationsController {
 
   @Get('event/:eventId/export/:format')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async exportDocument(
     @Param('eventId') eventId: string,
     @Param('format') format: 'xlsx' | 'pdf',
@@ -146,7 +216,7 @@ export class RegistrationsController {
    */
   @Post('forms')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   createForm(@Body() createFormDto: CreateRegistrationFormDto, @CurrentUser() user: AuthUser) {
     return this.registrationFormsService.create(createFormDto, user.id, user.role);
   }
@@ -164,7 +234,7 @@ export class RegistrationsController {
    */
   @Patch('forms/event/:eventId')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   updateForm(
     @Param('eventId') eventId: string,
     @Body() updateFormDto: UpdateRegistrationFormDto,
@@ -178,7 +248,7 @@ export class RegistrationsController {
    */
   @Delete('forms/event/:eventId')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   removeForm(@Param('eventId') eventId: string, @CurrentUser() user: AuthUser) {
     return this.registrationFormsService.remove(eventId, user.id, user.role);
   }
