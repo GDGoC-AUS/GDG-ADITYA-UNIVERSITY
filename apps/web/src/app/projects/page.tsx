@@ -1,6 +1,6 @@
 import React from 'react';
-import { Code2, ExternalLink, Github } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { Code2 } from 'lucide-react';
+import { GlassLinkButton } from '@/components/shared/GlassLinkButton';
 import { SiteHeader } from '@/components/public/SiteHeader';
 import { SiteFooter } from '@/components/public/SiteFooter';
 import { getPublicProjects } from '@/lib/public-api';
@@ -78,32 +78,30 @@ export default async function ProjectsPage() {
                   {(project.githubUrl || project.liveDemoUrl) && (
                     <div className="mt-5 pt-4 border-t border-line flex flex-wrap items-center gap-2">
                       {project.githubUrl && (
-                        <GlassButton
-                          asChild
+                        <GlassLinkButton
+                          href={project.githubUrl}
+                          external
                           size="sm"
                           material="tinted"
-                          icon={<Github />}
+                          iconName="github"
                           iconPosition="start"
                           className="bg-surface-muted text-ink border border-line"
                         >
-                          <a href={project.githubUrl} target="_blank" rel="noreferrer">
-                            Code
-                          </a>
-                        </GlassButton>
+                          Code
+                        </GlassLinkButton>
                       )}
                       {project.liveDemoUrl && (
-                        <GlassButton
-                          asChild
+                        <GlassLinkButton
+                          href={project.liveDemoUrl}
+                          external
                           size="sm"
                           material="tinted"
-                          icon={<ExternalLink />}
+                          iconName="external-link"
                           iconPosition="start"
                           className="bg-[#E8F0FE] text-[#1967d2] dark:bg-[#1a2944] dark:text-[#8AB4F8]"
                         >
-                          <a href={project.liveDemoUrl} target="_blank" rel="noreferrer">
-                            Demo
-                          </a>
-                        </GlassButton>
+                          Demo
+                        </GlassLinkButton>
                       )}
                     </div>
                   )}

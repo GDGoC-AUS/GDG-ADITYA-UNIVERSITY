@@ -1,9 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassLinkButton } from '@/components/shared/GlassLinkButton';
 import { SiteHeader } from '@/components/public/SiteHeader';
 import { SiteFooter } from '@/components/public/SiteFooter';
 import { getPublicArticleBySlug } from '@/lib/public-api';
@@ -44,16 +42,16 @@ export default async function ArticleDetailPage({
 
       <main className="max-w-[780px] mx-auto px-6 sm:px-8 py-14 lg:py-20">
         <div className="mb-8">
-          <GlassButton
-            asChild
+          <GlassLinkButton
+            href="/articles"
             size="sm"
             material="tinted"
-            icon={<ArrowLeft />}
+            iconName="arrow-left"
             iconPosition="start"
             className="bg-surface text-ink dark:bg-surface-elevated border border-line"
           >
-            <Link href="/articles">All Articles</Link>
-          </GlassButton>
+            All Articles
+          </GlassLinkButton>
         </div>
 
         <article className="space-y-6">

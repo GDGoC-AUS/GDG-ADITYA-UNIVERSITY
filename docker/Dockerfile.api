@@ -9,10 +9,8 @@ WORKDIR /app
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
 COPY packages/ ./packages/
 COPY apps/api/ ./apps/api/
-COPY prisma/ ./prisma/
 
 RUN pnpm install --frozen-lockfile --fetch-timeout=300000
-RUN pnpm db:generate
 RUN pnpm --filter @gdg/types build
 RUN pnpm --filter @gdg/api build
 
@@ -28,7 +26,6 @@ COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
 COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/prisma ./prisma
 
 EXPOSE 3001
 CMD ["node", "apps/api/dist/main.js"]

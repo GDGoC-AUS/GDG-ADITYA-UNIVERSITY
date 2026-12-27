@@ -9,11 +9,10 @@ import {
   Github,
   Layers,
   MapPin,
-  Smartphone,
-  Sparkles,
-  Users
+  Smartphone
 } from 'lucide-react';
-import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { GlassCard } from '@/components/liquid-glass';
+import { GlassLinkButton } from '@/components/shared/GlassLinkButton';
 import { SiteHeader } from '@/components/public/SiteHeader';
 import { SiteFooter } from '@/components/public/SiteFooter';
 import { PhotoCollage } from '@/components/public/PhotoCollage';
@@ -101,7 +100,7 @@ export default async function HomePage() {
               <span>Groups on Campus</span>
               <br />
               <span className="text-[1.95rem] sm:text-[2.45rem] lg:text-[2.65rem] xl:text-[2.95rem] font-bold tracking-[-0.025em] text-ink mt-1 inline-block">
-                Aditya University
+                {siteProfile.universityName}
               </span>
             </h1>
 
@@ -112,22 +111,22 @@ export default async function HomePage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <GlassButton
-                asChild
+              <GlassLinkButton
+                href="/events"
                 size="lg"
                 material="tinted"
                 className="bg-[#1a73e8] text-white px-7 shadow-[0_6px_22px_rgba(26,115,232,0.28)]"
               >
-                <Link href="/events">Join Our Community</Link>
-              </GlassButton>
-              <GlassButton
-                asChild
+                Join Our Community
+              </GlassLinkButton>
+              <GlassLinkButton
+                href="/about"
                 size="lg"
                 material="tinted"
                 className="bg-surface text-ink dark:bg-surface-elevated border border-line px-6 shadow-xs"
               >
-                <Link href="/about">Learn More</Link>
-              </GlassButton>
+                Learn More
+              </GlassLinkButton>
             </div>
           </div>
 
@@ -161,35 +160,35 @@ export default async function HomePage() {
               you are proud to share.
             </p>
             <div className="pt-2 flex flex-wrap gap-3">
-              <GlassButton
-                asChild
+              <GlassLinkButton
+                href="/about"
                 size="md"
                 material="tinted"
-                icon={<ArrowRight />}
+                iconName="arrow-right"
                 className="bg-[#E8F0FE] text-[#1967d2] dark:bg-[#1a2944] dark:text-[#8AB4F8]"
               >
-                <Link href="/about">Our Mission</Link>
-              </GlassButton>
-              <GlassButton
-                asChild
+                Our Mission
+              </GlassLinkButton>
+              <GlassLinkButton
+                href="/team"
                 size="md"
                 material="tinted"
-                icon={<Users />}
+                iconName="users"
                 iconPosition="start"
                 className="bg-surface text-ink dark:bg-surface-elevated border border-line"
               >
-                <Link href="/team">Meet Team</Link>
-              </GlassButton>
-              <GlassButton
-                asChild
+                Meet Team
+              </GlassLinkButton>
+              <GlassLinkButton
+                href="/announcements"
                 size="md"
                 material="tinted"
-                icon={<Sparkles />}
+                iconName="sparkles"
                 iconPosition="start"
                 className="bg-surface text-ink dark:bg-surface-elevated border border-line"
               >
-                <Link href="/announcements">Updates</Link>
-              </GlassButton>
+                Updates
+              </GlassLinkButton>
             </div>
           </div>
         </div>
@@ -204,15 +203,15 @@ export default async function HomePage() {
             </p>
             <h2 className="text-3xl font-bold tracking-tight text-ink">Events & Workshops</h2>
           </div>
-          <GlassButton
-            asChild
+          <GlassLinkButton
+            href="/events"
             size="md"
             material="tinted"
-            icon={<ArrowRight />}
+            iconName="arrow-right"
             className="bg-surface text-[#1967d2] dark:bg-surface-elevated dark:text-[#8AB4F8] border border-line"
           >
-            <Link href="/events">All Events</Link>
-          </GlassButton>
+            All Events
+          </GlassLinkButton>
         </div>
 
         {events.length > 0 ? (
@@ -351,15 +350,15 @@ export default async function HomePage() {
             </p>
             <h2 className="text-3xl font-bold tracking-tight text-ink">Featured Projects</h2>
           </div>
-          <GlassButton
-            asChild
+          <GlassLinkButton
+            href="/projects"
             size="md"
             material="tinted"
-            icon={<ArrowRight />}
+            iconName="arrow-right"
             className="bg-surface text-[#1967d2] dark:bg-surface-elevated dark:text-[#8AB4F8] border border-line"
           >
-            <Link href="/projects">Showcase</Link>
-          </GlassButton>
+            Showcase
+          </GlassLinkButton>
         </div>
 
         {projects.length > 0 ? (
@@ -419,14 +418,14 @@ export default async function HomePage() {
                 <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">/admin/projects</code>.
               </p>
             </div>
-            <GlassButton
-              asChild
+            <GlassLinkButton
+              href="/contact"
               size="md"
               material="tinted"
               className="bg-surface-muted text-ink border border-line"
             >
-              <Link href="/contact">Submit a Project</Link>
-            </GlassButton>
+              Submit a Project
+            </GlassLinkButton>
           </div>
         )}
       </section>
@@ -440,15 +439,15 @@ export default async function HomePage() {
             </p>
             <h2 className="text-3xl font-bold tracking-tight text-ink">Latest Articles</h2>
           </div>
-          <GlassButton
-            asChild
+          <GlassLinkButton
+            href="/articles"
             size="md"
             material="tinted"
-            icon={<ArrowRight />}
+            iconName="arrow-right"
             className="bg-surface text-[#1967d2] dark:bg-surface-elevated dark:text-[#8AB4F8] border border-line"
           >
-            <Link href="/articles">All Articles</Link>
-          </GlassButton>
+            All Articles
+          </GlassLinkButton>
         </div>
 
         {articles.length > 0 ? (
@@ -503,22 +502,22 @@ export default async function HomePage() {
               talk proposal or project idea.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <GlassButton
-                asChild
+              <GlassLinkButton
+                href="/events"
                 size="lg"
                 material="tinted"
                 className="bg-[#1a73e8] text-white px-7 shadow-[0_6px_18px_rgba(26,115,232,0.28)]"
               >
-                <Link href="/events">Explore Events</Link>
-              </GlassButton>
-              <GlassButton
-                asChild
+                Explore Events
+              </GlassLinkButton>
+              <GlassLinkButton
+                href="/contact"
                 size="lg"
                 material="tinted"
                 className="bg-surface text-ink dark:bg-surface-elevated border border-line px-7"
               >
-                <Link href="/contact">Contact Chapter</Link>
-              </GlassButton>
+                Contact Chapter
+              </GlassLinkButton>
             </div>
           </GlassCard>
         </div>

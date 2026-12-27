@@ -1,8 +1,7 @@
 import React from 'react';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Calendar, Clock, MapPin, Users } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { Calendar, Clock, MapPin, Users } from 'lucide-react';
+import { GlassLinkButton } from '@/components/shared/GlassLinkButton';
 import { SiteHeader } from '@/components/public/SiteHeader';
 import { SiteFooter } from '@/components/public/SiteFooter';
 import { GuestRegistrationForm } from '@/components/public/GuestRegistrationForm';
@@ -67,16 +66,16 @@ export default async function EventDetailPage({
 
       <main className="max-w-[1160px] mx-auto px-6 sm:px-8 py-12 lg:py-16">
         <div className="mb-8">
-          <GlassButton
-            asChild
+          <GlassLinkButton
+            href="/events"
             size="sm"
             material="tinted"
-            icon={<ArrowLeft />}
+            iconName="arrow-left"
             iconPosition="start"
             className="bg-surface text-ink dark:bg-surface-elevated border border-line"
           >
-            <Link href="/events">All Events</Link>
-          </GlassButton>
+            All Events
+          </GlassLinkButton>
         </div>
 
         {/* Banner */}

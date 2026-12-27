@@ -4,6 +4,11 @@ export interface AppConfig {
   database: {
     url: string | undefined;
     directUrl: string | undefined;
+    poolMax: number;
+    idleTimeoutSeconds: number;
+    connectTimeoutSeconds: number;
+    ssl: string | undefined;
+    prepare: boolean;
   };
   cors: {
     origins: string[];
@@ -17,6 +22,17 @@ export interface AppConfig {
   supabase: {
     url: string | undefined;
     serviceRoleKey: string | undefined;
+    publicBucket: string;
+    privateBucket: string;
+  };
+  s3: {
+    endpoint: string | undefined;
+    region: string;
+    accessKeyId: string | undefined;
+    secretAccessKey: string | undefined;
+    publicBaseUrl: string | undefined;
+    publicBucket: string;
+    privateBucket: string;
   };
   imagekit: {
     publicKey: string | undefined;
@@ -24,7 +40,11 @@ export interface AppConfig {
     urlEndpoint: string | undefined;
   };
   resendApiKey: string | undefined;
+  resendWebhookSecret: string | undefined;
   emailFrom: string | undefined;
+  emailReplyTo: string | undefined;
+  supportEmail: string | undefined;
+  adminEmail: string | undefined;
   adminContactEmail: string | undefined;
   siteUrl: string;
   enableSwagger: boolean;
@@ -37,7 +57,18 @@ export default (): AppConfig => {
     port: parseInt(process.env.PORT || '3001', 10),
     database: {
       url: process.env.DATABASE_URL,
-      directUrl: process.env.DIRECT_URL
+      directUrl: process.env.DIRECT_URL,
+      poolMax: parseInt(process.env.DB_POOL_MAX || '10', 10),
+      idleTimeoutSeconds: parseInt(
+        process.env.DB_IDLE_TIMEOUT_SECONDS || process.env.DB_IDLE_TIMEOUT_SEC || '20',
+        10
+      ),
+      connectTimeoutSeconds: parseInt(
+        process.env.DB_CONNECT_TIMEOUT_SECONDS || process.env.DB_CONNECT_TIMEOUT_SEC || '10',
+        10
+      ),
+      ssl: process.env.DB_SSL,
+      prepare: process.env.DB_PREPARE !== 'false'
     },
     cors: {
       origins: process.env.CORS_ORIGINS
@@ -54,8 +85,19 @@ export default (): AppConfig => {
       requireAdminOtp: process.env.REQUIRE_ADMIN_OTP === 'true'
     },
     supabase: {
-      url: process.env.NEXT_PUBLIC_SUPABASE_URL,
-      serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY
+      url: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL,
+      serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      publicBucket: process.env.SUPABASE_PUBLIC_BUCKET || 'event-media',
+      privateBucket: process.env.SUPABASE_PRIVATE_BUCKET || 'user-private'
+    },
+    s3: {
+      endpoint: process.env.S3_ENDPOINT,
+      region: process.env.S3_REGION || 'ap-southeast-2',
+      accessKeyId: process.env.S3_ACCESS_KEY_ID,
+      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+      publicBaseUrl: process.env.S3_PUBLIC_BASE_URL,
+      publicBucket: process.env.SUPABASE_PUBLIC_BUCKET || 'event-media',
+      privateBucket: process.env.SUPABASE_PRIVATE_BUCKET || 'user-private'
     },
     imagekit: {
       publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
@@ -63,8 +105,12 @@ export default (): AppConfig => {
       urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT
     },
     resendApiKey: process.env.RESEND_API_KEY,
+    resendWebhookSecret: process.env.RESEND_WEBHOOK_SECRET,
     emailFrom: process.env.EMAIL_FROM,
-    adminContactEmail: process.env.ADMIN_CONTACT_EMAIL,
+    emailReplyTo: process.env.EMAIL_REPLY_TO || process.env.SUPPORT_EMAIL,
+    supportEmail: process.env.SUPPORT_EMAIL,
+    adminEmail: process.env.ADMIN_EMAIL || process.env.ADMIN_CONTACT_EMAIL,
+    adminContactEmail: process.env.ADMIN_CONTACT_EMAIL || process.env.ADMIN_EMAIL,
     siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
     enableSwagger:
       process.env.ENABLE_SWAGGER !== undefined
