@@ -7,12 +7,14 @@ import * as cookieParser from 'cookie-parser';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { RuntimeMetricsService } from './common/metrics/runtime-metrics.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   const configService = app.get(ConfigService);
+  const metricsService = app.get(RuntimeMetricsService);
   const port = configService.get<number>('port', 3001);
   const corsOrigins = configService.get<string[]>('cors.origins', [
     'http://localhost:3000',
@@ -36,7 +38,7 @@ async function bootstrap() {
   // Versioned REST API prefix
   app.setGlobalPrefix('api/v1');
 
-  app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalFilters(new HttpExceptionFilter(metricsService));
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -63,7 +65,9 @@ async function bootstrap() {
     logger.log(`API Documentation available at: http://localhost:${port}/api/v1/docs`);
   }
 
-  await app.listen(port);
+  const server = await app.listen(port);
+  server.setTimeout(30_000);
+  server.keepAliveTimeout = 65_000;
   logger.log(`GDG Backend API running on: http://localhost:${port}/api/v1`);
 }
 

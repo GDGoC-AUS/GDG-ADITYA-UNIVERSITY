@@ -18,6 +18,12 @@ export class DashboardController {
     return this.service.getOverview();
   }
 
+  @Get('operations')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
+  getOperations() {
+    return this.service.getOperations();
+  }
+
   @Get('email-logs')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   getEmailLogs() {

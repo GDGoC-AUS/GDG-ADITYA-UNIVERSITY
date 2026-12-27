@@ -4,14 +4,22 @@ import {
   ArgumentsHost,
   HttpException,
   HttpStatus,
-  Logger
+  Logger,
+  Optional
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
+import {
+  formatSafeDatabaseError,
+  isPostgresError,
+  mapPostgresError
+} from '../../database/postgres.errors';
+import { RuntimeMetricsService } from '../metrics/runtime-metrics.service';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
+
+  constructor(@Optional() private readonly metrics?: RuntimeMetricsService) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -31,30 +39,33 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else {
         message = res;
       }
-    } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
-      if (exception.code === 'P2002') {
-        status = HttpStatus.CONFLICT;
-        message = 'A record with this unique value already exists.';
-      } else if (exception.code === 'P2025') {
-        status = HttpStatus.NOT_FOUND;
-        message = 'The requested record was not found.';
-      } else if (exception.code === 'P2003') {
-        status = HttpStatus.BAD_REQUEST;
-        message = 'Invalid reference to a related record.';
+    } else if (isPostgresError(exception)) {
+      const mapped = mapPostgresError(exception);
+      if (mapped instanceof HttpException) {
+        status = mapped.getStatus();
+        message = mapped.message;
       }
     } else if (!isProduction && exception instanceof Error) {
       message = exception.message;
     }
 
+    const safePath = (request.url || '').split('?')[0];
     if (status >= 500) {
-      this.logger.error(
-        `[${request.method}] ${request.url} - ${status}: ${
-          exception instanceof Error ? exception.stack : String(exception)
-        }`
-      );
+      const detail = isPostgresError(exception)
+        ? formatSafeDatabaseError(exception)
+        : exception instanceof Error
+          ? exception.stack
+          : String(exception);
+      this.logger.error(`[${request.method}] ${safePath} - ${status}: ${detail}`);
+      this.metrics?.recordException({
+        method: request.method,
+        path: safePath,
+        statusCode: status,
+        message: typeof message === 'string' ? message : 'Internal server error'
+      });
     } else {
       this.logger.warn(
-        `[${request.method}] ${request.url} - ${status}: ${JSON.stringify(message)}`
+        `[${request.method}] ${safePath} - ${status}: ${JSON.stringify(message)}`
       );
     }
 
@@ -62,7 +73,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       statusCode: status,
       message,
       timestamp: new Date().toISOString(),
-      path: request.url
+      path: safePath
     });
   }
 }

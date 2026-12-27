@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Activity,
   BookOpen,
   Calendar,
   ChevronDown,
@@ -33,6 +34,7 @@ import { adminLogout, fetchCurrentAdmin, type SessionUser } from '@/lib/admin-ap
 
 const NAV = [
   { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['SUPER_ADMIN', 'ORGANIZER', 'EDITOR'] },
+  { href: '/admin/operations', label: 'Operations', icon: Activity, roles: ['SUPER_ADMIN', 'ORGANIZER'] },
   { href: '/admin/events', label: 'Events', icon: Calendar, roles: ['SUPER_ADMIN', 'ORGANIZER'] },
   { href: '/admin/registrations', label: 'Registrations', icon: TicketCheck, roles: ['SUPER_ADMIN', 'ORGANIZER'] },
   { href: '/admin/team', label: 'Team', icon: Users, roles: ['SUPER_ADMIN', 'EDITOR'] },

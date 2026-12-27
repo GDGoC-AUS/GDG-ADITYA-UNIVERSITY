@@ -5,8 +5,9 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import configuration from './config/configuration';
 import { validate } from './config/env.validation';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
+import { MetricsModule } from './common/metrics/metrics.module';
 import { HealthModule } from './health/health.module';
-import { PrismaModule } from './prisma/prisma.module';
+import { DatabaseModule } from './database/database.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AdminUsersModule } from './admin-users/admin-users.module';
@@ -43,7 +44,8 @@ import { AnalyticsModule } from './analytics/analytics.module';
         limit: 120
       }
     ]),
-    PrismaModule,
+    DatabaseModule,
+    MetricsModule,
     AuditModule,
     HealthModule,
     AuthModule,
