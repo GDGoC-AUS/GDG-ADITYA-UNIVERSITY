@@ -34,9 +34,7 @@ describe('EmailService', () => {
 
   it('persists PENDING log and marks SENT when Resend accepts email', async () => {
     const db = makeDb();
-    db.sql
-      .mockResolvedValueOnce([{ id: 'log-1' }])
-      .mockResolvedValueOnce([]);
+    db.sql.mockResolvedValueOnce([{ id: 'log-1' }]).mockResolvedValueOnce([]);
 
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -70,9 +68,7 @@ describe('EmailService', () => {
 
   it('records FAILED status without throwing when Resend rejects sender (422)', async () => {
     const db = makeDb();
-    db.sql
-      .mockResolvedValueOnce([{ id: 'log-1' }])
-      .mockResolvedValueOnce([]);
+    db.sql.mockResolvedValueOnce([{ id: 'log-1' }]).mockResolvedValueOnce([]);
 
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,

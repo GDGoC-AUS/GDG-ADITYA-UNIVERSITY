@@ -91,7 +91,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     it('allows assigned judge to access judging functions', async () => {
       mockSql
         .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
-        .mockResolvedValueOnce([{ id: 'judge-rec-1', eventId: mockEventId, userId: mockJudgeUserId }]);
+        .mockResolvedValueOnce([
+          { id: 'judge-rec-1', eventId: mockEventId, userId: mockJudgeUserId }
+        ]);
 
       const res = await judgingService.assertCanJudgeOrManageEvent(
         mockEventId,
@@ -191,7 +193,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     it('prevents deletion of criteria with submitted scores', async () => {
       mockSql
         .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
-        .mockResolvedValueOnce([{ id: mockCriteriaId1, eventId: mockEventId, name: 'Code Quality' }])
+        .mockResolvedValueOnce([
+          { id: mockCriteriaId1, eventId: mockEventId, name: 'Code Quality' }
+        ])
         .mockResolvedValueOnce([{ count: 3 }]);
 
       await expect(
@@ -209,9 +213,13 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     it('assigns a valid user as a judge', async () => {
       mockSql
         .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
-        .mockResolvedValueOnce([{ id: mockJudgeUserId, name: 'Jane Doe', email: 'jane@example.com' }])
+        .mockResolvedValueOnce([
+          { id: mockJudgeUserId, name: 'Jane Doe', email: 'jane@example.com' }
+        ])
         .mockResolvedValueOnce([]) // existing check
-        .mockResolvedValueOnce([{ id: 'judge-assigned-1', eventId: mockEventId, userId: mockJudgeUserId }])
+        .mockResolvedValueOnce([
+          { id: 'judge-assigned-1', eventId: mockEventId, userId: mockJudgeUserId }
+        ])
         .mockResolvedValueOnce([]); // audit log
 
       const res = await judgingService.assignJudge(
@@ -264,7 +272,15 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
         .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
         .mockResolvedValueOnce([]) // finalized check
         .mockResolvedValueOnce([{ id: mockTeamId1, name: 'Team Alpha', eventId: mockEventId }])
-        .mockResolvedValueOnce([{ id: mockCriteriaId1, eventId: mockEventId, name: 'Code Quality', maxScore: 10, weight: 1.0 }]);
+        .mockResolvedValueOnce([
+          {
+            id: mockCriteriaId1,
+            eventId: mockEventId,
+            name: 'Code Quality',
+            maxScore: 10,
+            weight: 1.0
+          }
+        ]);
 
       mockTx
         .mockResolvedValueOnce([]) // advisory lock
@@ -305,7 +321,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
         .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
         .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: 'other-event-team', name: 'Other Team', eventId: 'other-event-id' }]);
+        .mockResolvedValueOnce([
+          { id: 'other-event-team', name: 'Other Team', eventId: 'other-event-id' }
+        ]);
 
       await expect(
         judgingService.submitScore(
@@ -323,7 +341,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
         .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: mockTeamId1, name: 'Team Alpha', eventId: mockEventId }])
-        .mockResolvedValueOnce([{ id: 'other-event-criteria', name: 'Other Crit', eventId: 'other-event-id' }]);
+        .mockResolvedValueOnce([
+          { id: 'other-event-criteria', name: 'Other Crit', eventId: 'other-event-id' }
+        ]);
 
       await expect(
         judgingService.submitScore(

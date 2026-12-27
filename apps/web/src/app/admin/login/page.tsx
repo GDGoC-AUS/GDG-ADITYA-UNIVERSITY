@@ -92,9 +92,7 @@ function LoginFormInner() {
               <GdgLogo className="w-9 h-5" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-ink">Admin Sign In</h1>
-            <p className="text-xs text-muted">
-              GDG on Campus — Aditya University
-            </p>
+            <p className="text-xs text-muted">GDG on Campus — Aditya University</p>
           </div>
 
           {error && (
@@ -180,7 +178,9 @@ function LoginFormInner() {
                 Enter the 6-digit verification code sent to your email.
               </p>
               <Field name="otp" className="flex flex-col gap-1.5">
-                <FieldLabel className="text-xs font-semibold text-ink">Verification Code</FieldLabel>
+                <FieldLabel className="text-xs font-semibold text-ink">
+                  Verification Code
+                </FieldLabel>
                 <GlassInput
                   type="text"
                   required

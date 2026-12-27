@@ -34,7 +34,7 @@ const CONNECTION_ERROR_CODES = new Set([
   '08004', // sqlserver_rejected_establishment_of_sqlconnection
   '08006', // connection_failure
   '28P01', // invalid_password (do not leak auth detail)
-  '28000'  // invalid_authorization_specification
+  '28000' // invalid_authorization_specification
 ]);
 
 export function isPostgresError(error: unknown): error is PostgresErrorLike {
@@ -103,9 +103,7 @@ export function mapPostgresError(
         context.foreignKeyMessage ?? 'Referenced record does not exist'
       );
     case '22P02':
-      return new BadRequestException(
-        context.invalidInputMessage ?? 'Invalid identifier or value'
-      );
+      return new BadRequestException(context.invalidInputMessage ?? 'Invalid identifier or value');
     case '23514':
       return new BadRequestException(
         context.checkMessage ?? 'Database constraint validation failed'

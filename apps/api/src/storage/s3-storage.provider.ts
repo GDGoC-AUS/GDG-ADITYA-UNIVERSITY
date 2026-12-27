@@ -115,9 +115,7 @@ export class S3StorageProvider implements ObjectStorageProvider {
     }
 
     const publicUrl =
-      input.scope === 'app_media'
-        ? this.getPublicUrl('app_media', input.path)
-        : null;
+      input.scope === 'app_media' ? this.getPublicUrl('app_media', input.path) : null;
 
     return {
       provider: this.providerName,
@@ -223,10 +221,7 @@ export class S3StorageProvider implements ObjectStorageProvider {
     }
   }
 
-  async getObjectMetadata(
-    scope: StorageScope,
-    path: string
-  ): Promise<StorageMetadataResult> {
+  async getObjectMetadata(scope: StorageScope, path: string): Promise<StorageMetadataResult> {
     const bucket = this.resolveBucket(scope);
     try {
       const head = await this.requireClient().send(

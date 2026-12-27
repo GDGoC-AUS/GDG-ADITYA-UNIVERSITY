@@ -20,7 +20,14 @@ describe('Phase 9B — Certificates Concurrency & Idempotency Suite', () => {
       jest.fn(async (strings: TemplateStringsArray) => {
         const q = strings.join(' ');
         if (q.includes('FROM events')) {
-          return [{ id: mockEventId, title: 'Concurrent Event', slug: 'concurrentevent', organizerId: mockOrganizerId }];
+          return [
+            {
+              id: mockEventId,
+              title: 'Concurrent Event',
+              slug: 'concurrentevent',
+              organizerId: mockOrganizerId
+            }
+          ];
         }
         if (q.includes('FROM users')) {
           return [{ id: mockUserId, name: 'Concurrent User', email: 'cuser@test.com' }];

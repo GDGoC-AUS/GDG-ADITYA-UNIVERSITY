@@ -75,11 +75,13 @@ export class GlobalAnnouncementsController {
       LEFT JOIN events e ON e.id = a.event_id
       ORDER BY a.is_pinned DESC, a.created_at DESC
     `;
-    return rows.map(({ author__id, author__name, event__id, event__title, event__slug, ...rest }) => ({
-      ...rest,
-      author: author__id ? { id: author__id, name: author__name } : null,
-      event: event__id ? { id: event__id, title: event__title, slug: event__slug } : null
-    }));
+    return rows.map(
+      ({ author__id, author__name, event__id, event__title, event__slug, ...rest }) => ({
+        ...rest,
+        author: author__id ? { id: author__id, name: author__name } : null,
+        event: event__id ? { id: event__id, title: event__title, slug: event__slug } : null
+      })
+    );
   }
 
   @Post()
@@ -125,15 +127,14 @@ export class GlobalAnnouncementsController {
     @Body() dto: Partial<GlobalAnnouncementDto>,
     @CurrentUser('id') _actorId: string
   ) {
-    const rows = await this.db.sql<
-      Array<{ id: string; status: string; publishedAt: Date | null }>
-    >`
+    const rows = await this.db.sql<Array<{ id: string; status: string; publishedAt: Date | null }>>`
       SELECT id, status, published_at AS "publishedAt" FROM announcements WHERE id = ${id} LIMIT 1
     `;
     const existing = rows[0];
     if (!existing) throw new NotFoundException('Announcement not found');
     const publishing =
-      dto.status === AnnouncementStatus.PUBLISHED && existing.status !== AnnouncementStatus.PUBLISHED;
+      dto.status === AnnouncementStatus.PUBLISHED &&
+      existing.status !== AnnouncementStatus.PUBLISHED;
     const [updated] = await this.db.sql`
       UPDATE announcements
       SET

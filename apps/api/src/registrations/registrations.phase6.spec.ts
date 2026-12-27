@@ -73,7 +73,12 @@ describe('RegistrationsService Phase 6 End-to-End Unit Suite', () => {
     it('should reject registration when event capacity is reached', async () => {
       mockTx
         .mockResolvedValueOnce([
-          { id: 'evt-full', status: EventStatus.PUBLISHED, capacity: 5, capacityType: 'PARTICIPANTS' }
+          {
+            id: 'evt-full',
+            status: EventStatus.PUBLISHED,
+            capacity: 5,
+            capacityType: 'PARTICIPANTS'
+          }
         ])
         .mockResolvedValueOnce([]) // advisory lock
         .mockResolvedValueOnce([]) // duplicate check
@@ -118,7 +123,9 @@ describe('RegistrationsService Phase 6 End-to-End Unit Suite', () => {
         .mockResolvedValueOnce([{ id: 'evt-1', status: EventStatus.PUBLISHED, capacity: null }])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: 'f-1', label: 'College', fieldType: 'TEXT', isRequired: false }]);
+        .mockResolvedValueOnce([
+          { id: 'f-1', label: 'College', fieldType: 'TEXT', isRequired: false }
+        ]);
 
       await expect(
         service.create(

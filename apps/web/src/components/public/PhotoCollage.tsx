@@ -36,7 +36,9 @@ function CollageCard({ photo, index }: { photo: ICollagePhoto; index: number }) 
  * - Never renders fake/hardcoded placeholder photos when the DB has no items.
  */
 export function PhotoCollage({ photos }: { photos: ICollagePhoto[] }) {
-  const safePhotos = photos.filter((p) => p && typeof p.url === 'string' && p.url.trim().length > 0);
+  const safePhotos = photos.filter(
+    (p) => p && typeof p.url === 'string' && p.url.trim().length > 0
+  );
 
   if (safePhotos.length === 0) {
     return (

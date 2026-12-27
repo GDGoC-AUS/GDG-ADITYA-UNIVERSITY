@@ -47,7 +47,11 @@ export interface ObjectStorageProvider {
   uploadBuffer(input: StorageUploadInput): Promise<StorageUploadResult>;
   downloadBuffer?(scope: StorageScope, path: string): Promise<Buffer>;
   createSignedUploadUrl(scope: StorageScope, path: string): Promise<StorageSignedUploadResult>;
-  getSignedDownloadUrl(scope: StorageScope, path: string, expiresInSeconds?: number): Promise<string>;
+  getSignedDownloadUrl(
+    scope: StorageScope,
+    path: string,
+    expiresInSeconds?: number
+  ): Promise<string>;
   getPublicUrl(scope: StorageScope, path: string): string;
   deleteObject(scope: StorageScope, path: string): Promise<{ deleted: boolean; path: string }>;
   getObjectMetadata(scope: StorageScope, path: string): Promise<StorageMetadataResult>;

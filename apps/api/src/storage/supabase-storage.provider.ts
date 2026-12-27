@@ -28,15 +28,10 @@ export class SupabaseStorageProvider implements ObjectStorageProvider {
   constructor(private readonly configService: ConfigService) {
     const url = this.configService.get<string>('supabase.url');
     const key = this.configService.get<string>('supabase.serviceRoleKey');
-    this.publicBucket =
-      this.configService.get<string>('supabase.publicBucket') || 'event-media';
-    this.privateBucket =
-      this.configService.get<string>('supabase.privateBucket') || 'user-private';
+    this.publicBucket = this.configService.get<string>('supabase.publicBucket') || 'event-media';
+    this.privateBucket = this.configService.get<string>('supabase.privateBucket') || 'user-private';
 
-    this.client =
-      url && key
-        ? createClient(url, key, { auth: { persistSession: false } })
-        : null;
+    this.client = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
   }
 
   isConfigured(): boolean {
@@ -71,9 +66,7 @@ export class SupabaseStorageProvider implements ObjectStorageProvider {
     }
 
     const publicUrl =
-      input.scope === 'app_media'
-        ? this.getPublicUrl('app_media', input.path)
-        : null;
+      input.scope === 'app_media' ? this.getPublicUrl('app_media', input.path) : null;
 
     return {
       provider: this.providerName,
@@ -146,10 +139,7 @@ export class SupabaseStorageProvider implements ObjectStorageProvider {
     return { deleted: true, path };
   }
 
-  async getObjectMetadata(
-    scope: StorageScope,
-    path: string
-  ): Promise<StorageMetadataResult> {
+  async getObjectMetadata(scope: StorageScope, path: string): Promise<StorageMetadataResult> {
     const bucket = this.resolveBucket(scope);
     const lastSlash = path.lastIndexOf('/');
     const folder = lastSlash >= 0 ? path.slice(0, lastSlash) : '';

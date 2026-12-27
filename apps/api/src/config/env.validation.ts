@@ -176,7 +176,9 @@ export function validate(config: Record<string, unknown>) {
     try {
       parsed = new URL(validatedConfig.DATABASE_URL);
     } catch {
-      throw new Error('Environment validation failed: DATABASE_URL must be a valid PostgreSQL URL.');
+      throw new Error(
+        'Environment validation failed: DATABASE_URL must be a valid PostgreSQL URL.'
+      );
     }
     if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
       throw new Error(

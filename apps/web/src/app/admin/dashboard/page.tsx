@@ -179,7 +179,8 @@ export default function AdminDashboardPage() {
                 <div className="space-y-4">
                   {data.registrationByEvent.map((ev) => {
                     const max =
-                      ev.capacity || Math.max(...data.registrationByEvent.map((x) => x.registered), 1);
+                      ev.capacity ||
+                      Math.max(...data.registrationByEvent.map((x) => x.registered), 1);
                     const pct = Math.min(Math.round((ev.registered / max) * 100), 100);
                     return (
                       <div key={ev.id} className="space-y-1.5">
@@ -231,7 +232,10 @@ export default function AdminDashboardPage() {
               ) : (
                 <ul className="space-y-3">
                   {data.recentActivity.slice(0, 8).map((log) => (
-                    <li key={log.id} className="text-xs border-b last:border-b-0 border-line pb-2.5">
+                    <li
+                      key={log.id}
+                      className="text-xs border-b last:border-b-0 border-line pb-2.5"
+                    >
                       <p className="font-medium text-ink">
                         {log.user.name}{' '}
                         <span className="font-normal text-muted">

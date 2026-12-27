@@ -108,7 +108,14 @@ describe('AnnouncementsService', () => {
   describe('getPublicAnnouncements', () => {
     it('should return published announcements', async () => {
       mockSql.mockResolvedValueOnce([
-        { id: 'ann-1', author__id: 'u1', author__name: 'Lead', event__id: 'e1', event__title: 'Evt', event__slug: 'evt' }
+        {
+          id: 'ann-1',
+          author__id: 'u1',
+          author__name: 'Lead',
+          event__id: 'e1',
+          event__title: 'Evt',
+          event__slug: 'evt'
+        }
       ]);
 
       const result = await service.getPublicAnnouncements();

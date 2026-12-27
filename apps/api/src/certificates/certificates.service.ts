@@ -6,12 +6,7 @@ import {
   Logger,
   Optional
 } from '@nestjs/common';
-import {
-  CertificateStatus,
-  CertificateType,
-  NotificationCategory,
-  UserRole
-} from '@gdg/types';
+import { CertificateStatus, CertificateType, NotificationCategory, UserRole } from '@gdg/types';
 import { PostgresService } from '../database/postgres.service';
 import { StorageService } from '../storage/storage.service';
 import { PdfGeneratorService } from './pdf-generator.service';

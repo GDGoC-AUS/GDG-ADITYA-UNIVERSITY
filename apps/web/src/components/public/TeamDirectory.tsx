@@ -113,9 +113,7 @@ export function TeamDirectory({ members }: { members: IChapterMember[] }) {
                     </div>
                   </div>
                   {member.bio && (
-                    <p className="text-sm text-muted leading-relaxed flex-1">
-                      {member.bio}
-                    </p>
+                    <p className="text-sm text-muted leading-relaxed flex-1">{member.bio}</p>
                   )}
                   <div className="flex items-center gap-3 pt-2 text-muted">
                     {member.githubUrl && (

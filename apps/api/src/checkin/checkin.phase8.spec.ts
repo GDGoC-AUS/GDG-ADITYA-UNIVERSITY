@@ -204,9 +204,17 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
           }
         ])
         .mockResolvedValueOnce([
-          { id: 'checkin-new', ticketId: 'tkt-1', scannedById: mockOrganizerId, scannedAt: new Date(), deviceInfo: 'Main Gate Scanner' }
+          {
+            id: 'checkin-new',
+            ticketId: 'tkt-1',
+            scannedById: mockOrganizerId,
+            scannedAt: new Date(),
+            deviceInfo: 'Main Gate Scanner'
+          }
         ])
-        .mockResolvedValueOnce([{ id: mockOrganizerId, name: 'Organizer One', email: 'org@example.com' }])
+        .mockResolvedValueOnce([
+          { id: mockOrganizerId, name: 'Organizer One', email: 'org@example.com' }
+        ])
         .mockResolvedValueOnce([]) // update ticket
         .mockResolvedValueOnce([]); // audit log
 
@@ -228,19 +236,17 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
         .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
         .mockResolvedValueOnce([{ id: 'tkt-1' }]);
 
-      mockTx
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            id: 'tkt-1',
-            ticketNumber: 'TKT-TECH-001',
-            status: TicketStatus.USED,
-            eventId: mockEventId,
-            ci__id: 'checkin-prev',
-            ci__scannedAt: new Date('2026-09-25T10:00:00Z'),
-            sb__name: 'Morning Scanner'
-          }
-        ]);
+      mockTx.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'tkt-1',
+          ticketNumber: 'TKT-TECH-001',
+          status: TicketStatus.USED,
+          eventId: mockEventId,
+          ci__id: 'checkin-prev',
+          ci__scannedAt: new Date('2026-09-25T10:00:00Z'),
+          sb__name: 'Morning Scanner'
+        }
+      ]);
 
       await expect(
         checkinService.scanCheckIn(mockEventId, mockOrganizerId, UserRole.ORGANIZER, {
@@ -254,18 +260,16 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
         .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
         .mockResolvedValueOnce([{ id: 'tkt-refund' }]);
 
-      mockTx
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            id: 'tkt-refund',
-            status: TicketStatus.ACTIVE,
-            ticketNumber: 'TKT-REFUND',
-            eventId: mockEventId,
-            reg__status: 'CANCELLED',
-            ci__id: null
-          }
-        ]);
+      mockTx.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'tkt-refund',
+          status: TicketStatus.ACTIVE,
+          ticketNumber: 'TKT-REFUND',
+          eventId: mockEventId,
+          reg__status: 'CANCELLED',
+          ci__id: null
+        }
+      ]);
 
       await expect(
         checkinService.manualCheckIn(mockEventId, mockOrganizerId, UserRole.ORGANIZER, {
@@ -291,17 +295,15 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
         .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
         .mockResolvedValueOnce([{ id: 'tkt-cancelled' }]);
 
-      mockTx
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            id: 'tkt-cancelled',
-            ticketNumber: 'TKT-TECH-CANCELLED',
-            status: TicketStatus.CANCELLED,
-            eventId: mockEventId,
-            ci__id: null
-          }
-        ]);
+      mockTx.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'tkt-cancelled',
+          ticketNumber: 'TKT-TECH-CANCELLED',
+          status: TicketStatus.CANCELLED,
+          eventId: mockEventId,
+          ci__id: null
+        }
+      ]);
 
       await expect(
         checkinService.scanCheckIn(mockEventId, mockOrganizerId, UserRole.ORGANIZER, {
@@ -335,9 +337,17 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
           }
         ])
         .mockResolvedValueOnce([
-          { id: 'checkin-manual-1', ticketId: 'tkt-manual', scannedById: mockOrganizerId, scannedAt: new Date(), deviceInfo: 'Manual Web Dashboard' }
+          {
+            id: 'checkin-manual-1',
+            ticketId: 'tkt-manual',
+            scannedById: mockOrganizerId,
+            scannedAt: new Date(),
+            deviceInfo: 'Manual Web Dashboard'
+          }
         ])
-        .mockResolvedValueOnce([{ id: mockOrganizerId, name: 'Organizer One', email: 'org@example.com' }])
+        .mockResolvedValueOnce([
+          { id: mockOrganizerId, name: 'Organizer One', email: 'org@example.com' }
+        ])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
 
@@ -366,7 +376,12 @@ describe('Phase 8 — Check-In & Event-Day Operations Unit & Integration Suite',
     it('should calculate event metrics accurately using aggregate counts', async () => {
       mockSql
         .mockResolvedValueOnce([
-          { id: mockEventId, title: 'GDG DevFest 2026', organizerId: mockOrganizerId, capacity: 500 }
+          {
+            id: mockEventId,
+            title: 'GDG DevFest 2026',
+            organizerId: mockOrganizerId,
+            capacity: 500
+          }
         ])
         .mockResolvedValueOnce([
           {

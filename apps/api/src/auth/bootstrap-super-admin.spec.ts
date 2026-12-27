@@ -27,7 +27,9 @@ function makeMockSql(overrides?: {
   tx.mockResolvedValueOnce([]); // audit log
 
   const sql = {
-    begin: jest.fn().mockImplementation(async (fn: (txClient: unknown) => Promise<unknown>) => fn(tx))
+    begin: jest
+      .fn()
+      .mockImplementation(async (fn: (txClient: unknown) => Promise<unknown>) => fn(tx))
   };
   return { sql, tx };
 }

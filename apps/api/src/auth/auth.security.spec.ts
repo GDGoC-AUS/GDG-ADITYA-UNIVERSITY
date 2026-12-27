@@ -29,7 +29,10 @@ describe('authentication security', () => {
         { provide: OtpService, useValue: otpService },
         { provide: SessionService, useValue: {} },
         { provide: AuditService, useValue: { log: jest.fn() } },
-        { provide: EmailService, useValue: { sendSecurityNotification: jest.fn().mockResolvedValue(undefined) } }
+        {
+          provide: EmailService,
+          useValue: { sendSecurityNotification: jest.fn().mockResolvedValue(undefined) }
+        }
       ]
     }).compile();
     const service = module.get(AuthService);
@@ -189,21 +192,24 @@ describe('authentication security', () => {
         { provide: OtpService, useValue: { generateAndSend: jest.fn(), verify: jest.fn() } },
         { provide: SessionService, useValue: sessionService },
         { provide: AuditService, useValue: auditService },
-        { provide: EmailService, useValue: { sendSecurityNotification: jest.fn().mockResolvedValue(undefined) } }
+        {
+          provide: EmailService,
+          useValue: { sendSecurityNotification: jest.fn().mockResolvedValue(undefined) }
+        }
       ]
     }).compile();
 
     const authService = module.get(AuthService);
 
-    await expect(authService.login('admin.gdg@adityauniversity.in', 'Anything!123')).rejects.toThrow(
-      UnauthorizedException
-    );
+    await expect(
+      authService.login('admin.gdg@adityauniversity.in', 'Anything!123')
+    ).rejects.toThrow(UnauthorizedException);
     await expect(authService.login('super@adityauniversity.in', 'WrongPass!123')).rejects.toThrow(
       UnauthorizedException
     );
-    await expect(authService.login('missing@adityauniversity.in', 'StrongPass!2026')).rejects.toThrow(
-      UnauthorizedException
-    );
+    await expect(
+      authService.login('missing@adityauniversity.in', 'StrongPass!2026')
+    ).rejects.toThrow(UnauthorizedException);
 
     const loginRes = await authService.login('  SUPER@adityauniversity.in ', 'StrongPass!2026');
     expect(loginRes.requiresOtp).toBe(false);

@@ -153,7 +153,9 @@ describe('ImageKitStorageService', () => {
 
   it('builds bounded signed URLs for private delivery', () => {
     const service = makeService(configuredEnv);
-    const buildSrc = jest.fn().mockReturnValue('https://ik.imagekit.io/gdg-test/private/a.pdf?ik-s=sig');
+    const buildSrc = jest
+      .fn()
+      .mockReturnValue('https://ik.imagekit.io/gdg-test/private/a.pdf?ik-s=sig');
     (service as unknown as { client: { helper: { buildSrc: jest.Mock } } }).client = {
       helper: { buildSrc }
     };
@@ -176,7 +178,11 @@ describe('ImageKitStorageService', () => {
       .mockResolvedValueOnce([{ type: 'file', fileId: 'file_lookup_12345' }])
       .mockResolvedValueOnce([]);
 
-    (service as unknown as { client: { files: { delete: jest.Mock }; assets: { list: jest.Mock } } }).client = {
+    (
+      service as unknown as {
+        client: { files: { delete: jest.Mock }; assets: { list: jest.Mock } };
+      }
+    ).client = {
       files: { delete: del },
       assets: { list }
     };

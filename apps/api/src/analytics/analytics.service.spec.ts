@@ -157,9 +157,7 @@ describe('AnalyticsService', () => {
     });
 
     it('should throw ForbiddenException if organizer does not own the event (IDOR protection)', async () => {
-      mockSql.mockResolvedValueOnce([
-        { id: 'evt-1', title: 'Other Event', organizerId: 'org-1' }
-      ]);
+      mockSql.mockResolvedValueOnce([{ id: 'evt-1', title: 'Other Event', organizerId: 'org-1' }]);
 
       await expect(
         service.getEventAnalytics('evt-1', 'other-org-user', UserRole.ORGANIZER, {})
@@ -167,9 +165,7 @@ describe('AnalyticsService', () => {
     });
 
     it('should throw ForbiddenException if user is a PARTICIPANT', async () => {
-      mockSql.mockResolvedValueOnce([
-        { id: 'evt-1', title: 'GDG Event', organizerId: 'org-1' }
-      ]);
+      mockSql.mockResolvedValueOnce([{ id: 'evt-1', title: 'GDG Event', organizerId: 'org-1' }]);
 
       await expect(
         service.getEventAnalytics('evt-1', 'user-participant', UserRole.PARTICIPANT, {})

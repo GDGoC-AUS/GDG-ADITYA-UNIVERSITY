@@ -208,10 +208,9 @@ export function GuestRegistrationForm({
       cancellationToken: body.cancellationToken,
       email: body.email
     });
-    toast.success(
-      body.status === 'WAITLISTED' ? 'Added to waitlist' : 'Registration confirmed',
-      { description: `ID: ${body.registrationNumber}` }
-    );
+    toast.success(body.status === 'WAITLISTED' ? 'Added to waitlist' : 'Registration confirmed', {
+      description: `ID: ${body.registrationNumber}`
+    });
   };
 
   return (

@@ -153,9 +153,7 @@ export default function AdminArticlesPage() {
           className="lg:col-span-6 rounded-2xl bg-surface border border-line p-6 space-y-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold text-ink">
-              {editingId ? 'Edit Article' : 'New Article'}
-            </h2>
+            <h2 className="font-bold text-ink">{editingId ? 'Edit Article' : 'New Article'}</h2>
             {editingId && (
               <GlassButton
                 size="sm"

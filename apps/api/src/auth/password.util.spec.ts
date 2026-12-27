@@ -1,4 +1,9 @@
-import { hashPassword, verifyPassword, hashOpaqueToken, generateOpaqueToken } from './password.util';
+import {
+  hashPassword,
+  verifyPassword,
+  hashOpaqueToken,
+  generateOpaqueToken
+} from './password.util';
 
 describe('password.util', () => {
   it('hashes and verifies a valid password with scrypt', () => {

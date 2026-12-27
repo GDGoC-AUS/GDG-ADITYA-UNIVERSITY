@@ -1,10 +1,5 @@
 import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
-import {
-  AnnouncementStatus,
-  NotificationCategory,
-  RegistrationStatus,
-  UserRole
-} from '@gdg/types';
+import { AnnouncementStatus, NotificationCategory, RegistrationStatus, UserRole } from '@gdg/types';
 import { PostgresService } from '../database/postgres.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -88,7 +83,8 @@ export class AnnouncementsService {
 
   async getEventAnnouncements(eventId: string, userId?: string, userRole?: UserRole) {
     const isAuthorized =
-      userRole === UserRole.SUPER_ADMIN || (userId && (await this.isEventOrganizer(eventId, userId)));
+      userRole === UserRole.SUPER_ADMIN ||
+      (userId && (await this.isEventOrganizer(eventId, userId)));
 
     const rows = await this.db.sql<Record<string, unknown>[]>`
       SELECT
@@ -274,11 +270,13 @@ export class AnnouncementsService {
       LIMIT 50
     `;
 
-    return rows.map(({ author__id, author__name, event__id, event__title, event__slug, ...rest }) => ({
-      ...rest,
-      author: author__id ? { id: author__id, name: author__name } : null,
-      event: event__id ? { id: event__id, title: event__title, slug: event__slug } : null
-    }));
+    return rows.map(
+      ({ author__id, author__name, event__id, event__title, event__slug, ...rest }) => ({
+        ...rest,
+        author: author__id ? { id: author__id, name: author__name } : null,
+        event: event__id ? { id: event__id, title: event__title, slug: event__slug } : null
+      })
+    );
   }
 
   private async fanOutAnnouncementNotifications(
