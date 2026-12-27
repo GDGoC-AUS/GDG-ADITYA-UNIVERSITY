@@ -5,3 +5,4 @@ dist/
 coverage/
 pnpm-lock.yaml
 generated/
+apps/web/src/components/liquid-glass/

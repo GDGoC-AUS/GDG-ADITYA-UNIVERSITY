@@ -255,9 +255,7 @@ export class TicketsService {
         reg &&
         reg.userId &&
         reg.status === 'CONFIRMED' &&
-        (reg.userId === userId ||
-          userRole === UserRole.SUPER_ADMIN ||
-          reg.organizerId === userId)
+        (reg.userId === userId || userRole === UserRole.SUPER_ADMIN || reg.organizerId === userId)
       ) {
         await this.issueTicket(registrationId, reg.userId);
         ticket = await this.queryTicketByRegistrationId(registrationId);

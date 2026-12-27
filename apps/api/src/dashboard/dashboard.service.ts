@@ -36,12 +36,7 @@ export class DashboardService {
       EventStatus.ONGOING
     ];
 
-    const [
-      metricsRows,
-      recentRegistrations,
-      recentActivity,
-      eventsSummary
-    ] = await Promise.all([
+    const [metricsRows, recentRegistrations, recentActivity, eventsSummary] = await Promise.all([
       this.db.sql<
         Array<{
           totalPublishedEvents: number;

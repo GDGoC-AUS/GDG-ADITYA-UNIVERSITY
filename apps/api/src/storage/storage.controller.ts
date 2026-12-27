@@ -73,7 +73,9 @@ export class StorageController {
     }
     const scope = this.parseScope(rawScope);
     if (scope === 'app_media' && !ADMIN_ROLES.has(role)) {
-      throw new ForbiddenException('Only organizers and admins can upload public application media');
+      throw new ForbiddenException(
+        'Only organizers and admins can upload public application media'
+      );
     }
 
     const targetFolder =

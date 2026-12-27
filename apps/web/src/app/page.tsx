@@ -311,9 +311,7 @@ export default async function HomePage() {
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#137333] dark:text-[#81C995] mb-2">
               What We Explore
             </p>
-            <h2 className="text-3xl font-bold tracking-tight text-ink">
-              Core technology tracks
-            </h2>
+            <h2 className="text-3xl font-bold tracking-tight text-ink">Core technology tracks</h2>
             <p className="mt-3 text-muted">
               Hands-on learning tracks designed to bridge classroom fundamentals with production
               engineering.
@@ -369,9 +367,7 @@ export default async function HomePage() {
                 className="flex flex-col rounded-3xl bg-surface border border-line overflow-hidden p-6 shadow-[0_2px_10px_rgba(15,23,42,0.03)] dark:shadow-none"
               >
                 <h3 className="text-lg font-bold text-ink">{project.name}</h3>
-                <p className="mt-2 text-sm text-muted line-clamp-3 flex-1">
-                  {project.description}
-                </p>
+                <p className="mt-2 text-sm text-muted line-clamp-3 flex-1">{project.description}</p>
                 {project.technologies.length > 0 && (
                   <div className="mt-4 flex flex-wrap gap-1.5">
                     {project.technologies.slice(0, 4).map((tech) => (
@@ -415,7 +411,10 @@ export default async function HomePage() {
               <h3 className="font-semibold text-ink">Student project showcase</h3>
               <p className="text-sm text-muted mt-1">
                 Editors can feature open-source projects, hackathon prototypes, and apps from{' '}
-                <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">/admin/projects</code>.
+                <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">
+                  /admin/projects
+                </code>
+                .
               </p>
             </div>
             <GlassLinkButton

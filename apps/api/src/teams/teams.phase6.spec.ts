@@ -36,9 +36,7 @@ describe('TeamsService Phase 6 End-to-End Unit Suite', () => {
 
   describe('Team Creation & Member Authorization', () => {
     it('should reject team creation if event does not support team registration', async () => {
-      mockTx.mockResolvedValueOnce([
-        { id: 'evt-indiv', minTeamSize: null, maxTeamSize: null }
-      ]);
+      mockTx.mockResolvedValueOnce([{ id: 'evt-indiv', minTeamSize: null, maxTeamSize: null }]);
 
       await expect(
         service.create({ eventId: 'evt-indiv', name: 'Alpha' }, 'user-1')

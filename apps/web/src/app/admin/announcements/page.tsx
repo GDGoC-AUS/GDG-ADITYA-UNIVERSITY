@@ -52,7 +52,12 @@ export default function AdminAnnouncementsPage() {
     }
     await apiRequest('/announcements', {
       method: 'POST',
-      body: JSON.stringify({ title: title.trim(), content: content.trim(), isPinned, status: 'PUBLISHED' })
+      body: JSON.stringify({
+        title: title.trim(),
+        content: content.trim(),
+        isPinned,
+        status: 'PUBLISHED'
+      })
     });
     toast.success('Announcement published', { description: title.trim() });
     setTitle('');
@@ -180,7 +185,9 @@ export default function AdminAnnouncementsPage() {
         <GlassDialogContent>
           <GlassDialogTitle>Delete this announcement?</GlassDialogTitle>
           <GlassDialogDescription>
-            {target ? `“${target.title}” will be removed immediately.` : 'This notice will be removed.'}
+            {target
+              ? `“${target.title}” will be removed immediately.`
+              : 'This notice will be removed.'}
           </GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>Cancel</GlassDialogClose>

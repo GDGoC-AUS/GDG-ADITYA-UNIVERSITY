@@ -17,11 +17,7 @@ function formatDateTime(iso?: string | null): string {
   });
 }
 
-export default async function EventDetailPage({
-  params
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function EventDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const event = await getPublicEventBySlug(slug);
 
@@ -34,12 +30,11 @@ export default async function EventDetailPage({
   const remaining = hasCapacity ? Math.max((event.capacity as number) - registered, 0) : null;
   const isFull = hasCapacity && remaining === 0;
   const now = new Date();
-  const deadlinePassed =
-    event.registrationCloseAt ? new Date(event.registrationCloseAt) < now : false;
-  const notOpenedYet =
-    event.registrationOpenAt ? new Date(event.registrationOpenAt) > now : false;
-  const statusOpen =
-    event.status === 'REGISTRATION_OPEN' || event.status === 'PUBLISHED';
+  const deadlinePassed = event.registrationCloseAt
+    ? new Date(event.registrationCloseAt) < now
+    : false;
+  const notOpenedYet = event.registrationOpenAt ? new Date(event.registrationOpenAt) > now : false;
+  const statusOpen = event.status === 'REGISTRATION_OPEN' || event.status === 'PUBLISHED';
   const isOpen = statusOpen && !deadlinePassed && !notOpenedYet;
 
   const closedReason =
@@ -109,9 +104,7 @@ export default async function EventDetailPage({
                 {event.title}
               </h1>
               {event.shortDescription && (
-                <p className="mt-4 text-lg text-muted leading-relaxed">
-                  {event.shortDescription}
-                </p>
+                <p className="mt-4 text-lg text-muted leading-relaxed">{event.shortDescription}</p>
               )}
             </div>
 
@@ -130,9 +123,7 @@ export default async function EventDetailPage({
               <div className="p-4 rounded-2xl bg-surface border border-line flex items-start gap-3">
                 <MapPin className="w-5 h-5 text-[#EA4335] dark:text-[#F28B82] mt-0.5 shrink-0" />
                 <div>
-                  <p className="text-xs font-semibold text-muted uppercase tracking-wider">
-                    Venue
-                  </p>
+                  <p className="text-xs font-semibold text-muted uppercase tracking-wider">Venue</p>
                   <p className="text-sm font-medium text-ink mt-0.5">{venueDisplay}</p>
                 </div>
               </div>
@@ -178,7 +169,10 @@ export default async function EventDetailPage({
                 <h2 className="text-xl font-bold text-ink">Speakers</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {event.eventSpeakers.map((es) => (
-                    <div key={es.id} className="p-4 rounded-2xl bg-surface-muted border border-line">
+                    <div
+                      key={es.id}
+                      className="p-4 rounded-2xl bg-surface-muted border border-line"
+                    >
                       <p className="font-semibold text-ink">{es.speaker.name}</p>
                       {(es.speaker.designation || es.speaker.company) && (
                         <p className="text-xs text-muted">
@@ -232,20 +226,22 @@ export default async function EventDetailPage({
               <section className="rounded-3xl bg-surface border border-line p-7 space-y-4">
                 <h2 className="text-xl font-bold text-ink">Event Gallery</h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {event.galleries.flatMap((g) => g.images).map((img) => (
-                    <div
-                      key={img.id}
-                      className="aspect-[4/3] rounded-2xl overflow-hidden bg-surface-muted border border-line"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={img.imageUrl}
-                        alt={img.altText || event.title}
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                    </div>
-                  ))}
+                  {event.galleries
+                    .flatMap((g) => g.images)
+                    .map((img) => (
+                      <div
+                        key={img.id}
+                        className="aspect-[4/3] rounded-2xl overflow-hidden bg-surface-muted border border-line"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={img.imageUrl}
+                          alt={img.altText || event.title}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                    ))}
                 </div>
               </section>
             )}
@@ -255,9 +251,7 @@ export default async function EventDetailPage({
           <aside className="lg:col-span-5 lg:sticky lg:top-24">
             <div className="rounded-3xl bg-surface border border-line p-6 sm:p-7 shadow-[0_8px_30px_rgba(15,23,42,0.05)] dark:shadow-none">
               <h2 className="text-xl font-bold text-ink mb-1">Register for this event</h2>
-              <p className="text-sm text-muted mb-6">
-                Reserve your free spot in under a minute.
-              </p>
+              <p className="text-sm text-muted mb-6">Reserve your free spot in under a minute.</p>
               <GuestRegistrationForm
                 eventId={event.id}
                 eventTitle={event.title}

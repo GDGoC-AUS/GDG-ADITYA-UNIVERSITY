@@ -81,7 +81,17 @@ describe('DashboardService.getOperations', () => {
         return [{ sent: 5, failed: 1, pending: 0, retryable: 1, lastSentAt: null }];
       if (q.includes('failedLogins24h')) return [{ failedLogins24h: 2, activeSessions: 1 }];
       if (q.includes('FROM users WHERE archived_at'))
-        return [{ users: 2, events: 1, registrations: 3, projects: 0, articles: 0, announcements: 0, contactMessages: 1 }];
+        return [
+          {
+            users: 2,
+            events: 1,
+            registrations: 3,
+            projects: 0,
+            articles: 0,
+            announcements: 0,
+            contactMessages: 1
+          }
+        ];
       return [];
     });
     const db = {

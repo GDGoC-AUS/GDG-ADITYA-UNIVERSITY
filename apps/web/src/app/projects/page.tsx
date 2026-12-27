@@ -115,7 +115,10 @@ export default async function ProjectsPage() {
             <h2 className="text-lg font-semibold text-ink">No projects published yet</h2>
             <p className="text-sm text-muted mt-1">
               Editors can publish student builds from{' '}
-              <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">/admin/projects</code>.
+              <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">
+                /admin/projects
+              </code>
+              .
             </p>
           </div>
         )}

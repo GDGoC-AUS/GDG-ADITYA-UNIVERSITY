@@ -4,12 +4,7 @@ import {
   ForbiddenException,
   BadRequestException
 } from '@nestjs/common';
-import {
-  CertificateStatus,
-  RegistrationStatus,
-  TicketStatus,
-  UserRole
-} from '@gdg/types';
+import { CertificateStatus, RegistrationStatus, TicketStatus, UserRole } from '@gdg/types';
 import { PostgresService } from '../database/postgres.service';
 import { AnalyticsQueryDto, AnalyticsExportDto } from './dto/analytics.dto';
 
@@ -20,7 +15,10 @@ const PDFDocument = require('pdfkit');
 export class AnalyticsService {
   constructor(private readonly db: PostgresService) {}
 
-  private parseDateRange(startDate?: string, endDate?: string): { start: Date | null; end: Date | null } {
+  private parseDateRange(
+    startDate?: string,
+    endDate?: string
+  ): { start: Date | null; end: Date | null } {
     let start: Date | null = null;
     let end: Date | null = null;
     if (startDate) {
@@ -37,7 +35,10 @@ export class AnalyticsService {
     return { start, end };
   }
 
-  private toCountMap(rows: Array<{ key: string | null; count: number }>, fallbackKey?: string): Record<string, number> {
+  private toCountMap(
+    rows: Array<{ key: string | null; count: number }>,
+    fallbackKey?: string
+  ): Record<string, number> {
     const map: Record<string, number> = {};
     for (const r of rows) {
       const k = r.key || fallbackKey || 'UNKNOWN';
@@ -207,9 +208,7 @@ export class AnalyticsService {
       events: rows.map((evt) => ({
         ...evt,
         checkInRate:
-          evt.ticketsIssued > 0
-            ? Math.round((evt.checkedIn / evt.ticketsIssued) * 1000) / 10
-            : 0,
+          evt.ticketsIssued > 0 ? Math.round((evt.checkedIn / evt.ticketsIssued) * 1000) / 10 : 0,
         revenue: 0
       }))
     };
@@ -373,8 +372,7 @@ export class AnalyticsService {
       },
       teams: {
         totalTeams,
-        averageTeamSize:
-          totalTeams > 0 ? Math.round((totalTeamMembers / totalTeams) * 10) / 10 : 0,
+        averageTeamSize: totalTeams > 0 ? Math.round((totalTeamMembers / totalTeams) * 10) / 10 : 0,
         teamSizeDistribution
       },
       judging: {
@@ -460,7 +458,9 @@ export class AnalyticsService {
     for (const [k, v] of Object.entries(overview.users?.usersByRole || {})) {
       lines.push(`Users,Role - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
-    lines.push(`Registrations,Total Registrations,${this.escapeCsv(overview.registrations?.totalRegistrations)}`);
+    lines.push(
+      `Registrations,Total Registrations,${this.escapeCsv(overview.registrations?.totalRegistrations)}`
+    );
     for (const [k, v] of Object.entries(overview.registrations?.registrationsByStatus || {})) {
       lines.push(`Registrations,Status - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
@@ -469,20 +469,34 @@ export class AnalyticsService {
       lines.push(`Tickets,Status - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
     lines.push(`Attendance,Total Check-Ins,${this.escapeCsv(overview.checkIns?.totalCheckIns)}`);
-    lines.push(`Attendance,Check-In Rate (%),${this.escapeCsv(overview.checkIns?.overallCheckInRate)}`);
-    lines.push(`Participants,Unique Participants,${this.escapeCsv(overview.participants?.uniqueParticipants)}`);
-    lines.push(`Participants,Repeat Participants,${this.escapeCsv(overview.participants?.repeatParticipants)}`);
-    lines.push(`Certificates,Total Certificates,${this.escapeCsv(overview.certificates?.totalCertificates)}`);
-    lines.push(`Certificates,Revoked Certificates,${this.escapeCsv(overview.certificates?.revokedCertificates)}`);
+    lines.push(
+      `Attendance,Check-In Rate (%),${this.escapeCsv(overview.checkIns?.overallCheckInRate)}`
+    );
+    lines.push(
+      `Participants,Unique Participants,${this.escapeCsv(overview.participants?.uniqueParticipants)}`
+    );
+    lines.push(
+      `Participants,Repeat Participants,${this.escapeCsv(overview.participants?.repeatParticipants)}`
+    );
+    lines.push(
+      `Certificates,Total Certificates,${this.escapeCsv(overview.certificates?.totalCertificates)}`
+    );
+    lines.push(
+      `Certificates,Revoked Certificates,${this.escapeCsv(overview.certificates?.revokedCertificates)}`
+    );
     for (const [k, v] of Object.entries(overview.certificates?.certificatesByType || {})) {
       lines.push(`Certificates,Type - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
     lines.push(`Revenue,Successful Revenue,${this.escapeCsv(revenue.successfulRevenue)}`);
-    lines.push(`Revenue,Successful Payments Count,${this.escapeCsv(revenue.successfulPaymentCount)}`);
+    lines.push(
+      `Revenue,Successful Payments Count,${this.escapeCsv(revenue.successfulPaymentCount)}`
+    );
     lines.push(`Revenue,Failed Payments Count,${this.escapeCsv(revenue.failedPaymentCount)}`);
     lines.push(`Revenue,Refunded Payments Count,${this.escapeCsv(revenue.refundedPaymentCount)}`);
     lines.push(`Revenue,Refunded Amount,${this.escapeCsv(revenue.refundedAmount)}`);
-    lines.push(`Revenue,Average Successful Payment,${this.escapeCsv(revenue.averageSuccessfulPayment)}`);
+    lines.push(
+      `Revenue,Average Successful Payment,${this.escapeCsv(revenue.averageSuccessfulPayment)}`
+    );
     return lines.join('\n');
   }
 
@@ -544,22 +558,59 @@ export class AnalyticsService {
     });
   }
 
-  private async generateAdminPdf(overview: any, revenue: any, query: AnalyticsQueryDto): Promise<Buffer> {
+  private async generateAdminPdf(
+    overview: any,
+    revenue: any,
+    query: AnalyticsQueryDto
+  ): Promise<Buffer> {
     return this.createPdfBuffer((doc) => {
-      doc.fillColor('#1a73e8').fontSize(20).font('Helvetica-Bold').text('GDG ON CAMPUS - PLATFORM ANALYTICS REPORT');
-      doc.moveDown(0.2).fillColor('#202124').fontSize(12).font('Helvetica').text('Aditya University Platform Summary');
+      doc
+        .fillColor('#1a73e8')
+        .fontSize(20)
+        .font('Helvetica-Bold')
+        .text('GDG ON CAMPUS - PLATFORM ANALYTICS REPORT');
+      doc
+        .moveDown(0.2)
+        .fillColor('#202124')
+        .fontSize(12)
+        .font('Helvetica')
+        .text('Aditya University Platform Summary');
       const dateRangeStr =
-        query.startDate && query.endDate ? `Date Range: ${query.startDate} to ${query.endDate}` : 'Date Range: All Time';
-      doc.moveDown(0.2).fillColor('#5f6368').fontSize(10).text(`${dateRangeStr}  |  Generated: ${new Date().toISOString().split('T')[0]}`);
-      doc.moveDown(0.5).moveTo(40, doc.y).lineTo(555, doc.y).lineWidth(1).stroke('#dadce0').moveDown(0.8);
+        query.startDate && query.endDate
+          ? `Date Range: ${query.startDate} to ${query.endDate}`
+          : 'Date Range: All Time';
+      doc
+        .moveDown(0.2)
+        .fillColor('#5f6368')
+        .fontSize(10)
+        .text(`${dateRangeStr}  |  Generated: ${new Date().toISOString().split('T')[0]}`);
+      doc
+        .moveDown(0.5)
+        .moveTo(40, doc.y)
+        .lineTo(555, doc.y)
+        .lineWidth(1)
+        .stroke('#dadce0')
+        .moveDown(0.8);
 
       const renderSection = (title: string, items: Array<{ label: string; value: any }>) => {
         if (doc.y > 700) doc.addPage();
-        doc.fillColor('#1a73e8').fontSize(13).font('Helvetica-Bold').text(title).moveDown(0.3).font('Helvetica').fontSize(10);
+        doc
+          .fillColor('#1a73e8')
+          .fontSize(13)
+          .font('Helvetica-Bold')
+          .text(title)
+          .moveDown(0.3)
+          .font('Helvetica')
+          .fontSize(10);
         for (const item of items) {
           if (doc.y > 740) doc.addPage();
-          const valStr = typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
-          doc.fillColor('#202124').text(`•  ${item.label}: `, { continued: true }).fillColor('#5f6368').text(valStr);
+          const valStr =
+            typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
+          doc
+            .fillColor('#202124')
+            .text(`•  ${item.label}: `, { continued: true })
+            .fillColor('#5f6368')
+            .text(valStr);
         }
         doc.moveDown(0.5);
       };
@@ -586,20 +637,54 @@ export class AnalyticsService {
 
   private async generateEventPdf(data: any, query: AnalyticsQueryDto): Promise<Buffer> {
     return this.createPdfBuffer((doc) => {
-      doc.fillColor('#1a73e8').fontSize(20).font('Helvetica-Bold').text('GDG ON CAMPUS - EVENT ANALYTICS REPORT');
-      doc.moveDown(0.2).fillColor('#202124').fontSize(14).font('Helvetica-Bold').text(data.event?.eventName || 'Event Analytics');
+      doc
+        .fillColor('#1a73e8')
+        .fontSize(20)
+        .font('Helvetica-Bold')
+        .text('GDG ON CAMPUS - EVENT ANALYTICS REPORT');
+      doc
+        .moveDown(0.2)
+        .fillColor('#202124')
+        .fontSize(14)
+        .font('Helvetica-Bold')
+        .text(data.event?.eventName || 'Event Analytics');
       const dateRangeStr =
-        query.startDate && query.endDate ? `Date Range: ${query.startDate} to ${query.endDate}` : 'Date Range: All Time';
-      doc.moveDown(0.2).fillColor('#5f6368').fontSize(10).font('Helvetica').text(`${dateRangeStr}  |  Generated: ${new Date().toISOString().split('T')[0]}`);
-      doc.moveDown(0.5).moveTo(40, doc.y).lineTo(555, doc.y).lineWidth(1).stroke('#dadce0').moveDown(0.8);
+        query.startDate && query.endDate
+          ? `Date Range: ${query.startDate} to ${query.endDate}`
+          : 'Date Range: All Time';
+      doc
+        .moveDown(0.2)
+        .fillColor('#5f6368')
+        .fontSize(10)
+        .font('Helvetica')
+        .text(`${dateRangeStr}  |  Generated: ${new Date().toISOString().split('T')[0]}`);
+      doc
+        .moveDown(0.5)
+        .moveTo(40, doc.y)
+        .lineTo(555, doc.y)
+        .lineWidth(1)
+        .stroke('#dadce0')
+        .moveDown(0.8);
 
       const renderSection = (title: string, items: Array<{ label: string; value: any }>) => {
         if (doc.y > 700) doc.addPage();
-        doc.fillColor('#1a73e8').fontSize(13).font('Helvetica-Bold').text(title).moveDown(0.3).font('Helvetica').fontSize(10);
+        doc
+          .fillColor('#1a73e8')
+          .fontSize(13)
+          .font('Helvetica-Bold')
+          .text(title)
+          .moveDown(0.3)
+          .font('Helvetica')
+          .fontSize(10);
         for (const item of items) {
           if (doc.y > 740) doc.addPage();
-          const valStr = typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
-          doc.fillColor('#202124').text(`•  ${item.label}: `, { continued: true }).fillColor('#5f6368').text(valStr);
+          const valStr =
+            typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
+          doc
+            .fillColor('#202124')
+            .text(`•  ${item.label}: `, { continued: true })
+            .fillColor('#5f6368')
+            .text(valStr);
         }
         doc.moveDown(0.5);
       };

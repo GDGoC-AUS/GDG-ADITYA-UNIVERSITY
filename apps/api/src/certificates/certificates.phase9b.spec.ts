@@ -107,10 +107,17 @@ describe('Phase 9B — Certificates Unit & Security Suite', () => {
     it('issues PARTICIPATION certificates to confirmed registered users', async () => {
       mockSql
         .mockResolvedValueOnce([
-          { id: mockEventId, title: 'Tech Fest 2026', slug: 'techfest2026', organizerId: mockOrganizerId }
+          {
+            id: mockEventId,
+            title: 'Tech Fest 2026',
+            slug: 'techfest2026',
+            organizerId: mockOrganizerId
+          }
         ])
         .mockResolvedValueOnce([{ userId: mockUserId1 }]) // resolveEligibleUserIds
-        .mockResolvedValueOnce([{ id: mockUserId1, name: 'Alice Participant', email: 'alice@test.com' }])
+        .mockResolvedValueOnce([
+          { id: mockUserId1, name: 'Alice Participant', email: 'alice@test.com' }
+        ])
         .mockResolvedValueOnce([]) // existing check
         .mockResolvedValueOnce([]); // audit log
 
@@ -144,7 +151,12 @@ describe('Phase 9B — Certificates Unit & Security Suite', () => {
     it('issues WINNER certificates to team members of rank 1 finalized team', async () => {
       mockSql
         .mockResolvedValueOnce([
-          { id: mockEventId, title: 'Tech Fest 2026', slug: 'techfest2026', organizerId: mockOrganizerId }
+          {
+            id: mockEventId,
+            title: 'Tech Fest 2026',
+            slug: 'techfest2026',
+            organizerId: mockOrganizerId
+          }
         ])
         .mockResolvedValueOnce([{ userId: mockUserId1 }, { userId: mockUserId2 }])
         .mockResolvedValueOnce([{ id: mockUserId1, name: 'Member One', email: 'm1@test.com' }])
@@ -197,10 +209,17 @@ describe('Phase 9B — Certificates Unit & Security Suite', () => {
     it('issues JUDGE certificate to assigned judge', async () => {
       mockSql
         .mockResolvedValueOnce([
-          { id: mockEventId, title: 'Tech Fest 2026', slug: 'techfest2026', organizerId: mockOrganizerId }
+          {
+            id: mockEventId,
+            title: 'Tech Fest 2026',
+            slug: 'techfest2026',
+            organizerId: mockOrganizerId
+          }
         ])
         .mockResolvedValueOnce([{ userId: mockJudgeUserId }])
-        .mockResolvedValueOnce([{ id: mockJudgeUserId, name: 'Judge Smith', email: 'judge@test.com' }])
+        .mockResolvedValueOnce([
+          { id: mockJudgeUserId, name: 'Judge Smith', email: 'judge@test.com' }
+        ])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
 
@@ -234,10 +253,17 @@ describe('Phase 9B — Certificates Unit & Security Suite', () => {
     it('skips creation if certificate already exists (idempotent)', async () => {
       mockSql
         .mockResolvedValueOnce([
-          { id: mockEventId, title: 'Tech Fest 2026', slug: 'techfest2026', organizerId: mockOrganizerId }
+          {
+            id: mockEventId,
+            title: 'Tech Fest 2026',
+            slug: 'techfest2026',
+            organizerId: mockOrganizerId
+          }
         ])
         .mockResolvedValueOnce([{ userId: mockUserId1 }])
-        .mockResolvedValueOnce([{ id: mockUserId1, name: 'Alice Participant', email: 'alice@test.com' }])
+        .mockResolvedValueOnce([
+          { id: mockUserId1, name: 'Alice Participant', email: 'alice@test.com' }
+        ])
         .mockResolvedValueOnce([
           {
             id: 'existing-cert-1',

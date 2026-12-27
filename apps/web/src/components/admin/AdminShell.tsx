@@ -33,15 +33,45 @@ import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { adminLogout, fetchCurrentAdmin, type SessionUser } from '@/lib/admin-api';
 
 const NAV = [
-  { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['SUPER_ADMIN', 'ORGANIZER', 'EDITOR'] },
-  { href: '/admin/operations', label: 'Operations', icon: Activity, roles: ['SUPER_ADMIN', 'ORGANIZER'] },
+  {
+    href: '/admin/dashboard',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    roles: ['SUPER_ADMIN', 'ORGANIZER', 'EDITOR']
+  },
+  {
+    href: '/admin/operations',
+    label: 'Operations',
+    icon: Activity,
+    roles: ['SUPER_ADMIN', 'ORGANIZER']
+  },
   { href: '/admin/events', label: 'Events', icon: Calendar, roles: ['SUPER_ADMIN', 'ORGANIZER'] },
-  { href: '/admin/registrations', label: 'Registrations', icon: TicketCheck, roles: ['SUPER_ADMIN', 'ORGANIZER'] },
+  {
+    href: '/admin/registrations',
+    label: 'Registrations',
+    icon: TicketCheck,
+    roles: ['SUPER_ADMIN', 'ORGANIZER']
+  },
   { href: '/admin/team', label: 'Team', icon: Users, roles: ['SUPER_ADMIN', 'EDITOR'] },
-  { href: '/admin/projects', label: 'Projects', icon: FolderKanban, roles: ['SUPER_ADMIN', 'EDITOR'] },
+  {
+    href: '/admin/projects',
+    label: 'Projects',
+    icon: FolderKanban,
+    roles: ['SUPER_ADMIN', 'EDITOR']
+  },
   { href: '/admin/articles', label: 'Articles', icon: BookOpen, roles: ['SUPER_ADMIN', 'EDITOR'] },
-  { href: '/admin/announcements', label: 'Announcements', icon: Megaphone, roles: ['SUPER_ADMIN', 'ORGANIZER', 'EDITOR'] },
-  { href: '/admin/settings', label: 'Site Settings', icon: Settings, roles: ['SUPER_ADMIN', 'EDITOR'] },
+  {
+    href: '/admin/announcements',
+    label: 'Announcements',
+    icon: Megaphone,
+    roles: ['SUPER_ADMIN', 'ORGANIZER', 'EDITOR']
+  },
+  {
+    href: '/admin/settings',
+    label: 'Site Settings',
+    icon: Settings,
+    roles: ['SUPER_ADMIN', 'EDITOR']
+  },
   { href: '/admin/users', label: 'Admin Users', icon: ShieldCheck, roles: ['SUPER_ADMIN'] }
 ];
 
@@ -131,7 +161,10 @@ export function AdminShell({
           <p className="text-[11px] text-muted truncate">{user.role.replace('_', ' ')}</p>
         </div>
         <div className="flex items-center justify-between px-1">
-          <Link href="/" className="text-xs font-medium text-[#1967d2] dark:text-[#8AB4F8] hover:underline">
+          <Link
+            href="/"
+            className="text-xs font-medium text-[#1967d2] dark:text-[#8AB4F8] hover:underline"
+          >
             Public Site
           </Link>
           <button

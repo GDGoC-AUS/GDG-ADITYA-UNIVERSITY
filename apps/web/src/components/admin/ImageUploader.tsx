@@ -149,13 +149,10 @@ export function ImageUploader({
   const handleRemove = async () => {
     setError(null);
     if (lastPath) {
-      await fetch(
-        `/api/v1/storage?scope=app_media&path=${encodeURIComponent(lastPath)}`,
-        {
-          method: 'DELETE',
-          credentials: 'include'
-        }
-      ).catch(() => {});
+      await fetch(`/api/v1/storage?scope=app_media&path=${encodeURIComponent(lastPath)}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      }).catch(() => {});
       setLastPath(null);
     }
     setLocalPreview(null);
@@ -188,11 +185,7 @@ export function ImageUploader({
         <div className="relative rounded-2xl border border-line bg-surface-muted overflow-hidden">
           <div className={`${aspectClass} w-full bg-surface-muted overflow-hidden`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={previewUrl}
-              alt={`${label} preview`}
-              className="w-full h-full object-cover"
-            />
+            <img src={previewUrl} alt={`${label} preview`} className="w-full h-full object-cover" />
           </div>
 
           {uploading && (

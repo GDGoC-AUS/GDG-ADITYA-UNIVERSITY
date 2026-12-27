@@ -93,8 +93,14 @@ export default function AdminProjectsPage() {
     const payload = {
       name: name.trim(),
       description: description.trim(),
-      technologies: technologies.split(',').map((s) => s.trim()).filter(Boolean),
-      teamMembers: teamMembers.split(',').map((s) => s.trim()).filter(Boolean),
+      technologies: technologies
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      teamMembers: teamMembers
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
       githubUrl: githubUrl.trim() || undefined,
       liveDemoUrl: liveDemoUrl.trim() || undefined,
       coverImage: coverImage || '',
@@ -147,9 +153,7 @@ export default function AdminProjectsPage() {
           className="lg:col-span-5 rounded-2xl bg-surface border border-line p-6 space-y-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold text-ink">
-              {editingId ? 'Edit Project' : 'Add Project'}
-            </h2>
+            <h2 className="font-bold text-ink">{editingId ? 'Edit Project' : 'Add Project'}</h2>
             {editingId && (
               <GlassButton
                 size="sm"

@@ -79,10 +79,7 @@ export class MediaController {
   }
 
   @Get('signed-url')
-  signedUrl(
-    @Query('key') key: string,
-    @Query('expiresIn') expiresIn?: string
-  ) {
+  signedUrl(@Query('key') key: string, @Query('expiresIn') expiresIn?: string) {
     const ttl = expiresIn ? parseInt(expiresIn, 10) : 300;
     const url = this.imagekit.getSignedDownloadUrl(key, Number.isFinite(ttl) ? ttl : 300);
     return { key, url };

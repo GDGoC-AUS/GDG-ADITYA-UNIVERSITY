@@ -1,8 +1,4 @@
-import {
-  ForbiddenException,
-  NotFoundException,
-  ServiceUnavailableException
-} from '@nestjs/common';
+import { ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { S3StorageProvider } from './s3-storage.provider';
 import { StorageService } from './storage.service';
@@ -61,24 +57,26 @@ describe('S3StorageProvider', () => {
       })
     );
 
-    const sendMock = jest.fn().mockImplementation(async (command: { constructor: { name: string } }) => {
-      switch (command.constructor.name) {
-        case 'PutObjectCommand':
-          return {};
-        case 'GetObjectCommand':
-          return { Body: { transformToByteArray: async () => new Uint8Array([1, 2, 3]) } };
-        case 'HeadObjectCommand':
-          return {
-            ContentLength: 3,
-            ContentType: 'application/pdf',
-            LastModified: new Date('2026-12-27T00:00:00.000Z')
-          };
-        case 'DeleteObjectCommand':
-          return {};
-        default:
-          return {};
-      }
-    });
+    const sendMock = jest
+      .fn()
+      .mockImplementation(async (command: { constructor: { name: string } }) => {
+        switch (command.constructor.name) {
+          case 'PutObjectCommand':
+            return {};
+          case 'GetObjectCommand':
+            return { Body: { transformToByteArray: async () => new Uint8Array([1, 2, 3]) } };
+          case 'HeadObjectCommand':
+            return {
+              ContentLength: 3,
+              ContentType: 'application/pdf',
+              LastModified: new Date('2026-12-27T00:00:00.000Z')
+            };
+          case 'DeleteObjectCommand':
+            return {};
+          default:
+            return {};
+        }
+      });
 
     (provider as unknown as { client: { send: typeof sendMock; config: unknown } }).client.send =
       sendMock;
@@ -111,9 +109,9 @@ describe('S3StorageProvider', () => {
     expect(deleted).toEqual({ deleted: true, path: 'users/u1/doc.pdf' });
 
     sendMock.mockRejectedValueOnce({ name: 'NotFound', $metadata: { httpStatusCode: 404 } });
-    await expect(provider.getObjectMetadata('user_private', 'users/u1/missing.pdf')).rejects.toThrow(
-      NotFoundException
-    );
+    await expect(
+      provider.getObjectMetadata('user_private', 'users/u1/missing.pdf')
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('prefers S3StorageProvider over SupabaseStorageProvider in StorageService when S3 is configured', () => {

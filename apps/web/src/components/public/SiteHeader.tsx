@@ -4,11 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
-import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem
-} from '@/components/liquid-glass';
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { GdgLogo } from './GdgLogo';
 
@@ -76,9 +72,7 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
                     key={item.href}
                     asChild
                     className={
-                      active
-                        ? 'bg-[#4285F4] text-white shadow-sm'
-                        : 'text-ink/80 hover:text-ink'
+                      active ? 'bg-[#4285F4] text-white shadow-sm' : 'text-ink/80 hover:text-ink'
                     }
                   >
                     <Link href={item.href} aria-current={active ? 'page' : undefined}>

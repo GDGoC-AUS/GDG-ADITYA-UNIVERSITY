@@ -57,10 +57,13 @@ export default async function ArticlesPage() {
                   <div className="mt-5 pt-4 border-t border-line flex items-center justify-between text-xs text-muted">
                     <span>{article.authorName || 'GDG Editorial'}</span>
                     <span>
-                      {new Date((article.publishedAt || article.createdAt) as string).toLocaleDateString(
-                        'en-IN',
-                        { day: 'numeric', month: 'short', year: 'numeric' }
-                      )}
+                      {new Date(
+                        (article.publishedAt || article.createdAt) as string
+                      ).toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric'
+                      })}
                     </span>
                   </div>
                 </div>
@@ -73,7 +76,10 @@ export default async function ArticlesPage() {
             <h2 className="text-lg font-semibold text-ink">No articles published yet</h2>
             <p className="text-sm text-muted mt-1">
               Community editors can draft and publish articles from{' '}
-              <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">/admin/articles</code>.
+              <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">
+                /admin/articles
+              </code>
+              .
             </p>
           </div>
         )}

@@ -9,10 +9,7 @@ import {
 } from '@nestjs/common';
 import { PostgresService, PostgresTransaction } from '../database/postgres.service';
 import { isPostgresError } from '../database/postgres.errors';
-import {
-  CreateRegistrationDto,
-  FinalizeRegistrationFileDto
-} from './dto/create-registration.dto';
+import { CreateRegistrationDto, FinalizeRegistrationFileDto } from './dto/create-registration.dto';
 import {
   EventStatus,
   NotificationCategory,

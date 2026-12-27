@@ -113,7 +113,12 @@ export class EmailService {
     });
   }
 
-  async sendPasswordReset(to: string, name: string, resetUrl: string, expiryMinutes = 30): Promise<void> {
+  async sendPasswordReset(
+    to: string,
+    name: string,
+    resetUrl: string,
+    expiryMinutes = 30
+  ): Promise<void> {
     await this.deliver({
       to,
       subject: 'Password reset — GDG on Campus Aditya University',
@@ -348,9 +353,12 @@ export class EmailService {
    * Failures are captured safely so callers (e.g. event registration) never fail
    * due to email provider outages.
    */
-  async deliver(
-    options: EmailSendOptions
-  ): Promise<{ status: EmailStatus; logId?: string; providerMessageId?: string; skipped?: boolean }> {
+  async deliver(options: EmailSendOptions): Promise<{
+    status: EmailStatus;
+    logId?: string;
+    providerMessageId?: string;
+    skipped?: boolean;
+  }> {
     let logId: string | undefined;
 
     if (this.db?.isConfigured) {
@@ -566,7 +574,11 @@ export class EmailService {
 
   async recordWebhookEvent(eventType: string, messageId?: string, reason?: string): Promise<void> {
     if (!this.db?.isConfigured || !messageId) return;
-    if (eventType !== 'email.bounced' && eventType !== 'email.delivery_delayed' && eventType !== 'email.complained') {
+    if (
+      eventType !== 'email.bounced' &&
+      eventType !== 'email.delivery_delayed' &&
+      eventType !== 'email.complained'
+    ) {
       return;
     }
     const nextStatus =

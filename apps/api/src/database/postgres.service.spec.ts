@@ -160,13 +160,15 @@ describe('PostgresService', () => {
 
 describe('Environment database config validation', () => {
   it('requires DATABASE_URL in production and rejects invalid URLs', () => {
-    expect(() => validate({ NODE_ENV: 'production' })).toThrow('DATABASE_URL is required in production');
+    expect(() => validate({ NODE_ENV: 'production' })).toThrow(
+      'DATABASE_URL is required in production'
+    );
     expect(() => validate({ NODE_ENV: 'development', DATABASE_URL: 'not-a-url' })).toThrow(
       'must be a valid PostgreSQL URL'
     );
-    expect(() => validate({ NODE_ENV: 'development', DATABASE_URL: 'http://localhost:5432/db' })).toThrow(
-      'must use postgres:// or postgresql://'
-    );
+    expect(() =>
+      validate({ NODE_ENV: 'development', DATABASE_URL: 'http://localhost:5432/db' })
+    ).toThrow('must use postgres:// or postgresql://');
   });
 
   it('rejects DB_SSL=disable for hosted PostgreSQL in production', () => {
@@ -182,7 +184,8 @@ describe('Environment database config validation', () => {
   it('accepts valid Supabase PostgreSQL production config', () => {
     const validated = validate({
       NODE_ENV: 'production',
-      DATABASE_URL: 'postgresql://user:pass@db.tduospgqbxmfaulpxeot.supabase.co:5432/postgres?sslmode=require',
+      DATABASE_URL:
+        'postgresql://user:pass@db.tduospgqbxmfaulpxeot.supabase.co:5432/postgres?sslmode=require',
       DB_POOL_MAX: 10,
       DB_IDLE_TIMEOUT_SECONDS: 20,
       DB_CONNECT_TIMEOUT_SECONDS: 10

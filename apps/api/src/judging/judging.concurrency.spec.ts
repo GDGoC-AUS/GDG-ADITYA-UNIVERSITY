@@ -31,7 +31,15 @@ describe('Phase 9A — Judging Concurrency & Race Condition Suite', () => {
           return [{ id: mockTeamId, name: 'Concurrent Team', eventId: mockEventId }];
         }
         if (q.includes('FROM judging_criteria')) {
-          return [{ id: mockCriteriaId, name: 'Architecture', maxScore: 10, weight: 1.0, eventId: mockEventId }];
+          return [
+            {
+              id: mockCriteriaId,
+              name: 'Architecture',
+              maxScore: 10,
+              weight: 1.0,
+              eventId: mockEventId
+            }
+          ];
         }
         return [];
       }),

@@ -46,7 +46,9 @@ function makeSqlMock(eventOverride?: Record<string, unknown>) {
       return [{ nextNumber: nextRegistrationNumber++ }];
     }
     if (q.includes('INSERT INTO registrations')) {
-      return [{ id: 'reg-new', registrationNumber: _vals[4], status: _vals[3], createdAt: new Date() }];
+      return [
+        { id: 'reg-new', registrationNumber: _vals[4], status: _vals[3], createdAt: new Date() }
+      ];
     }
     return [];
   });
@@ -288,11 +290,46 @@ describe('RegistrationsService concurrency', () => {
 
     const fields = [
       field,
-      { id: 'choice', label: 'Choice', fieldType: 'DROPDOWN', isRequired: true, options: ['A', 'B'], validationRules: null },
-      { id: 'radio', label: 'Radio', fieldType: 'RADIO', isRequired: false, options: ['X', 'Y'], validationRules: null },
-      { id: 'accepted', label: 'Accepted', fieldType: 'CHECKBOX', isRequired: true, options: null, validationRules: null },
-      { id: 'name', label: 'Name', fieldType: 'TEXT', isRequired: false, options: null, validationRules: { min: 3, max: 5, pattern: '^[A-Z]+$' } },
-      { id: 'document', label: 'Document', fieldType: 'FILE_UPLOAD', isRequired: true, options: null, validationRules: null }
+      {
+        id: 'choice',
+        label: 'Choice',
+        fieldType: 'DROPDOWN',
+        isRequired: true,
+        options: ['A', 'B'],
+        validationRules: null
+      },
+      {
+        id: 'radio',
+        label: 'Radio',
+        fieldType: 'RADIO',
+        isRequired: false,
+        options: ['X', 'Y'],
+        validationRules: null
+      },
+      {
+        id: 'accepted',
+        label: 'Accepted',
+        fieldType: 'CHECKBOX',
+        isRequired: true,
+        options: null,
+        validationRules: null
+      },
+      {
+        id: 'name',
+        label: 'Name',
+        fieldType: 'TEXT',
+        isRequired: false,
+        options: null,
+        validationRules: { min: 3, max: 5, pattern: '^[A-Z]+$' }
+      },
+      {
+        id: 'document',
+        label: 'Document',
+        fieldType: 'FILE_UPLOAD',
+        isRequired: true,
+        options: null,
+        validationRules: null
+      }
     ];
 
     expect(() =>

@@ -7,12 +7,7 @@ import {
   Logger,
   Optional
 } from '@nestjs/common';
-import {
-  NotificationCategory,
-  RegistrationStatus,
-  TicketStatus,
-  UserRole
-} from '@gdg/types';
+import { NotificationCategory, RegistrationStatus, TicketStatus, UserRole } from '@gdg/types';
 import { PostgresService } from '../database/postgres.service';
 import { isUniqueViolation } from '../database/postgres.errors';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -131,7 +126,12 @@ export class CheckinService {
         status: r.reg__status,
         registrationNumber: r.reg__number,
         user: r.user__id
-          ? { id: r.user__id, name: r.user__name, email: r.user__email, profilePhoto: r.user__profilePhoto }
+          ? {
+              id: r.user__id,
+              name: r.user__name,
+              email: r.user__email,
+              profilePhoto: r.user__profilePhoto
+            }
           : null,
         team: r.team__id ? { id: r.team__id, name: r.team__name } : null
       }
@@ -266,7 +266,8 @@ export class CheckinService {
                     device_info AS "deviceInfo", session_info AS "sessionInfo", scanned_at AS "scannedAt"
         `;
 
-        const [scanner] = await tx`SELECT id, name, email FROM users WHERE id = ${scannerUserId} LIMIT 1`;
+        const [scanner] =
+          await tx`SELECT id, name, email FROM users WHERE id = ${scannerUserId} LIMIT 1`;
 
         await tx`UPDATE tickets SET status = ${TicketStatus.USED}, updated_at = NOW() WHERE id = ${ticketId}`;
 
@@ -287,8 +288,7 @@ export class CheckinService {
               attendeeEmail: ticket.user__email ? String(ticket.user__email) : null,
               isManual,
               reason:
-                this.safeNote(reason) ||
-                (isManual ? 'Manual verification' : 'QR scan validation'),
+                this.safeNote(reason) || (isManual ? 'Manual verification' : 'QR scan validation'),
               checkInId: String(checkIn.id ?? '')
             })},
             NOW()
@@ -534,7 +534,12 @@ export class CheckinService {
       registrationNumber: r.registrationNumber,
       registrationStatus: r.registrationStatus,
       user: r.user__id
-        ? { id: r.user__id, name: r.user__name, email: r.user__email, profilePhoto: r.user__profilePhoto }
+        ? {
+            id: r.user__id,
+            name: r.user__name,
+            email: r.user__email,
+            profilePhoto: r.user__profilePhoto
+          }
         : null,
       team: r.team__id ? { id: r.team__id, name: r.team__name } : null,
       ticket: r.ticket__id
@@ -608,7 +613,12 @@ export class CheckinService {
         status: r.ticket__status,
         registrationNumber: r.registrationNumber,
         attendee: r.user__id
-          ? { id: r.user__id, name: r.user__name, email: r.user__email, profilePhoto: r.user__profilePhoto }
+          ? {
+              id: r.user__id,
+              name: r.user__name,
+              email: r.user__email,
+              profilePhoto: r.user__profilePhoto
+            }
           : null,
         team: r.team__id ? { id: r.team__id, name: r.team__name } : null
       }

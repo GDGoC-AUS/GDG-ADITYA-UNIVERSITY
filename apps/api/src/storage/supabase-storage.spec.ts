@@ -9,10 +9,7 @@ import { UserRole } from '@gdg/types';
 import { StorageController } from './storage.controller';
 import { StorageService } from './storage.service';
 import { SupabaseStorageProvider } from './supabase-storage.provider';
-import {
-  APP_MEDIA_BUDGET_BYTES,
-  USER_PRIVATE_BUDGET_BYTES
-} from './storage-provider.interface';
+import { APP_MEDIA_BUDGET_BYTES, USER_PRIVATE_BUDGET_BYTES } from './storage-provider.interface';
 
 function makeConfig(configured = true): ConfigService {
   const map: Record<string, string | undefined> = configured
@@ -240,18 +237,20 @@ describe('StorageService quotas and concurrency', () => {
       isConfigured: () => true,
       resolveBucket: () => 'user-private',
       getBucketUsageBytes: jest.fn().mockResolvedValue(USER_PRIVATE_BUDGET_BYTES - 100),
-      uploadBuffer: jest.fn().mockImplementation(async (input: { buffer: Buffer; path: string }) => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        return {
-          provider: 'supabase',
-          bucket: 'user-private',
-          path: input.path,
-          scope: 'user_private',
-          size: input.buffer.length,
-          mimeType: 'application/pdf',
-          publicUrl: null
-        };
-      })
+      uploadBuffer: jest
+        .fn()
+        .mockImplementation(async (input: { buffer: Buffer; path: string }) => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return {
+            provider: 'supabase',
+            bucket: 'user-private',
+            path: input.path,
+            scope: 'user_private',
+            size: input.buffer.length,
+            mimeType: 'application/pdf',
+            publicUrl: null
+          };
+        })
     };
     const service = new StorageService(provider as never);
 
@@ -310,7 +309,9 @@ describe('StorageService quotas and concurrency', () => {
     });
     const postgres = {
       isConfigured: true,
-      withTransaction: jest.fn().mockImplementation(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx))
+      withTransaction: jest
+        .fn()
+        .mockImplementation(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx))
     };
 
     const service = new StorageService(provider as never, undefined, postgres as never);

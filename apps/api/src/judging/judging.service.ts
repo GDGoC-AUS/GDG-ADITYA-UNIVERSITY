@@ -100,7 +100,13 @@ export class JudgingService {
     }
 
     const [criteria] = await this.db.sql<
-      Array<{ id: string; name: string; maxScore: number; weight: string | number; [k: string]: unknown }>
+      Array<{
+        id: string;
+        name: string;
+        maxScore: number;
+        weight: string | number;
+        [k: string]: unknown;
+      }>
     >`
       INSERT INTO judging_criteria (
         id, event_id, name, description, max_score, weight, sort_order, created_at, updated_at
@@ -169,7 +175,13 @@ export class JudgingService {
     }
 
     const [updated] = await this.db.sql<
-      Array<{ id: string; name: string; maxScore: number; weight: string | number; [k: string]: unknown }>
+      Array<{
+        id: string;
+        name: string;
+        maxScore: number;
+        weight: string | number;
+        [k: string]: unknown;
+      }>
     >`
       UPDATE judging_criteria
       SET
@@ -253,7 +265,9 @@ export class JudgingService {
       throw new ConflictException('User is already assigned as a judge for this event');
     }
 
-    const [judge] = await this.db.sql<Array<{ id: string; eventId: string; userId: string; createdAt: Date }>>`
+    const [judge] = await this.db.sql<
+      Array<{ id: string; eventId: string; userId: string; createdAt: Date }>
+    >`
       INSERT INTO judges (id, event_id, user_id, created_at)
       VALUES (gen_random_uuid(), ${eventId}, ${dto.userId}, NOW())
       RETURNING id, event_id AS "eventId", user_id AS "userId", created_at AS "createdAt"
@@ -384,7 +398,13 @@ export class JudgingService {
     }
 
     const criteriaRows = await this.db.sql<
-      Array<{ id: string; name: string; eventId: string; maxScore: number; weight: string | number }>
+      Array<{
+        id: string;
+        name: string;
+        eventId: string;
+        maxScore: number;
+        weight: string | number;
+      }>
     >`
       SELECT id, name, event_id AS "eventId", max_score AS "maxScore", weight
       FROM judging_criteria WHERE id = ${dto.criteriaId} LIMIT 1
@@ -458,7 +478,8 @@ export class JudgingService {
                   criteria_id AS "criteriaId", created_at AS "createdAt", updated_at AS "updatedAt"
       `;
 
-      const [judgeUser] = await tx`SELECT id, name, email FROM users WHERE id = ${actorUserId} LIMIT 1`;
+      const [judgeUser] =
+        await tx`SELECT id, name, email FROM users WHERE id = ${actorUserId} LIMIT 1`;
 
       await tx`
         INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, metadata, occurred_at)
@@ -528,7 +549,10 @@ export class JudgingService {
       criteriaId: r.criteriaId,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
-      judge: { id: r.judgeId, user: { id: r.judgeUser__id, name: r.judgeUser__name, email: r.judgeUser__email } },
+      judge: {
+        id: r.judgeId,
+        user: { id: r.judgeUser__id, name: r.judgeUser__name, email: r.judgeUser__email }
+      },
       team: { id: r.teamId, name: r.team__name },
       criteria: {
         id: r.criteriaId,

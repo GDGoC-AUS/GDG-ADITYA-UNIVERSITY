@@ -2,11 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { EventStatus, RegistrationStatus } from '@gdg/types';
 import { PublicRegistrationsService } from './public-registrations.service';
 
-function makeMocks(
-  eventRow: Record<string, unknown>,
-  existingDup: unknown = null,
-  occupied = 0
-) {
+function makeMocks(eventRow: Record<string, unknown>, existingDup: unknown = null, occupied = 0) {
   const tx = jest.fn();
   tx.mockResolvedValueOnce([eventRow]); // SELECT ... FROM events FOR UPDATE
   if (
@@ -14,7 +10,8 @@ function makeMocks(
     eventRow.status !== EventStatus.CANCELLED &&
     (eventRow.status === EventStatus.REGISTRATION_OPEN ||
       eventRow.status === EventStatus.PUBLISHED) &&
-    (!eventRow.registration_close_at || new Date(eventRow.registration_close_at as Date) >= new Date())
+    (!eventRow.registration_close_at ||
+      new Date(eventRow.registration_close_at as Date) >= new Date())
   ) {
     tx.mockResolvedValueOnce(existingDup ? [existingDup] : []); // duplicate check
     if (!existingDup && eventRow.capacity !== null && Number(eventRow.capacity) > 0) {
@@ -35,7 +32,9 @@ function makeMocks(
   }
 
   const db = {
-    withTransaction: jest.fn().mockImplementation(async (fn: (txClient: unknown) => Promise<unknown>) => fn(tx))
+    withTransaction: jest
+      .fn()
+      .mockImplementation(async (fn: (txClient: unknown) => Promise<unknown>) => fn(tx))
   };
 
   const emailService = {
@@ -107,7 +106,11 @@ describe('PublicRegistrationsService', () => {
   });
 
   it('rejects when event is full and waitlist is disabled', async () => {
-    const { service } = makeMocks({ ...baseEvent, capacity: 50, waitlist_enabled: false }, null, 50);
+    const { service } = makeMocks(
+      { ...baseEvent, capacity: 50, waitlist_enabled: false },
+      null,
+      50
+    );
     await expect(service.register(dto)).rejects.toThrow(ConflictException);
   });
 

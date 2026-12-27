@@ -22,7 +22,10 @@ describe('TeamsService concurrency and authorization', () => {
       providers: [
         TeamsService,
         { provide: PostgresService, useValue: db },
-        { provide: EmailService, useValue: { sendTeamInvitation: jest.fn().mockResolvedValue(undefined) } }
+        {
+          provide: EmailService,
+          useValue: { sendTeamInvitation: jest.fn().mockResolvedValue(undefined) }
+        }
       ]
     }).compile();
     service = module.get(TeamsService);

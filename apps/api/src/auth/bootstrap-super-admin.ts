@@ -44,7 +44,9 @@ export function validateBootstrapInput(input: BootstrapInput): {
 
   const trimmedName = (input.name || '').trim();
   if (trimmedName.length < 2 || trimmedName.length > 120) {
-    throw new Error('Bootstrap refused: BOOTSTRAP_ADMIN_NAME must be between 2 and 120 characters.');
+    throw new Error(
+      'Bootstrap refused: BOOTSTRAP_ADMIN_NAME must be between 2 and 120 characters.'
+    );
   }
 
   const pw = input.password || '';
@@ -58,7 +60,9 @@ export function validateBootstrapInput(input: BootstrapInput): {
   }
   const lower = pw.toLowerCase();
   if (WEAK_SUBSTRINGS.some((sub) => lower.includes(sub))) {
-    throw new Error('Bootstrap refused: BOOTSTRAP_ADMIN_PASSWORD contains a disallowed weak pattern.');
+    throw new Error(
+      'Bootstrap refused: BOOTSTRAP_ADMIN_PASSWORD contains a disallowed weak pattern.'
+    );
   }
 
   return { normalizedEmail, trimmedName };

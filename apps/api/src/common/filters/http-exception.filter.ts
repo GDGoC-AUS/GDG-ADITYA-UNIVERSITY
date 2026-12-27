@@ -64,9 +64,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         message: typeof message === 'string' ? message : 'Internal server error'
       });
     } else {
-      this.logger.warn(
-        `[${request.method}] ${safePath} - ${status}: ${JSON.stringify(message)}`
-      );
+      this.logger.warn(`[${request.method}] ${safePath} - ${status}: ${JSON.stringify(message)}`);
     }
 
     response.status(status).json({

@@ -128,12 +128,7 @@ export default function AdminRegistrationsPage() {
           }}
           className="w-full md:w-52 [&_label]:text-xs [&_label]:font-semibold [&_label]:text-ink"
         />
-        <GlassButton
-          type="submit"
-          size="lg"
-          material="tinted"
-          className="bg-[#1a73e8] text-white"
-        >
+        <GlassButton type="submit" size="lg" material="tinted" className="bg-[#1a73e8] text-white">
           Filter
         </GlassButton>
       </form>

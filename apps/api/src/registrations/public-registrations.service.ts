@@ -145,8 +145,14 @@ export class PublicRegistrationsService {
       }
 
       const prefix =
-        (event.slug || 'GDG').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() || 'GDG';
-      const suffix = generateOpaqueToken(4).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+        (event.slug || 'GDG')
+          .replace(/[^a-zA-Z0-9]/g, '')
+          .slice(0, 6)
+          .toUpperCase() || 'GDG';
+      const suffix = generateOpaqueToken(4)
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .slice(0, 6)
+        .toUpperCase();
       const registrationNumber = `${prefix}-${suffix}`;
 
       const [created] = await tx<

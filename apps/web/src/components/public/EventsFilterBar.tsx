@@ -92,10 +92,7 @@ export function EventsFilterBar({
               title="Clear search"
               className="w-10 !px-0 bg-surface-muted text-ink border border-line shrink-0"
             >
-              <Link
-                href={buildUrl(view, activeType, '')}
-                onClick={() => setQuery('')}
-              >
+              <Link href={buildUrl(view, activeType, '')} onClick={() => setQuery('')}>
                 <X />
               </Link>
             </GlassButton>

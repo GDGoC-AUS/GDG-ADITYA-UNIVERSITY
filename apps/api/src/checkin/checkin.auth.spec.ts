@@ -15,7 +15,16 @@ describe('Phase 8 check-in HTTP authorization', () => {
   const sql = jest.fn(async (strings: TemplateStringsArray) => {
     const q = strings.join(' ');
     if (q.includes('FROM events')) {
-      return [{ id: 'event-a', title: 'Event A', slug: 'event-a', organizerId: 'owner', capacity: 100, status: 'PUBLISHED' }];
+      return [
+        {
+          id: 'event-a',
+          title: 'Event A',
+          slug: 'event-a',
+          organizerId: 'owner',
+          capacity: 100,
+          status: 'PUBLISHED'
+        }
+      ];
     }
     if (q.includes('FROM tickets')) {
       return [];

@@ -29,16 +29,18 @@ export class TeamsService {
       WHERE tm.team_id = ${teamId}
       ORDER BY tm.joined_at ASC
     `;
-    return rows.map(({ user__id, user__name, user__email, user__profilePhoto, user__college, ...rest }) => ({
-      ...rest,
-      user: {
-        id: user__id,
-        name: user__name,
-        email: user__email,
-        profilePhoto: user__profilePhoto,
-        college: user__college
-      }
-    }));
+    return rows.map(
+      ({ user__id, user__name, user__email, user__profilePhoto, user__college, ...rest }) => ({
+        ...rest,
+        user: {
+          id: user__id,
+          name: user__name,
+          email: user__email,
+          profilePhoto: user__profilePhoto,
+          college: user__college
+        }
+      })
+    );
   }
 
   async create(dto: CreateTeamDto, userId: string): Promise<any> {
@@ -109,7 +111,11 @@ export class TeamsService {
           return { ...team, members };
         });
       } catch (error) {
-        if (!isPostgresError(error) || !['23505', '40001', '40P01'].includes(error.code ?? '') || attempt === 3) {
+        if (
+          !isPostgresError(error) ||
+          !['23505', '40001', '40P01'].includes(error.code ?? '') ||
+          attempt === 3
+        ) {
           throw error;
         }
         await new Promise((resolve) => setTimeout(resolve, attempt * 25));
@@ -231,7 +237,14 @@ export class TeamsService {
 
   async inviteMember(dto: InviteTeamMemberDto, senderId: string): Promise<any> {
     const teamRows = await this.db.sql<
-      Array<{ id: string; name: string; eventId: string; eventTitle: string; eventSlug: string; maxTeamSize: number | null }>
+      Array<{
+        id: string;
+        name: string;
+        eventId: string;
+        eventTitle: string;
+        eventSlug: string;
+        maxTeamSize: number | null;
+      }>
     >`
       SELECT t.id, t.name, e.id AS "eventId", e.title AS "eventTitle", e.slug AS "eventSlug", e.max_team_size AS "maxTeamSize"
       FROM teams t
@@ -329,7 +342,11 @@ export class TeamsService {
 
     return {
       ...invitation,
-      team: { id: team.id, name: team.name, event: { id: team.eventId, title: team.eventTitle, slug: team.eventSlug } },
+      team: {
+        id: team.id,
+        name: team.name,
+        event: { id: team.eventId, title: team.eventTitle, slug: team.eventSlug }
+      },
       sender: sender ?? null,
       recipient
     };
@@ -485,7 +502,11 @@ export class TeamsService {
           return { ...team, members };
         });
       } catch (error) {
-        if (!isPostgresError(error) || !['23505', '40001', '40P01'].includes(error.code ?? '') || attempt === 3) {
+        if (
+          !isPostgresError(error) ||
+          !['23505', '40001', '40P01'].includes(error.code ?? '') ||
+          attempt === 3
+        ) {
           throw error;
         }
         await new Promise((resolve) => setTimeout(resolve, attempt * 25));

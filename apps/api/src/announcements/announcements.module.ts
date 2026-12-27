@@ -1,8 +1,5 @@
 import { Module } from '@nestjs/common';
-import {
-  AnnouncementsController,
-  GlobalAnnouncementsController
-} from './announcements.controller';
+import { AnnouncementsController, GlobalAnnouncementsController } from './announcements.controller';
 import { AnnouncementsService } from './announcements.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 
