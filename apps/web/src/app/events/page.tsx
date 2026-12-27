@@ -30,7 +30,7 @@ export default async function EventsPage({
   const events = await getPublicEvents({
     search: search || undefined,
     eventType: type || undefined,
-    status: view === 'past' ? 'COMPLETED' : undefined,
+    timeframe: view,
     limit: 50
   });
 

@@ -11,7 +11,7 @@ import {
   BadRequestException
 } from '@nestjs/common';
 import { EventsService } from './events.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { AuthGuard } from '../auth/auth.guard';
@@ -27,7 +27,7 @@ export class EventsController {
   constructor(
     private readonly eventsService: EventsService,
     private readonly storageService: StorageService,
-    private readonly prisma: PrismaService
+    private readonly db: PostgresService
   ) {}
 
   /**
@@ -35,9 +35,12 @@ export class EventsController {
    */
   @Get('categories')
   listCategories() {
-    return this.prisma.eventCategory.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }]
-    });
+    return this.db.sql`
+      SELECT id, name, slug, description, color, sort_order AS "sortOrder",
+             created_at AS "createdAt", updated_at AS "updatedAt"
+      FROM event_categories
+      ORDER BY sort_order ASC, name ASC
+    `;
   }
 
   /**
@@ -89,6 +92,7 @@ export class EventsController {
     @Query('mode') mode?: string,
     @Query('status') status?: string,
     @Query('upcoming') upcoming?: string,
+    @Query('timeframe') timeframe?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string
   ) {
@@ -98,6 +102,7 @@ export class EventsController {
       mode,
       status,
       upcoming: upcoming === 'true',
+      timeframe: timeframe === 'past' || timeframe === 'upcoming' ? timeframe : undefined,
       page: page ? parseInt(page, 10) : undefined,
       limit: limit ? parseInt(limit, 10) : undefined
     });

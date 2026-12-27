@@ -22,6 +22,7 @@ export interface EventEditorInitial {
   mode?: 'OFFLINE' | 'ONLINE' | 'HYBRID';
   venueText?: string | null;
   startDate?: string | null;
+  endDate?: string | null;
   registrationCloseAt?: string | null;
   capacity?: number | null;
   coverImage?: string | null;
@@ -30,7 +31,12 @@ export interface EventEditorInitial {
   isFeatured?: boolean;
   galleries?: Array<{
     id: string;
-    images: Array<{ id: string; imageUrl: string; altText?: string | null; caption?: string | null }>;
+    images: Array<{
+      id: string;
+      imageUrl: string;
+      altText?: string | null;
+      caption?: string | null;
+    }>;
   }>;
 }
 
@@ -89,6 +95,7 @@ export function EventEditorForm({ initial }: { initial?: EventEditorInitial }) {
   const [mode, setMode] = useState<'OFFLINE' | 'ONLINE' | 'HYBRID'>(initial?.mode || 'OFFLINE');
   const [venueText, setVenueText] = useState(initial?.venueText || '');
   const [startDate, setStartDate] = useState(toDatetimeLocal(initial?.startDate));
+  const [endDate, setEndDate] = useState(toDatetimeLocal(initial?.endDate));
   const [registrationCloseAt, setRegistrationCloseAt] = useState(
     toDatetimeLocal(initial?.registrationCloseAt)
   );
@@ -154,10 +161,13 @@ export function EventEditorForm({ initial }: { initial?: EventEditorInitial }) {
       eventType,
       mode,
       venueText: venueText.trim() || undefined,
-      startDate: startDate ? new Date(startDate).toISOString() : undefined,
+      startDate: startDate ? new Date(startDate).toISOString() : isEditing ? null : undefined,
+      endDate: endDate ? new Date(endDate).toISOString() : isEditing ? null : undefined,
       registrationCloseAt: registrationCloseAt
         ? new Date(registrationCloseAt).toISOString()
-        : undefined,
+        : isEditing
+          ? null
+          : undefined,
       capacity: capacity ? parseInt(capacity, 10) : undefined,
       coverImage: coverImage || '',
       bannerImage: bannerImage || '',
@@ -335,7 +345,7 @@ export function EventEditorForm({ initial }: { initial?: EventEditorInitial }) {
           description="Set the session date/time and optional registration deadline."
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="event-start-date" className="text-xs font-semibold text-ink">
@@ -356,6 +366,30 @@ export function EventEditorForm({ initial }: { initial?: EventEditorInitial }) {
               type="datetime-local"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
+              className="h-10 w-full rounded-xl border border-line bg-surface-muted/80 dark:bg-[#1a1f2c] px-3.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-[#4285F4]/40 focus:border-[#4285F4]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="event-end-date" className="text-xs font-semibold text-ink">
+                End Date &amp; Time
+              </label>
+              {endDate && (
+                <button
+                  type="button"
+                  onClick={() => setEndDate('')}
+                  className="text-[11px] font-medium text-[#1967d2] dark:text-[#8AB4F8] hover:underline"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <input
+              id="event-end-date"
+              type="datetime-local"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
               className="h-10 w-full rounded-xl border border-line bg-surface-muted/80 dark:bg-[#1a1f2c] px-3.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-[#4285F4]/40 focus:border-[#4285F4]"
             />
           </div>
@@ -391,7 +425,7 @@ export function EventEditorForm({ initial }: { initial?: EventEditorInitial }) {
         <SectionHeading
           step={4}
           title="Event Poster & Banner"
-          description="Upload images directly from your device via ImageKit."
+          description="Upload images directly from your device to Supabase Storage."
         />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

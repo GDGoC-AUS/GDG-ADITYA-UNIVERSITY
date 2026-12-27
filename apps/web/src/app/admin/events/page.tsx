@@ -4,11 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
-import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem
-} from '@/components/liquid-glass';
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass';
 import {
   GlassDialog,
   GlassDialogClose,
@@ -212,6 +208,13 @@ export default function AdminEventsPage() {
                                 Close Registration
                               </GlassDropdownMenuItem>
                             )}
+                            {ev.status !== 'COMPLETED' && ev.status !== 'CANCELLED' && (
+                              <GlassDropdownMenuItem
+                                onSelect={() => void changeStatus(ev.id, 'COMPLETED')}
+                              >
+                                Mark Completed
+                              </GlassDropdownMenuItem>
+                            )}
                             {ev.status !== 'CANCELLED' && ev.status !== 'COMPLETED' && (
                               <GlassDropdownMenuItem
                                 onSelect={() => void changeStatus(ev.id, 'CANCELLED')}
@@ -220,10 +223,7 @@ export default function AdminEventsPage() {
                               </GlassDropdownMenuItem>
                             )}
                             <GlassDropdownMenuSeparator />
-                            <GlassDropdownMenuItem
-                              destructive
-                              onSelect={() => void archive(ev)}
-                            >
+                            <GlassDropdownMenuItem destructive onSelect={() => void archive(ev)}>
                               <Trash2 /> Archive Event
                             </GlassDropdownMenuItem>
                           </GlassDropdownMenuContent>
