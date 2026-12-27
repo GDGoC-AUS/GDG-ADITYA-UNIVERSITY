@@ -11,7 +11,7 @@ export default function AdminNewEventPage() {
   return (
     <AdminShell
       title="Create Event"
-      subtitle="Upload poster, banner, and gallery photos directly via ImageKit"
+      subtitle="Upload poster, banner, and gallery photos directly to Supabase Storage"
       actions={
         <GlassButton
           asChild

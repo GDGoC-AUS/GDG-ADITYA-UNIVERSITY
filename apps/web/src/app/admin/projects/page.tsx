@@ -137,7 +137,7 @@ export default function AdminProjectsPage() {
   return (
     <AdminShell
       title="Student Projects"
-      subtitle="Curate projects and upload cover images directly via ImageKit"
+      subtitle="Curate projects and upload cover images directly to Supabase Storage"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
@@ -201,7 +201,7 @@ export default function AdminProjectsPage() {
               material="tinted"
               value={technologies}
               onValueChange={setTechnologies}
-              placeholder="Next.js, NestJS, Prisma (comma-separated)"
+              placeholder="Next.js, NestJS, PostgreSQL (comma-separated)"
               className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
             />
           </Field>

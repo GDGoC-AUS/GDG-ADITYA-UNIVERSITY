@@ -143,7 +143,7 @@ export default function AdminArticlesPage() {
   return (
     <AdminShell
       title="Articles"
-      subtitle="Write and edit technical articles with direct ImageKit cover uploads"
+      subtitle="Write and edit technical articles with direct Supabase Storage cover uploads"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form

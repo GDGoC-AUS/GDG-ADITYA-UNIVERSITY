@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { StorageService } from './storage.service';
-import { ImageKitStorageService } from './imagekit-storage.service';
-import { MediaController } from './media.controller';
+import { S3StorageProvider } from './s3-storage.provider';
+import { SupabaseStorageProvider } from './supabase-storage.provider';
+import { StorageController } from './storage.controller';
 
 @Module({
-  controllers: [MediaController],
-  providers: [StorageService, ImageKitStorageService],
-  exports: [StorageService, ImageKitStorageService]
+  imports: [AuthModule],
+  controllers: [StorageController],
+  providers: [S3StorageProvider, SupabaseStorageProvider, StorageService],
+  exports: [StorageService]
 })
-export class StorageModule { }
-
+export class StorageModule {}

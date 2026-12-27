@@ -143,7 +143,7 @@ export default function AdminTeamPage() {
   return (
     <AdminShell
       title="Team Members"
-      subtitle="Add, edit, and upload profile photos directly via ImageKit"
+      subtitle="Add, edit, and upload profile photos directly to Supabase Storage"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form

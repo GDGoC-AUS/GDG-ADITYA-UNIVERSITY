@@ -62,6 +62,16 @@ export function verifyMagicBytes(buffer: Buffer, mimeType: string): boolean {
   }
 }
 
+export function hasControlCharacters(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function validateObjectKey(key: string): string {
   if (!key || typeof key !== 'string') {
     throw new BadRequestException('Object key is required');
@@ -71,7 +81,7 @@ export function validateObjectKey(key: string): string {
     !normalized ||
     normalized.includes('..') ||
     normalized.includes('\\') ||
-    /[\x00-\x1f\x7f]/.test(normalized)
+    hasControlCharacters(normalized)
   ) {
     throw new BadRequestException('Invalid object key');
   }
@@ -137,7 +147,7 @@ export class ImageKitStorageService {
       input.originalName.includes('/') ||
       input.originalName.includes('\\') ||
       input.originalName.includes('..') ||
-      /[\x00-\x1f\x7f]/.test(input.originalName)
+      hasControlCharacters(input.originalName)
     ) {
       throw new BadRequestException('Invalid filename');
     }

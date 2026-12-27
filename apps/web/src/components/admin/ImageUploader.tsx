@@ -6,11 +6,12 @@ import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glas
 import { toast } from '@/components/liquid-glass/glass-toast';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB (matches backend ImageKitStorageService limit)
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (matches backend StorageService limit)
 
 export interface UploadedAsset {
-  fileId?: string;
-  key?: string;
+  provider?: string;
+  bucket?: string;
+  path?: string;
   url: string;
 }
 
@@ -25,11 +26,11 @@ interface ImageUploaderProps {
 }
 
 /**
- * Direct ImageKit uploader using the same-origin `/api/v1/media/upload` proxy.
+ * Direct Supabase Storage/S3 uploader using the same-origin `/api/v1/storage/upload` proxy.
  * - Uses native file picker + drag-and-drop.
- * - Validates MIME type and 5 MB max size client-side (backend re-validates magic bytes).
+ * - Validates MIME type and 10 MB max size client-side (backend re-validates magic bytes).
  * - Reports live upload progress via XHR with HttpOnly session cookie (`withCredentials`).
- * - Never asks for external URLs or exposes IMAGEKIT_PRIVATE_KEY.
+ * - Stores public assets in the `event-media` bucket (`scope=app_media`).
  */
 export function ImageUploader({
   label,
@@ -37,7 +38,7 @@ export function ImageUploader({
   value,
   onChange,
   onRemove,
-  hint = 'JPEG, PNG, WebP, or GIF · Max 5 MB',
+  hint = 'JPEG, PNG, WebP, or GIF · Max 10 MB',
   aspectClass = 'aspect-[16/9]'
 }: ImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -45,7 +46,7 @@ export function ImageUploader({
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [lastFileId, setLastFileId] = useState<string | null>(null);
+  const [lastPath, setLastPath] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
 
   const previewUrl = localPreview || value;
@@ -59,7 +60,7 @@ export function ImageUploader({
       return;
     }
     if (file.size <= 0 || file.size > MAX_IMAGE_SIZE_BYTES) {
-      const msg = 'Image size must be between 1 byte and 5 MB.';
+      const msg = 'Image size must be between 1 byte and 10 MB.';
       setError(msg);
       toast.error('Image too large', { description: msg });
       return;
@@ -72,11 +73,11 @@ export function ImageUploader({
 
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('scope', 'app_media');
     formData.append('folder', folder);
-    formData.append('visibility', 'public');
 
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/v1/media/upload');
+    xhr.open('POST', '/api/v1/storage/upload');
     xhr.withCredentials = true;
 
     xhr.upload.onprogress = (ev) => {
@@ -91,20 +92,28 @@ export function ImageUploader({
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const data = JSON.parse(xhr.responseText) as {
-            fileId?: string;
-            key?: string;
-            url?: string | null;
+            provider?: string;
+            bucket?: string;
+            path?: string;
+            publicUrl?: string | null;
           };
-          if (!data.url) {
+          if (!data.publicUrl) {
             setLocalPreview(null);
-            setError('Upload succeeded but ImageKit did not return a public URL.');
+            setError('Upload succeeded but Supabase Storage did not return a public URL.');
             return;
           }
           setProgress(100);
-          setLastFileId(data.fileId || null);
+          setLastPath(data.path || null);
           setLocalPreview(null);
-          onChange(data.url, { fileId: data.fileId, key: data.key, url: data.url });
-          toast.success('Image uploaded', { description: `${label} saved via ImageKit.` });
+          onChange(data.publicUrl, {
+            provider: data.provider,
+            bucket: data.bucket,
+            path: data.path,
+            url: data.publicUrl
+          });
+          toast.success('Image uploaded', {
+            description: `${label} saved to Supabase Storage.`
+          });
         } catch {
           setLocalPreview(null);
           setError('Unexpected response from upload server.');
@@ -139,12 +148,15 @@ export function ImageUploader({
 
   const handleRemove = async () => {
     setError(null);
-    if (lastFileId) {
-      await fetch(`/api/v1/media?fileId=${encodeURIComponent(lastFileId)}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      }).catch(() => {});
-      setLastFileId(null);
+    if (lastPath) {
+      await fetch(
+        `/api/v1/storage?scope=app_media&path=${encodeURIComponent(lastPath)}`,
+        {
+          method: 'DELETE',
+          credentials: 'include'
+        }
+      ).catch(() => {});
+      setLastPath(null);
     }
     setLocalPreview(null);
     setProgress(0);
@@ -196,7 +208,7 @@ export function ImageUploader({
           {!uploading && (
             <div className="px-3.5 py-2.5 bg-surface border-t border-line flex items-center justify-between gap-2">
               <span className="text-[11px] text-[#137333] dark:text-[#81C995] font-semibold truncate">
-                {lastFileId ? 'Uploaded to ImageKit' : 'Saved image'}
+                {lastPath ? 'Uploaded to Supabase Storage' : 'Saved image'}
               </span>
               <GlassButtonGroup
                 aria-label={`${label} actions`}
@@ -254,7 +266,7 @@ export function ImageUploader({
               <span className="text-xs font-medium text-ink">
                 Click to choose an image or drag and drop
               </span>
-              <span className="text-[11px] text-muted">Uploads directly via ImageKit</span>
+              <span className="text-[11px] text-muted">Uploads directly to Supabase Storage</span>
             </>
           )}
         </button>
