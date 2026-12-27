@@ -59,4 +59,4 @@ jobs:
         run: pnpm build
         env:
           NODE_ENV: production
-          API_URL: http://localhost:3001
+          API_URL: https://api.example.invalid
