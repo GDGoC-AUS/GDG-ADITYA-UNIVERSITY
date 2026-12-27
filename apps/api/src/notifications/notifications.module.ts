@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from '../prisma/prisma.module';
+import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [DatabaseModule, AuthModule],
   controllers: [NotificationsController],
   providers: [NotificationsService],
   exports: [NotificationsService]

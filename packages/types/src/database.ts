@@ -10,7 +10,7 @@ export enum UserRole {
   PARTICIPANT = 'PARTICIPANT'
 }
 
-// Mirrors Prisma-generated enum (`$Enums.EventStatus`) structurally.
+// Mirrors the PostgreSQL EventStatus enum values.
 export const EventStatus = {
   DRAFT: 'DRAFT',
   PUBLISHED: 'PUBLISHED',

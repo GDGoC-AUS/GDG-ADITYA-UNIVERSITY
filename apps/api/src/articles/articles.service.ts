@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ArticleStatus } from '@prisma/client';
+import { ArticleStatus } from '@gdg/types';
 import { IsArray, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { AuditService } from '../audit/audit.service';
 
 export class UpsertArticleDto {
@@ -64,63 +64,121 @@ function slugify(value: string): string {
     .slice(0, 120);
 }
 
+const ARTICLE_SELECT = `
+  a.id,
+  a.title,
+  a.slug,
+  a.excerpt,
+  a.content,
+  a.cover_image AS "coverImage",
+  a.category,
+  a.tags,
+  a.status,
+  a.seo_title AS "seoTitle",
+  a.seo_description AS "seoDescription",
+  a.author_name AS "authorName",
+  a.published_at AS "publishedAt",
+  a.author_id AS "authorId",
+  a.created_at AS "createdAt",
+  a.updated_at AS "updatedAt"
+`;
+
+function mapArticleWithAuthor(r: Record<string, unknown>) {
+  const { author__id, author__name, author__email, author__profilePhoto, author__bio, ...rest } = r;
+  return {
+    ...rest,
+    author: author__id
+      ? {
+          id: author__id,
+          name: author__name,
+          ...(author__email !== undefined ? { email: author__email } : {}),
+          ...(author__profilePhoto !== undefined ? { profilePhoto: author__profilePhoto } : {}),
+          ...(author__bio !== undefined ? { bio: author__bio } : {})
+        }
+      : null
+  };
+}
+
 @Injectable()
 export class ArticlesService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PostgresService,
     private readonly auditService: AuditService
   ) {}
 
   async findPublic(params?: { category?: string; search?: string; limit?: number }) {
-    const where: Record<string, unknown> = { status: ArticleStatus.PUBLISHED };
-    if (params?.category) where.category = params.category;
-    if (params?.search) {
-      where.OR = [
-        { title: { contains: params.search, mode: 'insensitive' } },
-        { excerpt: { contains: params.search, mode: 'insensitive' } },
-        { category: { contains: params.search, mode: 'insensitive' } }
-      ];
-    }
-    return this.prisma.article.findMany({
-      where: where as never,
-      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-      take: params?.limit ? Math.min(params.limit, 50) : 30,
-      include: {
-        author: { select: { id: true, name: true, profilePhoto: true } }
-      }
-    });
+    const limit = params?.limit ? Math.min(params.limit, 50) : 30;
+    const category = params?.category || null;
+    const pattern = params?.search ? `%${params.search}%` : null;
+
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        a.id, a.title, a.slug, a.excerpt, a.content,
+        a.cover_image AS "coverImage", a.category, a.tags, a.status,
+        a.seo_title AS "seoTitle", a.seo_description AS "seoDescription",
+        a.author_name AS "authorName", a.published_at AS "publishedAt",
+        a.author_id AS "authorId", a.created_at AS "createdAt", a.updated_at AS "updatedAt",
+        u.id AS "author__id", u.name AS "author__name", u.profile_photo AS "author__profilePhoto"
+      FROM articles a
+      LEFT JOIN users u ON u.id = a.author_id
+      WHERE a.status::text = ${ArticleStatus.PUBLISHED}
+        AND (${category}::text IS NULL OR a.category = ${category})
+        AND (
+          ${pattern}::text IS NULL
+          OR a.title ILIKE ${pattern}
+          OR a.excerpt ILIKE ${pattern}
+          OR a.category ILIKE ${pattern}
+        )
+      ORDER BY a.published_at DESC NULLS LAST, a.created_at DESC
+      LIMIT ${limit}
+    `;
+    return rows.map(mapArticleWithAuthor);
   }
 
   async findBySlug(slug: string) {
-    const article = await this.prisma.article.findFirst({
-      where: { slug, status: ArticleStatus.PUBLISHED },
-      include: {
-        author: { select: { id: true, name: true, profilePhoto: true, bio: true } }
-      }
-    });
-    if (!article) throw new NotFoundException('Article not found');
-    return article;
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        a.id, a.title, a.slug, a.excerpt, a.content,
+        a.cover_image AS "coverImage", a.category, a.tags, a.status,
+        a.seo_title AS "seoTitle", a.seo_description AS "seoDescription",
+        a.author_name AS "authorName", a.published_at AS "publishedAt",
+        a.author_id AS "authorId", a.created_at AS "createdAt", a.updated_at AS "updatedAt",
+        u.id AS "author__id", u.name AS "author__name", u.profile_photo AS "author__profilePhoto", u.bio AS "author__bio"
+      FROM articles a
+      LEFT JOIN users u ON u.id = a.author_id
+      WHERE a.slug = ${slug} AND a.status::text = ${ArticleStatus.PUBLISHED}
+      LIMIT 1
+    `;
+    if (!rows[0]) throw new NotFoundException('Article not found');
+    return mapArticleWithAuthor(rows[0]);
   }
 
-  findAllAdmin() {
-    return this.prisma.article.findMany({
-      orderBy: [{ updatedAt: 'desc' }],
-      include: {
-        author: { select: { id: true, name: true, email: true } }
-      }
-    });
+  async findAllAdmin() {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        a.id, a.title, a.slug, a.excerpt, a.content,
+        a.cover_image AS "coverImage", a.category, a.tags, a.status,
+        a.seo_title AS "seoTitle", a.seo_description AS "seoDescription",
+        a.author_name AS "authorName", a.published_at AS "publishedAt",
+        a.author_id AS "authorId", a.created_at AS "createdAt", a.updated_at AS "updatedAt",
+        u.id AS "author__id", u.name AS "author__name", u.email AS "author__email"
+      FROM articles a
+      LEFT JOIN users u ON u.id = a.author_id
+      ORDER BY a.updated_at DESC
+    `;
+    return rows.map(mapArticleWithAuthor);
   }
 
   private async uniqueSlug(base: string, excludeId?: string): Promise<string> {
-    let candidate = slugify(base) || 'article';
+    const normalized = slugify(base) || 'article';
+    let candidate = normalized;
     let counter = 1;
     while (true) {
-      const existing = await this.prisma.article.findUnique({
-        where: { slug: candidate },
-        select: { id: true }
-      });
-      if (!existing || existing.id === excludeId) return candidate;
-      candidate = `${slugify(base)}-${counter++}`;
+      const existing = await this.db.sql<Array<{ id: string }>>`
+        SELECT id FROM articles WHERE slug = ${candidate} LIMIT 1
+      `;
+      if (!existing[0] || existing[0].id === excludeId) return candidate;
+      candidate = `${normalized}-${counter++}`;
     }
   }
 
@@ -128,29 +186,38 @@ export class ArticlesService {
     const slug = await this.uniqueSlug(dto.slug || dto.title);
     const status = dto.status ?? ArticleStatus.DRAFT;
 
-    const article = await this.prisma.article.create({
-      data: {
-        title: dto.title.trim(),
-        slug,
-        excerpt: dto.excerpt?.trim() || null,
-        content: dto.content,
-        coverImage: dto.coverImage?.trim() || null,
-        category: dto.category?.trim() || 'Engineering',
-        tags: dto.tags ?? [],
-        status,
-        seoTitle: dto.seoTitle?.trim() || null,
-        seoDescription: dto.seoDescription?.trim() || null,
-        authorName: dto.authorName?.trim() || null,
-        authorId,
-        publishedAt: status === ArticleStatus.PUBLISHED ? new Date() : null
-      }
-    });
+    const [article] = await this.db.sql<Record<string, unknown>[]>`
+      INSERT INTO articles (
+        id, title, slug, excerpt, content, cover_image, category, tags,
+        status, seo_title, seo_description, author_name, author_id,
+        published_at, created_at, updated_at
+      )
+      VALUES (
+        gen_random_uuid(),
+        ${dto.title.trim()},
+        ${slug},
+        ${dto.excerpt?.trim() || null},
+        ${dto.content},
+        ${dto.coverImage?.trim() || null},
+        ${dto.category?.trim() || 'Engineering'},
+        ${dto.tags ?? []},
+        ${status},
+        ${dto.seoTitle?.trim() || null},
+        ${dto.seoDescription?.trim() || null},
+        ${dto.authorName?.trim() || null},
+        ${authorId},
+        ${status === ArticleStatus.PUBLISHED ? new Date() : null},
+        NOW(),
+        NOW()
+      )
+      RETURNING ${this.db.sql.unsafe(ARTICLE_SELECT.replaceAll('a.', ''))}
+    `;
 
     await this.auditService.log({
       userId: authorId,
       action: status === ArticleStatus.PUBLISHED ? 'ARTICLE_PUBLISHED' : 'ARTICLE_CREATED',
       entityType: 'Article',
-      entityId: article.id,
+      entityId: String(article.id),
       metadata: { title: article.title }
     });
 
@@ -158,33 +225,40 @@ export class ArticlesService {
   }
 
   async update(id: string, dto: Partial<UpsertArticleDto>, actorId: string) {
-    const existing = await this.prisma.article.findUnique({ where: { id } });
+    const existingRows = await this.db.sql<
+      Array<{ id: string; slug: string; status: string; publishedAt: Date | null }>
+    >`
+      SELECT id, slug, status, published_at AS "publishedAt" FROM articles WHERE id = ${id} LIMIT 1
+    `;
+    const existing = existingRows[0];
     if (!existing) throw new NotFoundException('Article not found');
 
     const slug =
-      dto.slug || dto.title ? await this.uniqueSlug(dto.slug || dto.title || existing.slug, id) : undefined;
+      dto.slug || dto.title
+        ? await this.uniqueSlug(dto.slug || dto.title || existing.slug, id)
+        : undefined;
     const publishingNow =
       dto.status === ArticleStatus.PUBLISHED && existing.status !== ArticleStatus.PUBLISHED;
 
-    const updated = await this.prisma.article.update({
-      where: { id },
-      data: {
-        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
-        ...(slug ? { slug } : {}),
-        ...(dto.excerpt !== undefined ? { excerpt: dto.excerpt?.trim() || null } : {}),
-        ...(dto.content !== undefined ? { content: dto.content } : {}),
-        ...(dto.coverImage !== undefined ? { coverImage: dto.coverImage?.trim() || null } : {}),
-        ...(dto.category !== undefined ? { category: dto.category.trim() } : {}),
-        ...(dto.tags !== undefined ? { tags: dto.tags } : {}),
-        ...(dto.status !== undefined ? { status: dto.status } : {}),
-        ...(dto.seoTitle !== undefined ? { seoTitle: dto.seoTitle?.trim() || null } : {}),
-        ...(dto.seoDescription !== undefined
-          ? { seoDescription: dto.seoDescription?.trim() || null }
-          : {}),
-        ...(dto.authorName !== undefined ? { authorName: dto.authorName?.trim() || null } : {}),
-        ...(publishingNow && !existing.publishedAt ? { publishedAt: new Date() } : {})
-      }
-    });
+    const [updated] = await this.db.sql<Record<string, unknown>[]>`
+      UPDATE articles
+      SET
+        title = ${dto.title !== undefined ? dto.title.trim() : this.db.sql`title`},
+        slug = ${slug ?? this.db.sql`slug`},
+        excerpt = ${dto.excerpt !== undefined ? dto.excerpt?.trim() || null : this.db.sql`excerpt`},
+        content = ${dto.content !== undefined ? dto.content : this.db.sql`content`},
+        cover_image = ${dto.coverImage !== undefined ? dto.coverImage?.trim() || null : this.db.sql`cover_image`},
+        category = ${dto.category !== undefined ? dto.category.trim() : this.db.sql`category`},
+        tags = ${dto.tags !== undefined ? dto.tags : this.db.sql`tags`},
+        status = ${dto.status !== undefined ? dto.status : this.db.sql`status`},
+        seo_title = ${dto.seoTitle !== undefined ? dto.seoTitle?.trim() || null : this.db.sql`seo_title`},
+        seo_description = ${dto.seoDescription !== undefined ? dto.seoDescription?.trim() || null : this.db.sql`seo_description`},
+        author_name = ${dto.authorName !== undefined ? dto.authorName?.trim() || null : this.db.sql`author_name`},
+        published_at = CASE WHEN ${publishingNow && !existing.publishedAt} THEN NOW() ELSE published_at END,
+        updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING ${this.db.sql.unsafe(ARTICLE_SELECT.replaceAll('a.', ''))}
+    `;
 
     await this.auditService.log({
       userId: actorId,
@@ -197,9 +271,9 @@ export class ArticlesService {
   }
 
   async remove(id: string, actorId: string) {
-    const existing = await this.prisma.article.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Article not found');
-    await this.prisma.article.delete({ where: { id } });
+    const existing = await this.db.sql`SELECT id FROM articles WHERE id = ${id} LIMIT 1`;
+    if (existing.length === 0) throw new NotFoundException('Article not found');
+    await this.db.sql`DELETE FROM articles WHERE id = ${id}`;
     await this.auditService.log({
       userId: actorId,
       action: 'ARTICLE_DELETED',

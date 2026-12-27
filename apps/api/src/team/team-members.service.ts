@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ChapterTeamGroup } from '@prisma/client';
+import { ChapterTeamGroup } from '@gdg/types';
 import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { AuditService } from '../audit/audit.service';
 
 export class UpsertTeamMemberDto {
@@ -51,75 +51,102 @@ export class UpsertTeamMemberDto {
   isActive?: boolean;
 }
 
+const MEMBER_COLS = `
+  id, name, role,
+  team_group AS "teamGroup",
+  bio,
+  photo_url AS "photoUrl",
+  github_url AS "githubUrl",
+  linkedin_url AS "linkedinUrl",
+  twitter_url AS "twitterUrl",
+  website_url AS "websiteUrl",
+  sort_order AS "sortOrder",
+  is_active AS "isActive",
+  created_at AS "createdAt",
+  updated_at AS "updatedAt"
+`;
+
 @Injectable()
 export class TeamMembersService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PostgresService,
     private readonly auditService: AuditService
   ) {}
 
   findPublic(group?: ChapterTeamGroup) {
-    return this.prisma.chapterMember.findMany({
-      where: {
-        isActive: true,
-        ...(group ? { teamGroup: group } : {})
-      },
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }]
-    });
+    return this.db.sql`
+      SELECT ${this.db.sql.unsafe(MEMBER_COLS)}
+      FROM chapter_members
+      WHERE is_active = true
+        AND (${group ?? null}::text IS NULL OR team_group::text = ${group ?? null})
+      ORDER BY sort_order ASC, created_at ASC
+    `;
   }
 
   findAllAdmin() {
-    return this.prisma.chapterMember.findMany({
-      orderBy: [{ teamGroup: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }]
-    });
+    return this.db.sql`
+      SELECT ${this.db.sql.unsafe(MEMBER_COLS)}
+      FROM chapter_members
+      ORDER BY team_group ASC, sort_order ASC, created_at ASC
+    `;
   }
 
   async create(dto: UpsertTeamMemberDto, actorId: string) {
-    const member = await this.prisma.chapterMember.create({
-      data: {
-        name: dto.name.trim(),
-        role: dto.role.trim(),
-        teamGroup: dto.teamGroup,
-        bio: dto.bio?.trim() || null,
-        photoUrl: dto.photoUrl?.trim() || null,
-        githubUrl: dto.githubUrl?.trim() || null,
-        linkedinUrl: dto.linkedinUrl?.trim() || null,
-        twitterUrl: dto.twitterUrl?.trim() || null,
-        websiteUrl: dto.websiteUrl?.trim() || null,
-        sortOrder: dto.sortOrder ?? 0,
-        isActive: dto.isActive ?? true
-      }
-    });
+    const [member] = await this.db.sql<Record<string, unknown>[]>`
+      INSERT INTO chapter_members (
+        id, name, role, team_group, bio, photo_url, github_url, linkedin_url,
+        twitter_url, website_url, sort_order, is_active, created_at, updated_at
+      )
+      VALUES (
+        gen_random_uuid(),
+        ${dto.name.trim()},
+        ${dto.role.trim()},
+        ${dto.teamGroup},
+        ${dto.bio?.trim() || null},
+        ${dto.photoUrl?.trim() || null},
+        ${dto.githubUrl?.trim() || null},
+        ${dto.linkedinUrl?.trim() || null},
+        ${dto.twitterUrl?.trim() || null},
+        ${dto.websiteUrl?.trim() || null},
+        ${dto.sortOrder ?? 0},
+        ${dto.isActive ?? true},
+        NOW(),
+        NOW()
+      )
+      RETURNING ${this.db.sql.unsafe(MEMBER_COLS)}
+    `;
     await this.auditService.log({
       userId: actorId,
       action: 'TEAM_MEMBER_CREATED',
       entityType: 'ChapterMember',
-      entityId: member.id,
+      entityId: String(member.id),
       metadata: { name: member.name }
     });
     return member;
   }
 
   async update(id: string, dto: Partial<UpsertTeamMemberDto>, actorId: string) {
-    const existing = await this.prisma.chapterMember.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Team member not found');
+    const existing = await this.db.sql`SELECT id FROM chapter_members WHERE id = ${id} LIMIT 1`;
+    if (existing.length === 0) throw new NotFoundException('Team member not found');
 
-    const updated = await this.prisma.chapterMember.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.role !== undefined ? { role: dto.role.trim() } : {}),
-        ...(dto.teamGroup !== undefined ? { teamGroup: dto.teamGroup } : {}),
-        ...(dto.bio !== undefined ? { bio: dto.bio?.trim() || null } : {}),
-        ...(dto.photoUrl !== undefined ? { photoUrl: dto.photoUrl?.trim() || null } : {}),
-        ...(dto.githubUrl !== undefined ? { githubUrl: dto.githubUrl?.trim() || null } : {}),
-        ...(dto.linkedinUrl !== undefined ? { linkedinUrl: dto.linkedinUrl?.trim() || null } : {}),
-        ...(dto.twitterUrl !== undefined ? { twitterUrl: dto.twitterUrl?.trim() || null } : {}),
-        ...(dto.websiteUrl !== undefined ? { websiteUrl: dto.websiteUrl?.trim() || null } : {}),
-        ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
-        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {})
-      }
-    });
+    const [updated] = await this.db.sql`
+      UPDATE chapter_members
+      SET
+        name = ${dto.name !== undefined ? dto.name.trim() : this.db.sql`name`},
+        role = ${dto.role !== undefined ? dto.role.trim() : this.db.sql`role`},
+        team_group = ${dto.teamGroup !== undefined ? dto.teamGroup : this.db.sql`team_group`},
+        bio = ${dto.bio !== undefined ? dto.bio?.trim() || null : this.db.sql`bio`},
+        photo_url = ${dto.photoUrl !== undefined ? dto.photoUrl?.trim() || null : this.db.sql`photo_url`},
+        github_url = ${dto.githubUrl !== undefined ? dto.githubUrl?.trim() || null : this.db.sql`github_url`},
+        linkedin_url = ${dto.linkedinUrl !== undefined ? dto.linkedinUrl?.trim() || null : this.db.sql`linkedin_url`},
+        twitter_url = ${dto.twitterUrl !== undefined ? dto.twitterUrl?.trim() || null : this.db.sql`twitter_url`},
+        website_url = ${dto.websiteUrl !== undefined ? dto.websiteUrl?.trim() || null : this.db.sql`website_url`},
+        sort_order = ${dto.sortOrder !== undefined ? dto.sortOrder : this.db.sql`sort_order`},
+        is_active = ${dto.isActive !== undefined ? dto.isActive : this.db.sql`is_active`},
+        updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING ${this.db.sql.unsafe(MEMBER_COLS)}
+    `;
     await this.auditService.log({
       userId: actorId,
       action: 'TEAM_MEMBER_UPDATED',
@@ -130,9 +157,9 @@ export class TeamMembersService {
   }
 
   async remove(id: string, actorId: string) {
-    const existing = await this.prisma.chapterMember.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Team member not found');
-    await this.prisma.chapterMember.delete({ where: { id } });
+    const existing = await this.db.sql`SELECT id FROM chapter_members WHERE id = ${id} LIMIT 1`;
+    if (existing.length === 0) throw new NotFoundException('Team member not found');
+    await this.db.sql`DELETE FROM chapter_members WHERE id = ${id}`;
     await this.auditService.log({
       userId: actorId,
       action: 'TEAM_MEMBER_DELETED',

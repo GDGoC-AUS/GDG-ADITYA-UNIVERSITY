@@ -12,7 +12,7 @@ import {
   Res
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { RegistrationStatus } from '@prisma/client';
+import { RegistrationStatus } from '@gdg/types';
 import { Response } from 'express';
 import { RegistrationsService } from './registrations.service';
 import { RegistrationFormsService } from './registration-forms.service';

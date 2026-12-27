@@ -10,14 +10,13 @@ import {
   Req,
   UseGuards
 } from '@nestjs/common';
-import { AnnouncementStatus } from '@prisma/client';
+import { AnnouncementStatus, UserRole } from '@gdg/types';
 import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { UserRole } from '@gdg/types';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { AuditService } from '../audit/audit.service';
 import { AnnouncementsService } from './announcements.service';
 import {
@@ -50,7 +49,7 @@ export class GlobalAnnouncementDto {
 @Controller('announcements')
 export class GlobalAnnouncementsController {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PostgresService,
     private readonly auditService: AuditService,
     private readonly announcementsService: AnnouncementsService
   ) {}
@@ -63,14 +62,24 @@ export class GlobalAnnouncementsController {
   @Get('admin')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.EDITOR, UserRole.ORGANIZER)
-  getAdmin() {
-    return this.prisma.announcement.findMany({
-      orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
-      include: {
-        author: { select: { id: true, name: true } },
-        event: { select: { id: true, title: true, slug: true } }
-      }
-    });
+  async getAdmin() {
+    const rows = await this.db.sql<Record<string, unknown>[]>`
+      SELECT
+        a.id, a.title, a.content, a.status, a.is_pinned AS "isPinned",
+        a.published_at AS "publishedAt", a.created_at AS "createdAt", a.updated_at AS "updatedAt",
+        a.author_id AS "authorId", a.event_id AS "eventId",
+        u.id AS "author__id", u.name AS "author__name",
+        e.id AS "event__id", e.title AS "event__title", e.slug AS "event__slug"
+      FROM announcements a
+      LEFT JOIN users u ON u.id = a.author_id
+      LEFT JOIN events e ON e.id = a.event_id
+      ORDER BY a.is_pinned DESC, a.created_at DESC
+    `;
+    return rows.map(({ author__id, author__name, event__id, event__title, event__slug, ...rest }) => ({
+      ...rest,
+      author: author__id ? { id: author__id, name: author__name } : null,
+      event: event__id ? { id: event__id, title: event__title, slug: event__slug } : null
+    }));
   }
 
   @Post()
@@ -78,17 +87,27 @@ export class GlobalAnnouncementsController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.EDITOR, UserRole.ORGANIZER)
   async create(@Body() dto: GlobalAnnouncementDto, @CurrentUser('id') authorId: string) {
     const status = dto.status ?? AnnouncementStatus.PUBLISHED;
-    const item = await this.prisma.announcement.create({
-      data: {
-        title: dto.title.trim(),
-        content: dto.content.trim(),
-        isPinned: dto.isPinned ?? false,
-        status,
-        authorId,
-        eventId: dto.eventId || null,
-        publishedAt: status === AnnouncementStatus.PUBLISHED ? new Date() : null
-      }
-    });
+    const [item] = await this.db.sql<Array<{ id: string; [k: string]: unknown }>>`
+      INSERT INTO announcements (
+        id, title, content, is_pinned, status, author_id, event_id, published_at, created_at, updated_at
+      )
+      VALUES (
+        gen_random_uuid(),
+        ${dto.title.trim()},
+        ${dto.content.trim()},
+        ${dto.isPinned ?? false},
+        ${status},
+        ${authorId},
+        ${dto.eventId || null},
+        ${status === AnnouncementStatus.PUBLISHED ? new Date() : null},
+        NOW(),
+        NOW()
+      )
+      RETURNING
+        id, title, content, is_pinned AS "isPinned", status,
+        author_id AS "authorId", event_id AS "eventId",
+        published_at AS "publishedAt", created_at AS "createdAt", updated_at AS "updatedAt"
+    `;
     await this.auditService.log({
       userId: authorId,
       action: 'ANNOUNCEMENT_CREATED',
@@ -104,30 +123,41 @@ export class GlobalAnnouncementsController {
   async update(
     @Param('id') id: string,
     @Body() dto: Partial<GlobalAnnouncementDto>,
-    @CurrentUser('id') actorId: string
+    @CurrentUser('id') _actorId: string
   ) {
-    const existing = await this.prisma.announcement.findUnique({ where: { id } });
+    const rows = await this.db.sql<
+      Array<{ id: string; status: string; publishedAt: Date | null }>
+    >`
+      SELECT id, status, published_at AS "publishedAt" FROM announcements WHERE id = ${id} LIMIT 1
+    `;
+    const existing = rows[0];
     if (!existing) throw new NotFoundException('Announcement not found');
     const publishing =
       dto.status === AnnouncementStatus.PUBLISHED && existing.status !== AnnouncementStatus.PUBLISHED;
-    return this.prisma.announcement.update({
-      where: { id },
-      data: {
-        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
-        ...(dto.content !== undefined ? { content: dto.content.trim() } : {}),
-        ...(dto.isPinned !== undefined ? { isPinned: dto.isPinned } : {}),
-        ...(dto.status !== undefined ? { status: dto.status } : {}),
-        ...(dto.eventId !== undefined ? { eventId: dto.eventId || null } : {}),
-        ...(publishing && !existing.publishedAt ? { publishedAt: new Date() } : {})
-      }
-    });
+    const [updated] = await this.db.sql`
+      UPDATE announcements
+      SET
+        title = ${dto.title !== undefined ? dto.title.trim() : this.db.sql`title`},
+        content = ${dto.content !== undefined ? dto.content.trim() : this.db.sql`content`},
+        is_pinned = ${dto.isPinned !== undefined ? dto.isPinned : this.db.sql`is_pinned`},
+        status = ${dto.status !== undefined ? dto.status : this.db.sql`status`},
+        event_id = ${dto.eventId !== undefined ? dto.eventId || null : this.db.sql`event_id`},
+        published_at = CASE WHEN ${publishing && !existing.publishedAt} THEN NOW() ELSE published_at END,
+        updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING
+        id, title, content, is_pinned AS "isPinned", status,
+        author_id AS "authorId", event_id AS "eventId",
+        published_at AS "publishedAt", created_at AS "createdAt", updated_at AS "updatedAt"
+    `;
+    return updated;
   }
 
   @Delete(':id')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.EDITOR, UserRole.ORGANIZER)
   async remove(@Param('id') id: string, @CurrentUser('id') actorId: string) {
-    await this.prisma.announcement.delete({ where: { id } });
+    await this.db.sql`DELETE FROM announcements WHERE id = ${id}`;
     await this.auditService.log({
       userId: actorId,
       action: 'ANNOUNCEMENT_DELETED',

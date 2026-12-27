@@ -10,7 +10,7 @@ import {
   UseGuards
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { ChapterTeamGroup } from '@prisma/client';
+import { ChapterTeamGroup } from '@gdg/types';
 import { UserRole } from '@gdg/types';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';

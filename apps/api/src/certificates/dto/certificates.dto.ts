@@ -7,7 +7,7 @@ import {
   IsObject,
   MaxLength
 } from 'class-validator';
-import { CertificateType } from '@prisma/client';
+import { CertificateType } from '@gdg/types';
 
 export class CreateCertificateTemplateDto {
   @IsString()

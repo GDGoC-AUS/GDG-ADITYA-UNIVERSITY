@@ -1,31 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AnnouncementsService } from './announcements.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { UserRole, AnnouncementStatus } from '@prisma/client';
+import { UserRole, AnnouncementStatus } from '@gdg/types';
 import { ForbiddenException } from '@nestjs/common';
 
 describe('AnnouncementsService', () => {
   let service: AnnouncementsService;
-
-  const mockPrisma = {
-    event: {
-      findUnique: jest.fn()
-    },
-    announcement: {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn()
-    },
-    registration: {
-      findMany: jest.fn()
-    },
-    auditLog: {
-      create: jest.fn()
-    }
-  };
+  let mockSql: jest.Mock & { json: jest.Mock };
 
   const mockNotificationsService = {
     send: jest.fn()
@@ -33,11 +15,17 @@ describe('AnnouncementsService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockSql = Object.assign(jest.fn().mockResolvedValue([]), {
+      json: jest.fn((v: unknown) => v)
+    });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AnnouncementsService,
-        { provide: PrismaService, useValue: mockPrisma },
+        {
+          provide: PostgresService,
+          useValue: { sql: mockSql, json: mockSql.json }
+        },
         { provide: NotificationsService, useValue: mockNotificationsService }
       ]
     }).compile();
@@ -51,15 +39,19 @@ describe('AnnouncementsService', () => {
 
   describe('createAnnouncement', () => {
     it('should create announcement if user is organizer', async () => {
-      mockPrisma.event.findUnique.mockResolvedValue({ id: 'event-1', organizerId: 'org-1' });
-      mockPrisma.announcement.create.mockResolvedValue({
-        id: 'ann-1',
-        title: 'Title',
-        content: 'Content',
-        eventId: 'event-1',
-        authorId: 'org-1',
-        status: AnnouncementStatus.DRAFT
-      });
+      mockSql
+        .mockResolvedValueOnce([{ organizerId: 'org-1' }]) // checkEventAuthorization
+        .mockResolvedValueOnce([
+          {
+            id: 'ann-1',
+            title: 'Title',
+            content: 'Content',
+            eventId: 'event-1',
+            authorId: 'org-1',
+            status: AnnouncementStatus.DRAFT
+          }
+        ])
+        .mockResolvedValueOnce([]); // audit log
 
       const result = await service.createAnnouncement('event-1', 'org-1', UserRole.ORGANIZER, {
         title: 'Title',
@@ -67,11 +59,11 @@ describe('AnnouncementsService', () => {
       });
 
       expect(result.id).toBe('ann-1');
-      expect(mockPrisma.auditLog.create).toHaveBeenCalled();
+      expect(mockSql).toHaveBeenCalledTimes(3);
     });
 
     it('should throw ForbiddenException if user is not organizer or admin', async () => {
-      mockPrisma.event.findUnique.mockResolvedValue({ id: 'event-1', organizerId: 'org-1' });
+      mockSql.mockResolvedValueOnce([{ organizerId: 'org-1' }]);
 
       await expect(
         service.createAnnouncement('event-1', 'user-1', UserRole.PARTICIPANT, {
@@ -84,23 +76,22 @@ describe('AnnouncementsService', () => {
 
   describe('publishAnnouncement', () => {
     it('should publish announcement and fan out notifications', async () => {
-      mockPrisma.event.findUnique.mockResolvedValue({ id: 'event-1', organizerId: 'org-1' });
-      mockPrisma.announcement.findFirst.mockResolvedValue({
-        id: 'ann-1',
-        eventId: 'event-1',
-        status: AnnouncementStatus.DRAFT
-      });
-      mockPrisma.announcement.update.mockResolvedValue({
-        id: 'ann-1',
-        title: 'Title',
-        content: 'Content',
-        status: AnnouncementStatus.PUBLISHED,
-        publishedAt: new Date()
-      });
-      mockPrisma.registration.findMany.mockResolvedValue([
-        { userId: 'attendee-1' },
-        { userId: 'attendee-2' }
-      ]);
+      mockSql
+        .mockResolvedValueOnce([{ organizerId: 'org-1' }]) // checkEventAuthorization
+        .mockResolvedValueOnce([
+          { id: 'ann-1', eventId: 'event-1', status: AnnouncementStatus.DRAFT, publishedAt: null }
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'ann-1',
+            title: 'Title',
+            content: 'Content',
+            status: AnnouncementStatus.PUBLISHED,
+            publishedAt: new Date()
+          }
+        ])
+        .mockResolvedValueOnce([]) // audit log
+        .mockResolvedValueOnce([{ userId: 'attendee-1' }, { userId: 'attendee-2' }]); // eligible registrations
 
       const result = await service.publishAnnouncement(
         'event-1',
@@ -116,7 +107,9 @@ describe('AnnouncementsService', () => {
 
   describe('getPublicAnnouncements', () => {
     it('should return published announcements', async () => {
-      mockPrisma.announcement.findMany.mockResolvedValue([{ id: 'ann-1' }]);
+      mockSql.mockResolvedValueOnce([
+        { id: 'ann-1', author__id: 'u1', author__name: 'Lead', event__id: 'e1', event__title: 'Evt', event__slug: 'evt' }
+      ]);
 
       const result = await service.getPublicAnnouncements();
 

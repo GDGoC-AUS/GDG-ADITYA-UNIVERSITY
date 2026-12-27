@@ -4,13 +4,13 @@ import {
   ForbiddenException,
   BadRequestException
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService, PostgresTransaction } from '../database/postgres.service';
 import { CreateRegistrationFormDto, UpdateRegistrationFormDto } from './dto/registration-form.dto';
 import { UserRole } from '@gdg/types';
 
 @Injectable()
 export class RegistrationFormsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private readonly db: PostgresService) {}
 
   private isSafePattern(pattern: string): boolean {
     if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > 200) return false;
@@ -29,10 +29,12 @@ export class RegistrationFormsService {
     if (!fields) return;
     const orders = new Set<number>();
     for (const field of fields) {
-      if (!field.label.trim())
+      if (!field.label.trim()) {
         throw new BadRequestException('Registration field labels are required');
-      if (orders.has(field.sortOrder))
+      }
+      if (orders.has(field.sortOrder)) {
         throw new BadRequestException('Registration field order must be unique');
+      }
       orders.add(field.sortOrder);
       if (
         (field.fieldType === 'DROPDOWN' || field.fieldType === 'RADIO') &&
@@ -59,76 +61,80 @@ export class RegistrationFormsService {
     }
   }
 
-  /**
-   * Create registration form for an event
-   */
+  private async fetchFormWithFields(formId: string, q: PostgresTransaction | typeof this.db.sql) {
+    const formRows = await q<Record<string, unknown>[]>`
+      SELECT id, event_id AS "eventId", title, description, created_at AS "createdAt", updated_at AS "updatedAt"
+      FROM registration_forms
+      WHERE id = ${formId}
+      LIMIT 1
+    `;
+    if (!formRows[0]) return null;
+    const fields = await q`
+      SELECT id, form_id AS "formId", label, field_type AS "fieldType", placeholder,
+             help_text AS "helpText", is_required AS "isRequired", options,
+             validation_rules AS "validationRules", sort_order AS "sortOrder",
+             created_at AS "createdAt", updated_at AS "updatedAt"
+      FROM registration_fields
+      WHERE form_id = ${formId}
+      ORDER BY sort_order ASC
+    `;
+    return { ...formRows[0], fields };
+  }
+
   async create(dto: CreateRegistrationFormDto, userId: string, userRole: UserRole): Promise<any> {
     this.validateFields(dto.fields);
-    // Check event exists and user has permission
-    const event = await this.prisma.event.findUnique({
-      where: { id: dto.eventId },
-      select: { id: true, organizerId: true }
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
+    const eventRows = await this.db.sql<Array<{ id: string; organizerId: string }>>`
+      SELECT id, organizer_id AS "organizerId" FROM events WHERE id = ${dto.eventId} LIMIT 1
+    `;
+    const event = eventRows[0];
+    if (!event) throw new NotFoundException('Event not found');
     if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to create a form for this event');
     }
 
-    // Check if form already exists
-    const existing = await this.prisma.registrationForm.findUnique({
-      where: { eventId: dto.eventId }
-    });
-
-    if (existing) {
+    const existing = await this.db.sql`
+      SELECT id FROM registration_forms WHERE event_id = ${dto.eventId} LIMIT 1
+    `;
+    if (existing.length > 0) {
       throw new BadRequestException('Registration form already exists for this event');
     }
 
-    // Create form and fields in transaction
-    return this.prisma.$transaction(async (tx: any) => {
-      const form = await tx.registrationForm.create({
-        data: {
-          eventId: dto.eventId,
-          title: dto.title,
-          description: dto.description
-        }
-      });
+    return this.db.withTransaction(async (tx) => {
+      const [form] = await tx<Array<{ id: string }>>`
+        INSERT INTO registration_forms (id, event_id, title, description, created_at, updated_at)
+        VALUES (gen_random_uuid(), ${dto.eventId}, ${dto.title ?? null}, ${dto.description ?? null}, NOW(), NOW())
+        RETURNING id
+      `;
 
       if (dto.fields && dto.fields.length > 0) {
-        await tx.registrationField.createMany({
-          data: dto.fields.map((field) => ({
-            formId: form.id,
-            label: field.label,
-            fieldType: field.fieldType,
-            placeholder: field.placeholder || null,
-            helpText: field.helpText || null,
-            isRequired: field.isRequired,
-            options: field.options ? JSON.parse(JSON.stringify(field.options)) : null,
-            validationRules: field.validationRules
-              ? JSON.parse(JSON.stringify(field.validationRules))
-              : null,
-            sortOrder: field.sortOrder
-          }))
-        });
+        for (const field of dto.fields) {
+          await tx`
+            INSERT INTO registration_fields (
+              id, form_id, label, field_type, placeholder, help_text,
+              is_required, options, validation_rules, sort_order, created_at, updated_at
+            )
+            VALUES (
+              gen_random_uuid(),
+              ${form.id},
+              ${field.label},
+              ${field.fieldType},
+              ${field.placeholder || null},
+              ${field.helpText || null},
+              ${field.isRequired},
+              ${field.options ? tx.json(JSON.parse(JSON.stringify(field.options))) : null},
+              ${field.validationRules ? tx.json(JSON.parse(JSON.stringify(field.validationRules))) : null},
+              ${field.sortOrder},
+              NOW(),
+              NOW()
+            )
+          `;
+        }
       }
 
-      return tx.registrationForm.findUnique({
-        where: { id: form.id },
-        include: {
-          fields: {
-            orderBy: { sortOrder: 'asc' }
-          }
-        }
-      });
+      return this.fetchFormWithFields(form.id, tx);
     });
   }
 
-  /**
-   * Update registration form
-   */
   async update(
     eventId: string,
     dto: UpdateRegistrationFormDto,
@@ -138,122 +144,83 @@ export class RegistrationFormsService {
     if (dto.fields) {
       this.validateFields(dto.fields as CreateRegistrationFormDto['fields']);
     }
-    const event = await this.prisma.event.findUnique({
-      where: { id: eventId },
-      select: { id: true, organizerId: true }
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
+    const eventRows = await this.db.sql<Array<{ id: string; organizerId: string }>>`
+      SELECT id, organizer_id AS "organizerId" FROM events WHERE id = ${eventId} LIMIT 1
+    `;
+    const event = eventRows[0];
+    if (!event) throw new NotFoundException('Event not found');
     if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to update this form');
     }
 
-    const form = await this.prisma.registrationForm.findUnique({
-      where: { eventId }
-    });
+    const formRows = await this.db.sql<Array<{ id: string }>>`
+      SELECT id FROM registration_forms WHERE event_id = ${eventId} LIMIT 1
+    `;
+    const form = formRows[0];
+    if (!form) throw new NotFoundException('Registration form not found');
 
-    if (!form) {
-      throw new NotFoundException('Registration form not found');
-    }
+    return this.db.withTransaction(async (tx) => {
+      await tx`
+        UPDATE registration_forms
+        SET
+          title = ${dto.title !== undefined ? dto.title : tx`title`},
+          description = ${dto.description !== undefined ? dto.description : tx`description`},
+          updated_at = NOW()
+        WHERE id = ${form.id}
+      `;
 
-    return this.prisma.$transaction(async (tx: any) => {
-      // Update form metadata
-      const updated = await tx.registrationForm.update({
-        where: { id: form.id },
-        data: {
-          ...(dto.title !== undefined && { title: dto.title }),
-          ...(dto.description !== undefined && { description: dto.description })
-        }
-      });
-
-      // If fields provided, replace all fields
       if (dto.fields) {
-        // Delete existing fields
-        await tx.registrationField.deleteMany({
-          where: { formId: form.id }
-        });
-
-        // Create new fields
-        if (dto.fields.length > 0) {
-          await tx.registrationField.createMany({
-            data: dto.fields.map((field) => ({
-              formId: form.id,
-              label: field.label,
-              fieldType: field.fieldType,
-              placeholder: field.placeholder || null,
-              helpText: field.helpText || null,
-              isRequired: field.isRequired,
-              options: field.options ? JSON.parse(JSON.stringify(field.options)) : null,
-              validationRules: field.validationRules
-                ? JSON.parse(JSON.stringify(field.validationRules))
-                : null,
-              sortOrder: field.sortOrder
-            }))
-          });
+        await tx`DELETE FROM registration_fields WHERE form_id = ${form.id}`;
+        for (const field of dto.fields) {
+          await tx`
+            INSERT INTO registration_fields (
+              id, form_id, label, field_type, placeholder, help_text,
+              is_required, options, validation_rules, sort_order, created_at, updated_at
+            )
+            VALUES (
+              gen_random_uuid(),
+              ${form.id},
+              ${field.label},
+              ${field.fieldType},
+              ${field.placeholder || null},
+              ${field.helpText || null},
+              ${field.isRequired},
+              ${field.options ? tx.json(JSON.parse(JSON.stringify(field.options))) : null},
+              ${field.validationRules ? tx.json(JSON.parse(JSON.stringify(field.validationRules))) : null},
+              ${field.sortOrder},
+              NOW(),
+              NOW()
+            )
+          `;
         }
       }
 
-      return tx.registrationForm.findUnique({
-        where: { id: updated.id },
-        include: {
-          fields: {
-            orderBy: { sortOrder: 'asc' }
-          }
-        }
-      });
+      return this.fetchFormWithFields(form.id, tx);
     });
   }
 
-  /**
-   * Get registration form for an event (public)
-   */
   async findByEventId(eventId: string): Promise<any> {
-    const form = await this.prisma.registrationForm.findUnique({
-      where: { eventId },
-      include: {
-        fields: {
-          orderBy: { sortOrder: 'asc' }
-        }
-      }
-    });
-
-    if (!form) {
-      throw new NotFoundException('Registration form not found');
-    }
-
-    return form;
+    const formRows = await this.db.sql<Array<{ id: string }>>`
+      SELECT id FROM registration_forms WHERE event_id = ${eventId} LIMIT 1
+    `;
+    if (!formRows[0]) throw new NotFoundException('Registration form not found');
+    return this.fetchFormWithFields(formRows[0].id, this.db.sql);
   }
 
-  /**
-   * Delete registration form
-   */
   async remove(eventId: string, userId: string, userRole: UserRole): Promise<void> {
-    const event = await this.prisma.event.findUnique({
-      where: { id: eventId },
-      select: { id: true, organizerId: true }
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
+    const eventRows = await this.db.sql<Array<{ id: string; organizerId: string }>>`
+      SELECT id, organizer_id AS "organizerId" FROM events WHERE id = ${eventId} LIMIT 1
+    `;
+    const event = eventRows[0];
+    if (!event) throw new NotFoundException('Event not found');
     if (userRole !== UserRole.SUPER_ADMIN && event.organizerId !== userId) {
       throw new ForbiddenException('You do not have permission to delete this form');
     }
 
-    const form = await this.prisma.registrationForm.findUnique({
-      where: { eventId }
-    });
-
-    if (!form) {
-      throw new NotFoundException('Registration form not found');
-    }
-
-    await this.prisma.registrationForm.delete({
-      where: { id: form.id }
-    });
+    const formRows = await this.db.sql<Array<{ id: string }>>`
+      SELECT id FROM registration_forms WHERE event_id = ${eventId} LIMIT 1
+    `;
+    if (!formRows[0]) throw new NotFoundException('Registration form not found');
+    await this.db.sql`DELETE FROM registration_forms WHERE id = ${formRows[0].id}`;
   }
 }

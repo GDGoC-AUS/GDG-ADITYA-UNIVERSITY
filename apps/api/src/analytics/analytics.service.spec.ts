@@ -1,67 +1,25 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AnalyticsService } from './analytics.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import {
   UserRole,
   RegistrationStatus,
   TicketStatus,
   CertificateStatus,
   EventStatus
-} from '@prisma/client';
+} from '@gdg/types';
 import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 
 describe('AnalyticsService', () => {
   let service: AnalyticsService;
-
-  const mockPrisma = {
-    event: {
-      count: jest.fn(),
-      groupBy: jest.fn(),
-      findMany: jest.fn(),
-      findUnique: jest.fn()
-    },
-    user: {
-      count: jest.fn(),
-      groupBy: jest.fn()
-    },
-    registration: {
-      count: jest.fn(),
-      groupBy: jest.fn(),
-      findMany: jest.fn()
-    },
-    ticket: {
-      count: jest.fn(),
-      groupBy: jest.fn(),
-      findMany: jest.fn()
-    },
-    checkIn: {
-      count: jest.fn(),
-      groupBy: jest.fn()
-    },
-    certificate: {
-      count: jest.fn(),
-      groupBy: jest.fn()
-    },
-    team: {
-      findMany: jest.fn(),
-      groupBy: jest.fn()
-    },
-    judge: {
-      count: jest.fn()
-    },
-    judgingScore: {
-      count: jest.fn()
-    },
-    eventResult: {
-      count: jest.fn()
-    }
-  };
+  let mockSql: jest.Mock;
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockSql = jest.fn().mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AnalyticsService, { provide: PrismaService, useValue: mockPrisma }]
+      providers: [AnalyticsService, { provide: PostgresService, useValue: { sql: mockSql } }]
     }).compile();
 
     service = module.get<AnalyticsService>(AnalyticsService);
@@ -73,18 +31,26 @@ describe('AnalyticsService', () => {
 
   describe('getAdminOverview', () => {
     it('should calculate platform overview metrics safely even when empty', async () => {
-      mockPrisma.event.count.mockResolvedValue(0);
-      mockPrisma.event.groupBy.mockResolvedValue([]);
-      mockPrisma.user.count.mockResolvedValue(0);
-      mockPrisma.user.groupBy.mockResolvedValue([]);
-      mockPrisma.registration.count.mockResolvedValue(0);
-      mockPrisma.registration.groupBy.mockResolvedValue([]);
-      mockPrisma.registration.findMany.mockResolvedValue([]);
-      mockPrisma.ticket.count.mockResolvedValue(0);
-      mockPrisma.ticket.groupBy.mockResolvedValue([]);
-      mockPrisma.checkIn.count.mockResolvedValue(0);
-      mockPrisma.certificate.count.mockResolvedValue(0);
-      mockPrisma.certificate.groupBy.mockResolvedValue([]);
+      mockSql
+        .mockResolvedValueOnce([
+          {
+            totalEvents: 0,
+            totalUsers: 0,
+            totalRegistrations: 0,
+            totalTickets: 0,
+            totalCheckIns: 0,
+            totalCertificates: 0,
+            revokedCertificates: 0
+          }
+        ])
+        .mockResolvedValueOnce([]) // eventsByStatus
+        .mockResolvedValueOnce([]) // eventsByType
+        .mockResolvedValueOnce([]) // usersByRole
+        .mockResolvedValueOnce([]) // regsByStatus
+        .mockResolvedValueOnce([]) // ticketsByStatus
+        .mockResolvedValueOnce([]) // certsByType
+        .mockResolvedValueOnce([{ uniqueParticipants: 0, repeatParticipants: 0 }]) // participants
+        .mockResolvedValueOnce([]); // trend
 
       const result = await service.getAdminOverview({});
 
@@ -107,18 +73,20 @@ describe('AnalyticsService', () => {
 
   describe('getAdminEvents', () => {
     it('should return aggregated list of events without PII', async () => {
-      mockPrisma.event.findMany.mockResolvedValue([
-        { id: 'evt-1', title: 'Hackathon 2026', status: EventStatus.PUBLISHED, capacity: 100 }
+      mockSql.mockResolvedValueOnce([
+        {
+          eventId: 'evt-1',
+          eventName: 'Hackathon 2026',
+          status: EventStatus.PUBLISHED,
+          capacity: 100,
+          registrations: 10,
+          confirmedRegistrations: 8,
+          ticketsIssued: 0,
+          checkedIn: 0,
+          teams: 2,
+          certificatesIssued: 0
+        }
       ]);
-      mockPrisma.registration.groupBy.mockResolvedValue([
-        { eventId: 'evt-1', _count: { _all: 10 } }
-      ]);
-      mockPrisma.ticket.groupBy.mockResolvedValue([]);
-      mockPrisma.checkIn.groupBy.mockResolvedValue([]);
-      mockPrisma.team.groupBy.mockResolvedValue([{ eventId: 'evt-1', _count: { _all: 2 } }]);
-      mockPrisma.certificate.groupBy.mockResolvedValue([]);
-      mockPrisma.registration.findMany.mockResolvedValue([{ id: 'reg-1', eventId: 'evt-1' }]);
-      mockPrisma.ticket.findMany.mockResolvedValue([]);
 
       const result = await service.getAdminEvents({});
 
@@ -133,40 +101,39 @@ describe('AnalyticsService', () => {
 
   describe('getEventAnalytics', () => {
     it('should calculate event metrics for organizer owning the event', async () => {
-      mockPrisma.event.findUnique.mockResolvedValue({
-        id: 'evt-1',
-        title: 'GDG DevFest',
-        organizerId: 'org-1',
-        status: EventStatus.PUBLISHED,
-        capacity: 200,
-        eventType: 'HACKATHON'
-      });
-
-      mockPrisma.registration.groupBy.mockResolvedValue([
-        { status: RegistrationStatus.CONFIRMED, _count: { _all: 50 } },
-        { status: RegistrationStatus.PENDING, _count: { _all: 10 } }
-      ]);
-      mockPrisma.registration.count.mockResolvedValue(60);
-      mockPrisma.ticket.groupBy.mockResolvedValue([
-        { status: TicketStatus.ACTIVE, _count: { _all: 30 } },
-        { status: TicketStatus.USED, _count: { _all: 20 } }
-      ]);
-      mockPrisma.checkIn.count.mockImplementation((args) => {
-        if (args.where.scannedAt) return Promise.resolve(5); // last hour
-        return Promise.resolve(20);
-      });
-      mockPrisma.team.findMany.mockResolvedValue([
-        { id: 't-1', _count: { members: 4 } },
-        { id: 't-2', _count: { members: 3 } }
-      ]);
-      mockPrisma.judge.count.mockResolvedValue(3);
-      mockPrisma.judgingScore.count.mockResolvedValue(12);
-      mockPrisma.eventResult.count.mockResolvedValue(1);
-      mockPrisma.certificate.groupBy.mockResolvedValue([
-        { type: CertificateStatus.ISSUED, _count: { _all: 20 } }
-      ]);
-      mockPrisma.certificate.count.mockResolvedValue(0);
-      mockPrisma.registration.findMany.mockResolvedValue([]);
+      mockSql
+        .mockResolvedValueOnce([
+          {
+            id: 'evt-1',
+            title: 'GDG DevFest',
+            organizerId: 'org-1',
+            status: EventStatus.PUBLISHED,
+            capacity: 200,
+            eventType: 'HACKATHON'
+          }
+        ])
+        .mockResolvedValueOnce([
+          { key: RegistrationStatus.CONFIRMED, count: 50 },
+          { key: RegistrationStatus.PENDING, count: 10 }
+        ])
+        .mockResolvedValueOnce([
+          { key: TicketStatus.ACTIVE, count: 30 },
+          { key: TicketStatus.USED, count: 20 }
+        ])
+        .mockResolvedValueOnce([{ key: CertificateStatus.ISSUED, count: 20 }])
+        .mockResolvedValueOnce([
+          {
+            totalRegistrations: 60,
+            checkInCount: 20,
+            recentScansCount: 5,
+            judgesAssigned: 3,
+            scoresSubmitted: 12,
+            resultsFinalizedCount: 1,
+            revokedCertificates: 0
+          }
+        ])
+        .mockResolvedValueOnce([{ memberCount: 4 }, { memberCount: 3 }])
+        .mockResolvedValueOnce([]);
 
       const result = await service.getEventAnalytics('evt-1', 'org-1', UserRole.ORGANIZER, {});
 
@@ -174,7 +141,7 @@ describe('AnalyticsService', () => {
       expect(result.registrations.confirmed).toBe(50);
       expect(result.registrations.pending).toBe(10);
       expect(result.attendance.totalCheckedIn).toBe(20);
-      expect(result.attendance.checkInRate).toBe(40); // 20 / 50 * 100
+      expect(result.attendance.checkInRate).toBe(40);
       expect(result.teams.totalTeams).toBe(2);
       expect(result.teams.averageTeamSize).toBe(3.5);
       expect(result.judging.judgesAssigned).toBe(3);
@@ -182,7 +149,7 @@ describe('AnalyticsService', () => {
     });
 
     it('should throw NotFoundException if event does not exist', async () => {
-      mockPrisma.event.findUnique.mockResolvedValue(null);
+      mockSql.mockResolvedValueOnce([]);
 
       await expect(
         service.getEventAnalytics('non-existent', 'org-1', UserRole.ORGANIZER, {})
@@ -190,11 +157,9 @@ describe('AnalyticsService', () => {
     });
 
     it('should throw ForbiddenException if organizer does not own the event (IDOR protection)', async () => {
-      mockPrisma.event.findUnique.mockResolvedValue({
-        id: 'evt-1',
-        title: 'Other Event',
-        organizerId: 'org-1'
-      });
+      mockSql.mockResolvedValueOnce([
+        { id: 'evt-1', title: 'Other Event', organizerId: 'org-1' }
+      ]);
 
       await expect(
         service.getEventAnalytics('evt-1', 'other-org-user', UserRole.ORGANIZER, {})
@@ -202,11 +167,9 @@ describe('AnalyticsService', () => {
     });
 
     it('should throw ForbiddenException if user is a PARTICIPANT', async () => {
-      mockPrisma.event.findUnique.mockResolvedValue({
-        id: 'evt-1',
-        title: 'GDG Event',
-        organizerId: 'org-1'
-      });
+      mockSql.mockResolvedValueOnce([
+        { id: 'evt-1', title: 'GDG Event', organizerId: 'org-1' }
+      ]);
 
       await expect(
         service.getEventAnalytics('evt-1', 'user-participant', UserRole.PARTICIPANT, {})
@@ -216,18 +179,26 @@ describe('AnalyticsService', () => {
 
   describe('exportAdminAnalytics', () => {
     beforeEach(() => {
-      mockPrisma.event.count.mockResolvedValue(5);
-      mockPrisma.event.groupBy.mockResolvedValue([]);
-      mockPrisma.user.count.mockResolvedValue(50);
-      mockPrisma.user.groupBy.mockResolvedValue([]);
-      mockPrisma.registration.count.mockResolvedValue(100);
-      mockPrisma.registration.groupBy.mockResolvedValue([]);
-      mockPrisma.registration.findMany.mockResolvedValue([]);
-      mockPrisma.ticket.count.mockResolvedValue(80);
-      mockPrisma.ticket.groupBy.mockResolvedValue([]);
-      mockPrisma.checkIn.count.mockResolvedValue(60);
-      mockPrisma.certificate.count.mockResolvedValue(40);
-      mockPrisma.certificate.groupBy.mockResolvedValue([]);
+      mockSql
+        .mockResolvedValueOnce([
+          {
+            totalEvents: 5,
+            totalUsers: 50,
+            totalRegistrations: 100,
+            totalTickets: 80,
+            totalCheckIns: 60,
+            totalCertificates: 40,
+            revokedCertificates: 0
+          }
+        ])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ uniqueParticipants: 50, repeatParticipants: 10 }])
+        .mockResolvedValueOnce([]);
     });
 
     it('should export admin analytics as JSON', async () => {
@@ -266,25 +237,33 @@ describe('AnalyticsService', () => {
 
   describe('exportEventAnalytics', () => {
     beforeEach(() => {
-      mockPrisma.event.findUnique.mockResolvedValue({
-        id: 'evt-1',
-        title: 'Tech Summit 2026',
-        organizerId: 'org-1',
-        status: EventStatus.PUBLISHED,
-        capacity: 150,
-        eventType: 'WORKSHOP'
-      });
-      mockPrisma.registration.groupBy.mockResolvedValue([]);
-      mockPrisma.registration.count.mockResolvedValue(50);
-      mockPrisma.ticket.groupBy.mockResolvedValue([]);
-      mockPrisma.checkIn.count.mockResolvedValue(30);
-      mockPrisma.team.findMany.mockResolvedValue([]);
-      mockPrisma.judge.count.mockResolvedValue(2);
-      mockPrisma.judgingScore.count.mockResolvedValue(5);
-      mockPrisma.eventResult.count.mockResolvedValue(0);
-      mockPrisma.certificate.groupBy.mockResolvedValue([]);
-      mockPrisma.certificate.count.mockResolvedValue(0);
-      mockPrisma.registration.findMany.mockResolvedValue([]);
+      mockSql
+        .mockResolvedValueOnce([
+          {
+            id: 'evt-1',
+            title: 'Tech Summit 2026',
+            organizerId: 'org-1',
+            status: EventStatus.PUBLISHED,
+            capacity: 150,
+            eventType: 'WORKSHOP'
+          }
+        ])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            totalRegistrations: 50,
+            checkInCount: 30,
+            recentScansCount: 0,
+            judgesAssigned: 2,
+            scoresSubmitted: 5,
+            resultsFinalizedCount: 0,
+            revokedCertificates: 0
+          }
+        ])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
     });
 
     it('should export event analytics as JSON for owning organizer', async () => {

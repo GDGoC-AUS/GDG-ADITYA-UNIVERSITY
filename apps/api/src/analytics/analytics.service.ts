@@ -2,16 +2,15 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
-  BadRequestException,
-  Logger
+  BadRequestException
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
 import {
-  UserRole,
+  CertificateStatus,
   RegistrationStatus,
   TicketStatus,
-  CertificateStatus
-} from '@prisma/client';
+  UserRole
+} from '@gdg/types';
+import { PostgresService } from '../database/postgres.service';
 import { AnalyticsQueryDto, AnalyticsExportDto } from './dto/analytics.dto';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -19,377 +18,225 @@ const PDFDocument = require('pdfkit');
 
 @Injectable()
 export class AnalyticsService {
-  private readonly logger = new Logger(AnalyticsService.name);
+  constructor(private readonly db: PostgresService) {}
 
-  constructor(private readonly prisma: PrismaService) {}
-
-  /**
-   * Helper to build date range filters and validate startDate <= endDate.
-   */
-  private buildDateWhere(startDate?: string, endDate?: string, fieldName = 'createdAt'): any {
-    const where: any = {};
-    if (startDate || endDate) {
-      const fieldWhere: any = {};
-      if (startDate) {
-        const start = new Date(startDate);
-        if (isNaN(start.getTime())) {
-          throw new BadRequestException('Invalid startDate format');
-        }
-        fieldWhere.gte = start;
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        if (isNaN(end.getTime())) {
-          throw new BadRequestException('Invalid endDate format');
-        }
-        fieldWhere.lte = end;
-      }
-      if (startDate && endDate) {
-        const start = new Date(startDate);
-        const end = new Date(endDate);
-        if (start > end) {
-          throw new BadRequestException('startDate must be less than or equal to endDate');
-        }
-      }
-      where[fieldName] = fieldWhere;
+  private parseDateRange(startDate?: string, endDate?: string): { start: Date | null; end: Date | null } {
+    let start: Date | null = null;
+    let end: Date | null = null;
+    if (startDate) {
+      start = new Date(startDate);
+      if (isNaN(start.getTime())) throw new BadRequestException('Invalid startDate format');
     }
-    return where;
+    if (endDate) {
+      end = new Date(endDate);
+      if (isNaN(end.getTime())) throw new BadRequestException('Invalid endDate format');
+    }
+    if (start && end && start > end) {
+      throw new BadRequestException('startDate must be less than or equal to endDate');
+    }
+    return { start, end };
   }
 
-  /**
-   * Platform-level Overview Analytics (ADMIN only)
-   */
+  private toCountMap(rows: Array<{ key: string | null; count: number }>, fallbackKey?: string): Record<string, number> {
+    const map: Record<string, number> = {};
+    for (const r of rows) {
+      const k = r.key || fallbackKey || 'UNKNOWN';
+      map[k] = Number(r.count);
+    }
+    return map;
+  }
+
   async getAdminOverview(query: AnalyticsQueryDto): Promise<any> {
-    const dateWhere = this.buildDateWhere(query.startDate, query.endDate);
+    const { start, end } = this.parseDateRange(query.startDate, query.endDate);
 
     const [
-      totalEvents,
-      eventsByStatusRaw,
-      eventsByTypeRaw,
-      totalUsers,
-      usersByRoleRaw,
-      totalRegistrations,
-      registrationsByStatusRaw,
-      totalTickets,
-      ticketsByStatusRaw,
-      totalCheckIns,
-      totalCertificates,
-      certificatesByTypeRaw,
-      revokedCertificates,
-      registrationsForUnique
+      totalsRows,
+      eventsByStatusRows,
+      eventsByTypeRows,
+      usersByRoleRows,
+      regsByStatusRows,
+      ticketsByStatusRows,
+      certsByTypeRows,
+      participantRows,
+      trendRows
     ] = await Promise.all([
-      this.prisma.event.count({ where: dateWhere }),
-      this.prisma.event.groupBy({
-        by: ['status'],
-        where: dateWhere,
-        _count: { _all: true }
-      }),
-      this.prisma.event.groupBy({
-        by: ['eventType'],
-        where: dateWhere,
-        _count: { _all: true }
-      }),
-      this.prisma.user.count({ where: dateWhere }),
-      this.prisma.user.groupBy({
-        by: ['role'],
-        where: dateWhere,
-        _count: { _all: true }
-      }),
-      this.prisma.registration.count({ where: dateWhere }),
-      this.prisma.registration.groupBy({
-        by: ['status'],
-        where: dateWhere,
-        _count: { _all: true }
-      }),
-      this.prisma.ticket.count({ where: dateWhere }),
-      this.prisma.ticket.groupBy({
-        by: ['status'],
-        where: dateWhere,
-        _count: { _all: true }
-      }),
-      this.prisma.checkIn.count({
-        where:
-          query.startDate || query.endDate
-            ? {
-                scannedAt: this.buildDateWhere(query.startDate, query.endDate, 'scannedAt')
-                  .scannedAt
-              }
-            : {}
-      }),
-      this.prisma.certificate.count({ where: dateWhere }),
-      this.prisma.certificate.groupBy({
-        by: ['type'],
-        where: dateWhere,
-        _count: { _all: true }
-      }),
-      this.prisma.certificate.count({
-        where: { ...dateWhere, status: CertificateStatus.REVOKED }
-      }),
-      this.prisma.registration.groupBy({
-        by: ['userId'],
-        where: dateWhere,
-        _count: { userId: true }
-      })
+      this.db.sql<
+        Array<{
+          totalEvents: number;
+          totalUsers: number;
+          totalRegistrations: number;
+          totalTickets: number;
+          totalCheckIns: number;
+          totalCertificates: number;
+          revokedCertificates: number;
+        }>
+      >`
+        SELECT
+          (SELECT COUNT(*)::int FROM events WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "totalEvents",
+          (SELECT COUNT(*)::int FROM users WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "totalUsers",
+          (SELECT COUNT(*)::int FROM registrations WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "totalRegistrations",
+          (SELECT COUNT(*)::int FROM tickets WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "totalTickets",
+          (SELECT COUNT(*)::int FROM check_ins WHERE (${start}::timestamptz IS NULL OR scanned_at >= ${start}) AND (${end}::timestamptz IS NULL OR scanned_at <= ${end})) AS "totalCheckIns",
+          (SELECT COUNT(*)::int FROM certificates WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "totalCertificates",
+          (SELECT COUNT(*)::int FROM certificates WHERE status::text = ${CertificateStatus.REVOKED} AND (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "revokedCertificates"
+      `,
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT status::text AS key, COUNT(*)::int AS count FROM events
+        WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY status
+      `,
+      this.db.sql<Array<{ key: string | null; count: number }>>`
+        SELECT event_type AS key, COUNT(*)::int AS count FROM events
+        WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY event_type
+      `,
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT role::text AS key, COUNT(*)::int AS count FROM users
+        WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY role
+      `,
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT status::text AS key, COUNT(*)::int AS count FROM registrations
+        WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY status
+      `,
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT status::text AS key, COUNT(*)::int AS count FROM tickets
+        WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY status
+      `,
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT type::text AS key, COUNT(*)::int AS count FROM certificates
+        WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY type
+      `,
+      this.db.sql<Array<{ uniqueParticipants: number; repeatParticipants: number }>>`
+        SELECT
+          COUNT(*)::int AS "uniqueParticipants",
+          COUNT(*) FILTER (WHERE cnt > 1)::int AS "repeatParticipants"
+        FROM (
+          SELECT user_id, COUNT(*)::int AS cnt FROM registrations
+          WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+          GROUP BY user_id
+        ) sub
+      `,
+      this.db.sql<Array<{ date: string; count: number }>>`
+        SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date, COUNT(*)::int AS count
+        FROM registrations
+        WHERE (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY date
+        ORDER BY date ASC
+      `
     ]);
 
-    const eventsByStatus = (eventsByStatusRaw as Array<any>).reduce(
-      (acc, curr) => {
-        acc[curr.status] = curr._count?._all ?? 0;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    const eventsByType = (eventsByTypeRaw as Array<any>).reduce(
-      (acc, curr) => {
-        acc[curr.eventType || 'UNCATEGORIZED'] = curr._count?._all ?? 0;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    const usersByRole = (usersByRoleRaw as Array<any>).reduce(
-      (acc, curr) => {
-        acc[curr.role] = curr._count?._all ?? 0;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    const registrationsByStatus = (registrationsByStatusRaw as Array<any>).reduce(
-      (acc, curr) => {
-        acc[curr.status] = curr._count?._all ?? 0;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    const ticketsByStatus = (ticketsByStatusRaw as Array<any>).reduce(
-      (acc, curr) => {
-        acc[curr.status] = curr._count?._all ?? 0;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    const certificatesByType = (certificatesByTypeRaw as Array<any>).reduce(
-      (acc, curr) => {
-        acc[curr.type] = curr._count?._all ?? 0;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
-    const uniqueParticipants = registrationsForUnique.length;
-    const repeatParticipants = registrationsForUnique.filter((r) => r._count.userId > 1).length;
-
+    const t = totalsRows[0];
     const overallCheckInRate =
-      totalTickets > 0 ? Math.round((totalCheckIns / totalTickets) * 1000) / 10 : 0;
-
-    // Aggregate registration trends by ISO date string YYYY-MM-DD
-    const recentRegistrations = await this.prisma.registration.findMany({
-      where: dateWhere,
-      select: { createdAt: true },
-      orderBy: { createdAt: 'asc' },
-      take: 5000
-    });
-
-    const registrationTrendMap: Record<string, number> = {};
-    for (const r of recentRegistrations) {
-      const dateKey = r.createdAt.toISOString().split('T')[0];
-      registrationTrendMap[dateKey] = (registrationTrendMap[dateKey] || 0) + 1;
-    }
-    const registrationTrend = Object.entries(registrationTrendMap).map(([date, count]) => ({
-      date,
-      count
-    }));
+      t.totalTickets > 0 ? Math.round((t.totalCheckIns / t.totalTickets) * 1000) / 10 : 0;
 
     return {
       events: {
-        totalEvents,
-        eventsByStatus,
-        eventsByType
+        totalEvents: t.totalEvents,
+        eventsByStatus: this.toCountMap(eventsByStatusRows),
+        eventsByType: this.toCountMap(eventsByTypeRows, 'UNCATEGORIZED')
       },
       users: {
-        totalUsers,
-        usersByRole
+        totalUsers: t.totalUsers,
+        usersByRole: this.toCountMap(usersByRoleRows)
       },
       registrations: {
-        totalRegistrations,
-        registrationsByStatus,
-        registrationTrend
+        totalRegistrations: t.totalRegistrations,
+        registrationsByStatus: this.toCountMap(regsByStatusRows),
+        registrationTrend: trendRows
       },
       tickets: {
-        totalTickets,
-        ticketsByStatus
+        totalTickets: t.totalTickets,
+        ticketsByStatus: this.toCountMap(ticketsByStatusRows)
       },
       checkIns: {
-        totalCheckIns,
+        totalCheckIns: t.totalCheckIns,
         overallCheckInRate
       },
       certificates: {
-        totalCertificates,
-        certificatesByType,
-        revokedCertificates
+        totalCertificates: t.totalCertificates,
+        certificatesByType: this.toCountMap(certsByTypeRows),
+        revokedCertificates: t.revokedCertificates
       },
       participants: {
-        uniqueParticipants,
-        repeatParticipants
+        uniqueParticipants: participantRows[0]?.uniqueParticipants ?? 0,
+        repeatParticipants: participantRows[0]?.repeatParticipants ?? 0
       }
     };
   }
 
-  /**
-   * Event Comparison Analytics across all events (SUPER_ADMIN only)
-   */
   async getAdminEvents(query: AnalyticsQueryDto): Promise<any> {
-    const dateWhere = this.buildDateWhere(query.startDate, query.endDate);
+    const { start, end } = this.parseDateRange(query.startDate, query.endDate);
 
-    const events = await this.prisma.event.findMany({
-      where: dateWhere,
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        capacity: true
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 100
-    });
+    const rows = await this.db.sql<
+      Array<{
+        eventId: string;
+        eventName: string;
+        status: string;
+        capacity: number | null;
+        registrations: number;
+        confirmedRegistrations: number;
+        ticketsIssued: number;
+        checkedIn: number;
+        teams: number;
+        certificatesIssued: number;
+      }>
+    >`
+      SELECT
+        e.id AS "eventId",
+        e.title AS "eventName",
+        e.status,
+        e.capacity,
+        (SELECT COUNT(*)::int FROM registrations r WHERE r.event_id = e.id) AS registrations,
+        (SELECT COUNT(*)::int FROM registrations r WHERE r.event_id = e.id AND r.status::text = ${RegistrationStatus.CONFIRMED}) AS "confirmedRegistrations",
+        (SELECT COUNT(*)::int FROM tickets t JOIN registrations r ON r.id = t.registration_id WHERE r.event_id = e.id) AS "ticketsIssued",
+        (SELECT COUNT(*)::int FROM check_ins ci JOIN tickets t ON t.id = ci.ticket_id JOIN registrations r ON r.id = t.registration_id WHERE r.event_id = e.id) AS "checkedIn",
+        (SELECT COUNT(*)::int FROM teams tm WHERE tm.event_id = e.id) AS teams,
+        (SELECT COUNT(*)::int FROM certificates c WHERE c.event_id = e.id) AS "certificatesIssued"
+      FROM events e
+      WHERE (${start}::timestamptz IS NULL OR e.created_at >= ${start})
+        AND (${end}::timestamptz IS NULL OR e.created_at <= ${end})
+      ORDER BY e.created_at DESC
+      LIMIT 100
+    `;
 
-    if (events.length === 0) {
-      return { events: [] };
-    }
-
-    const eventIds = events.map((e) => e.id);
-
-    const [regGroup, confRegGroup, ticketGroup, checkInGroup, teamGroup, certGroup] =
-      await Promise.all([
-        this.prisma.registration.groupBy({
-          by: ['eventId'],
-          where: { eventId: { in: eventIds } },
-          _count: { _all: true }
-        }),
-        this.prisma.registration.groupBy({
-          by: ['eventId'],
-          where: { eventId: { in: eventIds }, status: RegistrationStatus.CONFIRMED },
-          _count: { _all: true }
-        }),
-        this.prisma.ticket.groupBy({
-          by: ['registrationId'],
-          where: { registration: { eventId: { in: eventIds } } },
-          _count: { _all: true }
-        }),
-        this.prisma.checkIn.groupBy({
-          by: ['ticketId'],
-          where: { ticket: { registration: { eventId: { in: eventIds } } } },
-          _count: { _all: true }
-        }),
-        this.prisma.team.groupBy({
-          by: ['eventId'],
-          where: { eventId: { in: eventIds } },
-          _count: { _all: true }
-        }),
-        this.prisma.certificate.groupBy({
-          by: ['eventId'],
-          where: { eventId: { in: eventIds } },
-          _count: { _all: true }
-        })
-      ]);
-
-    // Map helper structures
-    const regMap = new Map(regGroup.map((r) => [r.eventId, r._count._all]));
-    const confRegMap = new Map(confRegGroup.map((r) => [r.eventId, r._count._all]));
-    const teamMap = new Map(teamGroup.map((t) => [t.eventId, t._count._all]));
-    const certMap = new Map(certGroup.map((c) => [c.eventId, c._count._all]));
-
-    const revenueMap: Record<string, number> = {};
-
-    // Map tickets & checkins by fetching registration mapping
-    const registrationsWithEvent = await this.prisma.registration.findMany({
-      where: { eventId: { in: eventIds } },
-      select: { id: true, eventId: true }
-    });
-    const regToEvent = new Map(registrationsWithEvent.map((r) => [r.id, r.eventId]));
-
-    const eventTicketCountMap: Record<string, number> = {};
-    for (const t of ticketGroup) {
-      const eId = regToEvent.get(t.registrationId);
-      if (eId) {
-        eventTicketCountMap[eId] = (eventTicketCountMap[eId] || 0) + t._count._all;
-      }
-    }
-
-    const ticketsWithEvent = await this.prisma.ticket.findMany({
-      where: { registration: { eventId: { in: eventIds } } },
-      select: { id: true, registration: { select: { eventId: true } } }
-    });
-    const ticketToEvent = new Map(ticketsWithEvent.map((t) => [t.id, t.registration.eventId]));
-
-    const eventCheckInCountMap: Record<string, number> = {};
-    for (const c of checkInGroup) {
-      const eId = ticketToEvent.get(c.ticketId);
-      if (eId) {
-        eventCheckInCountMap[eId] = (eventCheckInCountMap[eId] || 0) + c._count._all;
-      }
-    }
-
-    const eventAnalyticsList = events.map((evt) => {
-      const totalRegs = regMap.get(evt.id) || 0;
-      const confRegs = confRegMap.get(evt.id) || 0;
-      const ticketsIssued = eventTicketCountMap[evt.id] || 0;
-      const checkedIn = eventCheckInCountMap[evt.id] || 0;
-      const checkInRate =
-        ticketsIssued > 0 ? Math.round((checkedIn / ticketsIssued) * 1000) / 10 : 0;
-      const revenue = revenueMap[evt.id] || 0;
-      const teams = teamMap.get(evt.id) || 0;
-      const certificatesIssued = certMap.get(evt.id) || 0;
-
-      return {
-        eventId: evt.id,
-        eventName: evt.title,
-        status: evt.status,
-        capacity: evt.capacity,
-        registrations: totalRegs,
-        confirmedRegistrations: confRegs,
-        ticketsIssued,
-        checkedIn,
-        checkInRate,
-        revenue,
-        teams,
-        certificatesIssued
-      };
-    });
-
-    return { events: eventAnalyticsList };
+    return {
+      events: rows.map((evt) => ({
+        ...evt,
+        checkInRate:
+          evt.ticketsIssued > 0
+            ? Math.round((evt.checkedIn / evt.ticketsIssued) * 1000) / 10
+            : 0,
+        revenue: 0
+      }))
+    };
   }
 
-  /**
-   * Event-Specific Organizer Analytics (ADMIN or Event ORGANIZER)
-   */
   async getEventAnalytics(
     eventId: string,
     userId: string,
     userRole: UserRole,
     query: AnalyticsQueryDto
   ): Promise<any> {
-    const event = await this.prisma.event.findUnique({
-      where: { id: eventId },
-      select: {
-        id: true,
-        title: true,
-        organizerId: true,
-        status: true,
-        capacity: true,
-        eventType: true
-      }
-    });
+    const eventRows = await this.db.sql<
+      Array<{
+        id: string;
+        title: string;
+        organizerId: string;
+        status: string;
+        capacity: number | null;
+        eventType: string;
+      }>
+    >`
+      SELECT id, title, organizer_id AS "organizerId", status, capacity, event_type AS "eventType"
+      FROM events WHERE id = ${eventId} LIMIT 1
+    `;
+    const event = eventRows[0];
+    if (!event) throw new NotFoundException('Event not found');
 
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
-    // Strict Authorization check (IDOR protection)
     if (
       userRole !== UserRole.SUPER_ADMIN &&
       (userRole !== UserRole.ORGANIZER || event.organizerId !== userId)
@@ -397,138 +244,90 @@ export class AnalyticsService {
       throw new ForbiddenException('You do not have permission to view analytics for this event');
     }
 
-    const dateWhere = this.buildDateWhere(query.startDate, query.endDate);
+    const { start, end } = this.parseDateRange(query.startDate, query.endDate);
 
     const [
-      registrationsByStatusRaw,
-      totalRegistrations,
-      ticketsByStatusRaw,
-      checkInCount,
-      recentScansCount,
-      teamsRaw,
-      judgingJudgesCount,
-      scoresRaw,
-      resultsFinalizedCount,
-      certificatesByTypeRaw,
-      revokedCertificatesCount,
-      recentRegs
+      regByStatusRows,
+      ticketByStatusRows,
+      certsByTypeRows,
+      countsRows,
+      teamStatsRows,
+      trendRows
     ] = await Promise.all([
-      this.prisma.registration.groupBy({
-        by: ['status'],
-        where: { eventId, ...dateWhere },
-        _count: { _all: true }
-      }),
-      this.prisma.registration.count({ where: { eventId, ...dateWhere } }),
-      this.prisma.ticket.groupBy({
-        by: ['status'],
-        where: { registration: { eventId }, ...dateWhere },
-        _count: { _all: true }
-      }),
-      this.prisma.checkIn.count({
-        where: { ticket: { registration: { eventId } } }
-      }),
-      this.prisma.checkIn.count({
-        where: {
-          ticket: { registration: { eventId } },
-          scannedAt: { gte: new Date(Date.now() - 60 * 60 * 1000) }
-        }
-      }),
-      this.prisma.team.findMany({
-        where: { eventId },
-        select: { id: true, _count: { select: { members: true } } }
-      }),
-      this.prisma.judge.count({ where: { eventId } }),
-      this.prisma.judgingScore.count({ where: { criteria: { eventId } } }),
-      this.prisma.eventResult.count({ where: { eventId } }),
-      this.prisma.certificate.groupBy({
-        by: ['type'],
-        where: { eventId, ...dateWhere },
-        _count: { _all: true }
-      }),
-      this.prisma.certificate.count({
-        where: { eventId, status: CertificateStatus.REVOKED, ...dateWhere }
-      }),
-      this.prisma.registration.findMany({
-        where: { eventId, ...dateWhere },
-        select: { createdAt: true },
-        orderBy: { createdAt: 'asc' },
-        take: 2000
-      })
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT status::text AS key, COUNT(*)::int AS count FROM registrations
+        WHERE event_id = ${eventId}
+          AND (${start}::timestamptz IS NULL OR created_at >= ${start})
+          AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY status
+      `,
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT t.status::text AS key, COUNT(*)::int AS count
+        FROM tickets t JOIN registrations r ON r.id = t.registration_id
+        WHERE r.event_id = ${eventId}
+          AND (${start}::timestamptz IS NULL OR t.created_at >= ${start})
+          AND (${end}::timestamptz IS NULL OR t.created_at <= ${end})
+        GROUP BY t.status
+      `,
+      this.db.sql<Array<{ key: string; count: number }>>`
+        SELECT type::text AS key, COUNT(*)::int AS count FROM certificates
+        WHERE event_id = ${eventId}
+          AND (${start}::timestamptz IS NULL OR created_at >= ${start})
+          AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY type
+      `,
+      this.db.sql<
+        Array<{
+          totalRegistrations: number;
+          checkInCount: number;
+          recentScansCount: number;
+          judgesAssigned: number;
+          scoresSubmitted: number;
+          resultsFinalizedCount: number;
+          revokedCertificates: number;
+        }>
+      >`
+        SELECT
+          (SELECT COUNT(*)::int FROM registrations WHERE event_id = ${eventId} AND (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "totalRegistrations",
+          (SELECT COUNT(*)::int FROM check_ins ci JOIN tickets t ON t.id = ci.ticket_id JOIN registrations r ON r.id = t.registration_id WHERE r.event_id = ${eventId}) AS "checkInCount",
+          (SELECT COUNT(*)::int FROM check_ins ci JOIN tickets t ON t.id = ci.ticket_id JOIN registrations r ON r.id = t.registration_id WHERE r.event_id = ${eventId} AND ci.scanned_at >= NOW() - INTERVAL '1 hour') AS "recentScansCount",
+          (SELECT COUNT(*)::int FROM judges WHERE event_id = ${eventId}) AS "judgesAssigned",
+          (SELECT COUNT(*)::int FROM judging_scores js JOIN judging_criteria c ON c.id = js.criteria_id WHERE c.event_id = ${eventId}) AS "scoresSubmitted",
+          (SELECT COUNT(*)::int FROM event_results WHERE event_id = ${eventId}) AS "resultsFinalizedCount",
+          (SELECT COUNT(*)::int FROM certificates WHERE event_id = ${eventId} AND status::text = ${CertificateStatus.REVOKED} AND (${start}::timestamptz IS NULL OR created_at >= ${start}) AND (${end}::timestamptz IS NULL OR created_at <= ${end})) AS "revokedCertificates"
+      `,
+      this.db.sql<Array<{ memberCount: number }>>`
+        SELECT COUNT(tm.id)::int AS "memberCount"
+        FROM teams t LEFT JOIN team_members tm ON tm.team_id = t.id
+        WHERE t.event_id = ${eventId}
+        GROUP BY t.id
+      `,
+      this.db.sql<Array<{ date: string; count: number }>>`
+        SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date, COUNT(*)::int AS count
+        FROM registrations
+        WHERE event_id = ${eventId}
+          AND (${start}::timestamptz IS NULL OR created_at >= ${start})
+          AND (${end}::timestamptz IS NULL OR created_at <= ${end})
+        GROUP BY date
+        ORDER BY date ASC
+      `
     ]);
 
-    const regByStatus = registrationsByStatusRaw.reduce(
-      (acc, curr) => {
-        acc[curr.status] = curr._count._all;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
+    const c = countsRows[0];
+    const regByStatus = this.toCountMap(regByStatusRows);
     const confirmed = regByStatus[RegistrationStatus.CONFIRMED] || 0;
-    const pending = regByStatus[RegistrationStatus.PENDING] || 0;
-    const waitlisted = regByStatus[RegistrationStatus.WAITLISTED] || 0;
-    const cancelled = regByStatus[RegistrationStatus.CANCELLED] || 0;
-
-    const ticketsByStatus = ticketsByStatusRaw.reduce(
-      (acc, curr) => {
-        acc[curr.status] = curr._count._all;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
+    const ticketsByStatus = this.toCountMap(ticketByStatusRows);
     const totalTicketsIssued = Object.values(ticketsByStatus).reduce((a, b) => a + b, 0);
-    const activeTickets = ticketsByStatus[TicketStatus.ACTIVE] || 0;
-    const usedTickets = ticketsByStatus[TicketStatus.USED] || 0;
-    const cancelledTickets = ticketsByStatus[TicketStatus.CANCELLED] || 0;
-    const expiredTickets = ticketsByStatus[TicketStatus.EXPIRED] || 0;
-
-    const capacityOccupancyRate =
-      event.capacity && event.capacity > 0
-        ? Math.round((confirmed / event.capacity) * 1000) / 10
-        : 0;
-
-    const totalCheckedIn = checkInCount;
-    const checkInRate =
-      totalTicketsIssued > 0 ? Math.round((totalCheckedIn / totalTicketsIssued) * 1000) / 10 : 0;
-    const pendingCheckIns = Math.max(0, totalTicketsIssued - totalCheckedIn);
-
-    const successfulRevenue = 0;
-    const successfulPayments = 0;
-    const failedPayments = 0;
-    const refundedPayments = 0;
-    const refundedAmount = 0;
-
-    const totalTeams = teamsRaw.length;
-    const totalTeamMembers = teamsRaw.reduce((acc, t) => acc + t._count.members, 0);
-    const averageTeamSize =
-      totalTeams > 0 ? Math.round((totalTeamMembers / totalTeams) * 10) / 10 : 0;
-
-    const teamSizeDistributionMap: Record<number, number> = {};
-    for (const t of teamsRaw) {
-      const size = t._count.members;
-      teamSizeDistributionMap[size] = (teamSizeDistributionMap[size] || 0) + 1;
-    }
-
-    const registrationTrendMap: Record<string, number> = {};
-    for (const r of recentRegs) {
-      const dateKey = r.createdAt.toISOString().split('T')[0];
-      registrationTrendMap[dateKey] = (registrationTrendMap[dateKey] || 0) + 1;
-    }
-    const registrationTrend = Object.entries(registrationTrendMap).map(([date, count]) => ({
-      date,
-      count
-    }));
-
-    const certificatesByType = certificatesByTypeRaw.reduce(
-      (acc, curr) => {
-        acc[curr.type] = curr._count._all;
-        return acc;
-      },
-      {} as Record<string, number>
-    );
-
+    const certificatesByType = this.toCountMap(certsByTypeRows);
     const totalIssuedCertificates = Object.values(certificatesByType).reduce((a, b) => a + b, 0);
+
+    const totalTeams = teamStatsRows.length;
+    const totalTeamMembers = teamStatsRows.reduce((acc, row) => acc + Number(row.memberCount), 0);
+    const teamSizeDistribution: Record<number, number> = {};
+    for (const row of teamStatsRows) {
+      const sz = Number(row.memberCount);
+      teamSizeDistribution[sz] = (teamSizeDistribution[sz] || 0) + 1;
+    }
 
     return {
       event: {
@@ -536,96 +335,87 @@ export class AnalyticsService {
         eventName: event.title,
         status: event.status,
         capacity: event.capacity,
-        capacityOccupancyRate
+        capacityOccupancyRate:
+          event.capacity && event.capacity > 0
+            ? Math.round((confirmed / event.capacity) * 1000) / 10
+            : 0
       },
       registrations: {
-        totalRegistrations,
+        totalRegistrations: c.totalRegistrations,
         confirmed,
-        pending,
-        waitlisted,
-        cancelled,
-        registrationTrend
+        pending: regByStatus[RegistrationStatus.PENDING] || 0,
+        waitlisted: regByStatus[RegistrationStatus.WAITLISTED] || 0,
+        cancelled: regByStatus[RegistrationStatus.CANCELLED] || 0,
+        registrationTrend: trendRows
       },
       tickets: {
         totalTicketsIssued,
-        activeTickets,
-        usedTickets,
-        cancelledTickets,
-        expiredTickets
+        activeTickets: ticketsByStatus[TicketStatus.ACTIVE] || 0,
+        usedTickets: ticketsByStatus[TicketStatus.USED] || 0,
+        cancelledTickets: ticketsByStatus[TicketStatus.CANCELLED] || 0,
+        expiredTickets: ticketsByStatus[TicketStatus.EXPIRED] || 0
       },
       attendance: {
-        totalCheckedIn,
-        checkInRate,
-        pendingCheckIns,
-        scansInLastHour: recentScansCount
+        totalCheckedIn: c.checkInCount,
+        checkInRate:
+          totalTicketsIssued > 0
+            ? Math.round((c.checkInCount / totalTicketsIssued) * 1000) / 10
+            : 0,
+        pendingCheckIns: Math.max(0, totalTicketsIssued - c.checkInCount),
+        scansInLastHour: c.recentScansCount
       },
       payments: {
-        successfulRevenue,
-        successfulPayments,
-        failedPayments,
-        refundedPayments,
-        refundedAmount
+        successfulRevenue: 0,
+        successfulPayments: 0,
+        failedPayments: 0,
+        refundedPayments: 0,
+        refundedAmount: 0
       },
       teams: {
         totalTeams,
-        averageTeamSize,
-        teamSizeDistribution: teamSizeDistributionMap
+        averageTeamSize:
+          totalTeams > 0 ? Math.round((totalTeamMembers / totalTeams) * 10) / 10 : 0,
+        teamSizeDistribution
       },
       judging: {
-        judgesAssigned: judgingJudgesCount,
-        scoresSubmitted: scoresRaw,
+        judgesAssigned: c.judgesAssigned,
+        scoresSubmitted: c.scoresSubmitted,
         scoresPending: 0,
-        judgingCompletionRate: judgingJudgesCount > 0 && scoresRaw > 0 ? 100 : 0,
-        finalizedResults: resultsFinalizedCount > 0
+        judgingCompletionRate: c.judgesAssigned > 0 && c.scoresSubmitted > 0 ? 100 : 0,
+        finalizedResults: c.resultsFinalizedCount > 0
       },
       certificates: {
         totalIssued: totalIssuedCertificates,
         byType: certificatesByType,
-        revokedCount: revokedCertificatesCount
+        revokedCount: c.revokedCertificates
       }
     };
   }
 
-  /**
-   * Export Platform Admin Analytics (JSON, CSV, or PDF Buffer)
-   */
   async exportAdminAnalytics(query: AnalyticsExportDto): Promise<any> {
     const format = (query.format || '').toLowerCase();
     if (!['json', 'csv', 'pdf'].includes(format)) {
       throw new BadRequestException('Unsupported export format. Supported formats: json, csv, pdf');
     }
 
-    const [overview, revenue] = await Promise.all([
-      this.getAdminOverview(query),
-      Promise.resolve({
-        totalGrossRevenue: 0,
-        successfulRevenue: 0,
-        successfulPaymentCount: 0,
-        failedPaymentCount: 0,
-        refundedPaymentCount: 0,
-        refundedAmount: 0,
-        averageSuccessfulPayment: 0,
-        revenueByEvent: [],
-        revenueTrend: []
-      })
-    ]);
+    const overview = await this.getAdminOverview(query);
+    const revenue = {
+      totalGrossRevenue: 0,
+      successfulRevenue: 0,
+      successfulPaymentCount: 0,
+      failedPaymentCount: 0,
+      refundedPaymentCount: 0,
+      refundedAmount: 0,
+      averageSuccessfulPayment: 0,
+      revenueByEvent: [],
+      revenueTrend: []
+    };
 
-    if (format === 'json') {
-      return { overview, revenue };
-    }
-
-    if (format === 'csv') {
-      return this.generateAdminCsv(overview, revenue, query);
-    }
-
-    if (format === 'pdf') {
-      return this.generateAdminPdf(overview, revenue, query);
-    }
+    if (format === 'json') return { overview, revenue };
+    if (format === 'csv') return this.generateAdminCsv(overview, revenue, query);
+    return this.generateAdminPdf(overview, revenue, query);
   }
 
-  /**
-   * Export Single Event Analytics (JSON, CSV, or PDF Buffer)
-   */
   async exportEventAnalytics(
     eventId: string,
     userId: string,
@@ -638,174 +428,104 @@ export class AnalyticsService {
     }
 
     const data = await this.getEventAnalytics(eventId, userId, userRole, query);
+    if (format === 'json') return data;
+    if (format === 'csv') return this.generateEventCsv(data, query);
+    return this.generateEventPdf(data, query);
+  }
 
-    if (format === 'json') {
-      return data;
-    }
-
-    if (format === 'csv') {
-      return this.generateEventCsv(data, query);
-    }
-
-    if (format === 'pdf') {
-      return this.generateEventPdf(data, query);
-    }
+  private escapeCsv(val: any): string {
+    if (val === null || val === undefined) return '';
+    const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
+    return str.includes(',') || str.includes('"') || str.includes('\n')
+      ? `"${str.replace(/"/g, '""')}"`
+      : str;
   }
 
   private generateAdminCsv(overview: any, revenue: any, query: AnalyticsQueryDto): string {
-    const lines: string[] = [];
-
-    const escapeCsv = (val: any): string => {
-      if (val === null || val === undefined) return '';
-      const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
-      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
-    };
-
-    lines.push('GDG ON CAMPUS - PLATFORM ANALYTICS REPORT');
-    lines.push(`Generated At,${escapeCsv(new Date().toISOString())}`);
-    lines.push(
-      `Date Range,${escapeCsv(query.startDate || 'All Time')} to ${escapeCsv(query.endDate || 'All Time')}`
-    );
-    lines.push('');
-    lines.push('SECTION,METRIC,VALUE');
-
-    // Events
-    lines.push(`Events,Total Events,${escapeCsv(overview.events?.totalEvents)}`);
+    const lines: string[] = [
+      'GDG ON CAMPUS - PLATFORM ANALYTICS REPORT',
+      `Generated At,${this.escapeCsv(new Date().toISOString())}`,
+      `Date Range,${this.escapeCsv(query.startDate || 'All Time')} to ${this.escapeCsv(query.endDate || 'All Time')}`,
+      '',
+      'SECTION,METRIC,VALUE',
+      `Events,Total Events,${this.escapeCsv(overview.events?.totalEvents)}`
+    ];
     for (const [k, v] of Object.entries(overview.events?.eventsByStatus || {})) {
-      lines.push(`Events,Status - ${escapeCsv(k)},${escapeCsv(v)}`);
+      lines.push(`Events,Status - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
     for (const [k, v] of Object.entries(overview.events?.eventsByType || {})) {
-      lines.push(`Events,Type - ${escapeCsv(k)},${escapeCsv(v)}`);
+      lines.push(`Events,Type - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
-
-    // Users
-    lines.push(`Users,Total Users,${escapeCsv(overview.users?.totalUsers)}`);
+    lines.push(`Users,Total Users,${this.escapeCsv(overview.users?.totalUsers)}`);
     for (const [k, v] of Object.entries(overview.users?.usersByRole || {})) {
-      lines.push(`Users,Role - ${escapeCsv(k)},${escapeCsv(v)}`);
+      lines.push(`Users,Role - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
-
-    // Registrations
-    lines.push(
-      `Registrations,Total Registrations,${escapeCsv(overview.registrations?.totalRegistrations)}`
-    );
+    lines.push(`Registrations,Total Registrations,${this.escapeCsv(overview.registrations?.totalRegistrations)}`);
     for (const [k, v] of Object.entries(overview.registrations?.registrationsByStatus || {})) {
-      lines.push(`Registrations,Status - ${escapeCsv(k)},${escapeCsv(v)}`);
+      lines.push(`Registrations,Status - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
-
-    // Tickets
-    lines.push(`Tickets,Total Tickets,${escapeCsv(overview.tickets?.totalTickets)}`);
+    lines.push(`Tickets,Total Tickets,${this.escapeCsv(overview.tickets?.totalTickets)}`);
     for (const [k, v] of Object.entries(overview.tickets?.ticketsByStatus || {})) {
-      lines.push(`Tickets,Status - ${escapeCsv(k)},${escapeCsv(v)}`);
+      lines.push(`Tickets,Status - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
-
-    // Attendance
-    lines.push(`Attendance,Total Check-Ins,${escapeCsv(overview.checkIns?.totalCheckIns)}`);
-    lines.push(`Attendance,Check-In Rate (%),${escapeCsv(overview.checkIns?.overallCheckInRate)}`);
-
-    // Participants
-    lines.push(
-      `Participants,Unique Participants,${escapeCsv(overview.participants?.uniqueParticipants)}`
-    );
-    lines.push(
-      `Participants,Repeat Participants,${escapeCsv(overview.participants?.repeatParticipants)}`
-    );
-
-    // Certificates
-    lines.push(
-      `Certificates,Total Certificates,${escapeCsv(overview.certificates?.totalCertificates)}`
-    );
-    lines.push(
-      `Certificates,Revoked Certificates,${escapeCsv(overview.certificates?.revokedCertificates)}`
-    );
+    lines.push(`Attendance,Total Check-Ins,${this.escapeCsv(overview.checkIns?.totalCheckIns)}`);
+    lines.push(`Attendance,Check-In Rate (%),${this.escapeCsv(overview.checkIns?.overallCheckInRate)}`);
+    lines.push(`Participants,Unique Participants,${this.escapeCsv(overview.participants?.uniqueParticipants)}`);
+    lines.push(`Participants,Repeat Participants,${this.escapeCsv(overview.participants?.repeatParticipants)}`);
+    lines.push(`Certificates,Total Certificates,${this.escapeCsv(overview.certificates?.totalCertificates)}`);
+    lines.push(`Certificates,Revoked Certificates,${this.escapeCsv(overview.certificates?.revokedCertificates)}`);
     for (const [k, v] of Object.entries(overview.certificates?.certificatesByType || {})) {
-      lines.push(`Certificates,Type - ${escapeCsv(k)},${escapeCsv(v)}`);
+      lines.push(`Certificates,Type - ${this.escapeCsv(k)},${this.escapeCsv(v)}`);
     }
-
-    // Revenue
-    lines.push(`Revenue,Successful Revenue,${escapeCsv(revenue.successfulRevenue)}`);
-    lines.push(`Revenue,Successful Payments Count,${escapeCsv(revenue.successfulPaymentCount)}`);
-    lines.push(`Revenue,Failed Payments Count,${escapeCsv(revenue.failedPaymentCount)}`);
-    lines.push(`Revenue,Refunded Payments Count,${escapeCsv(revenue.refundedPaymentCount)}`);
-    lines.push(`Revenue,Refunded Amount,${escapeCsv(revenue.refundedAmount)}`);
-    lines.push(`Revenue,Average Successful Payment,${escapeCsv(revenue.averageSuccessfulPayment)}`);
-
+    lines.push(`Revenue,Successful Revenue,${this.escapeCsv(revenue.successfulRevenue)}`);
+    lines.push(`Revenue,Successful Payments Count,${this.escapeCsv(revenue.successfulPaymentCount)}`);
+    lines.push(`Revenue,Failed Payments Count,${this.escapeCsv(revenue.failedPaymentCount)}`);
+    lines.push(`Revenue,Refunded Payments Count,${this.escapeCsv(revenue.refundedPaymentCount)}`);
+    lines.push(`Revenue,Refunded Amount,${this.escapeCsv(revenue.refundedAmount)}`);
+    lines.push(`Revenue,Average Successful Payment,${this.escapeCsv(revenue.averageSuccessfulPayment)}`);
     return lines.join('\n');
   }
 
   private generateEventCsv(data: any, query: AnalyticsQueryDto): string {
-    const lines: string[] = [];
-
-    const escapeCsv = (val: any): string => {
-      if (val === null || val === undefined) return '';
-      const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
-      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
-    };
-
-    lines.push('GDG ON CAMPUS - EVENT ANALYTICS REPORT');
-    lines.push(`Event ID,${escapeCsv(data.event?.eventId)}`);
-    lines.push(`Event Title,${escapeCsv(data.event?.eventName)}`);
-    lines.push(`Status,${escapeCsv(data.event?.status)}`);
-    lines.push(`Capacity,${escapeCsv(data.event?.capacity)}`);
-    lines.push(`Capacity Occupancy Rate (%),${escapeCsv(data.event?.capacityOccupancyRate)}`);
-    lines.push(`Generated At,${escapeCsv(new Date().toISOString())}`);
-    lines.push(
-      `Date Range,${escapeCsv(query.startDate || 'All Time')} to ${escapeCsv(query.endDate || 'All Time')}`
-    );
-    lines.push('');
-    lines.push('SECTION,METRIC,VALUE');
-
-    // Registrations
-    lines.push(
-      `Registrations,Total Registrations,${escapeCsv(data.registrations?.totalRegistrations)}`
-    );
-    lines.push(`Registrations,Confirmed,${escapeCsv(data.registrations?.confirmed)}`);
-    lines.push(`Registrations,Pending,${escapeCsv(data.registrations?.pending)}`);
-    lines.push(`Registrations,Waitlisted,${escapeCsv(data.registrations?.waitlisted)}`);
-    lines.push(`Registrations,Cancelled,${escapeCsv(data.registrations?.cancelled)}`);
-
-    // Tickets
-    lines.push(`Tickets,Total Issued,${escapeCsv(data.tickets?.totalTicketsIssued)}`);
-    lines.push(`Tickets,Active,${escapeCsv(data.tickets?.activeTickets)}`);
-    lines.push(`Tickets,Used,${escapeCsv(data.tickets?.usedTickets)}`);
-    lines.push(`Tickets,Cancelled,${escapeCsv(data.tickets?.cancelledTickets)}`);
-    lines.push(`Tickets,Expired,${escapeCsv(data.tickets?.expiredTickets)}`);
-
-    // Attendance
-    lines.push(`Attendance,Total Checked-In,${escapeCsv(data.attendance?.totalCheckedIn)}`);
-    lines.push(`Attendance,Check-In Rate (%),${escapeCsv(data.attendance?.checkInRate)}`);
-    lines.push(`Attendance,Pending Check-Ins,${escapeCsv(data.attendance?.pendingCheckIns)}`);
-    lines.push(`Attendance,Scans In Last Hour,${escapeCsv(data.attendance?.scansInLastHour)}`);
-
-    // Payments
-    lines.push(`Payments,Successful Revenue,${escapeCsv(data.payments?.successfulRevenue)}`);
-    lines.push(`Payments,Successful Payments,${escapeCsv(data.payments?.successfulPayments)}`);
-    lines.push(`Payments,Failed Payments,${escapeCsv(data.payments?.failedPayments)}`);
-    lines.push(`Payments,Refunded Payments,${escapeCsv(data.payments?.refundedPayments)}`);
-    lines.push(`Payments,Refunded Amount,${escapeCsv(data.payments?.refundedAmount)}`);
-
-    // Teams
-    lines.push(`Teams,Total Teams,${escapeCsv(data.teams?.totalTeams)}`);
-    lines.push(`Teams,Average Team Size,${escapeCsv(data.teams?.averageTeamSize)}`);
-
-    // Judging
-    lines.push(`Judging,Judges Assigned,${escapeCsv(data.judging?.judgesAssigned)}`);
-    lines.push(`Judging,Scores Submitted,${escapeCsv(data.judging?.scoresSubmitted)}`);
-    lines.push(
-      `Judging,Judging Completion Rate (%),${escapeCsv(data.judging?.judgingCompletionRate)}`
-    );
-    lines.push(`Judging,Finalized Results,${escapeCsv(data.judging?.finalizedResults)}`);
-
-    // Certificates
-    lines.push(`Certificates,Total Issued,${escapeCsv(data.certificates?.totalIssued)}`);
-    lines.push(`Certificates,Revoked Count,${escapeCsv(data.certificates?.revokedCount)}`);
-
-    return lines.join('\n');
+    return [
+      'GDG ON CAMPUS - EVENT ANALYTICS REPORT',
+      `Event ID,${this.escapeCsv(data.event?.eventId)}`,
+      `Event Title,${this.escapeCsv(data.event?.eventName)}`,
+      `Status,${this.escapeCsv(data.event?.status)}`,
+      `Capacity,${this.escapeCsv(data.event?.capacity)}`,
+      `Capacity Occupancy Rate (%),${this.escapeCsv(data.event?.capacityOccupancyRate)}`,
+      `Generated At,${this.escapeCsv(new Date().toISOString())}`,
+      `Date Range,${this.escapeCsv(query.startDate || 'All Time')} to ${this.escapeCsv(query.endDate || 'All Time')}`,
+      '',
+      'SECTION,METRIC,VALUE',
+      `Registrations,Total Registrations,${this.escapeCsv(data.registrations?.totalRegistrations)}`,
+      `Registrations,Confirmed,${this.escapeCsv(data.registrations?.confirmed)}`,
+      `Registrations,Pending,${this.escapeCsv(data.registrations?.pending)}`,
+      `Registrations,Waitlisted,${this.escapeCsv(data.registrations?.waitlisted)}`,
+      `Registrations,Cancelled,${this.escapeCsv(data.registrations?.cancelled)}`,
+      `Tickets,Total Issued,${this.escapeCsv(data.tickets?.totalTicketsIssued)}`,
+      `Tickets,Active,${this.escapeCsv(data.tickets?.activeTickets)}`,
+      `Tickets,Used,${this.escapeCsv(data.tickets?.usedTickets)}`,
+      `Tickets,Cancelled,${this.escapeCsv(data.tickets?.cancelledTickets)}`,
+      `Tickets,Expired,${this.escapeCsv(data.tickets?.expiredTickets)}`,
+      `Attendance,Total Checked-In,${this.escapeCsv(data.attendance?.totalCheckedIn)}`,
+      `Attendance,Check-In Rate (%),${this.escapeCsv(data.attendance?.checkInRate)}`,
+      `Attendance,Pending Check-Ins,${this.escapeCsv(data.attendance?.pendingCheckIns)}`,
+      `Attendance,Scans In Last Hour,${this.escapeCsv(data.attendance?.scansInLastHour)}`,
+      `Payments,Successful Revenue,${this.escapeCsv(data.payments?.successfulRevenue)}`,
+      `Payments,Successful Payments,${this.escapeCsv(data.payments?.successfulPayments)}`,
+      `Payments,Failed Payments,${this.escapeCsv(data.payments?.failedPayments)}`,
+      `Payments,Refunded Payments,${this.escapeCsv(data.payments?.refundedPayments)}`,
+      `Payments,Refunded Amount,${this.escapeCsv(data.payments?.refundedAmount)}`,
+      `Teams,Total Teams,${this.escapeCsv(data.teams?.totalTeams)}`,
+      `Teams,Average Team Size,${this.escapeCsv(data.teams?.averageTeamSize)}`,
+      `Judging,Judges Assigned,${this.escapeCsv(data.judging?.judgesAssigned)}`,
+      `Judging,Scores Submitted,${this.escapeCsv(data.judging?.scoresSubmitted)}`,
+      `Judging,Judging Completion Rate (%),${this.escapeCsv(data.judging?.judgingCompletionRate)}`,
+      `Judging,Finalized Results,${this.escapeCsv(data.judging?.finalizedResults)}`,
+      `Certificates,Total Issued,${this.escapeCsv(data.certificates?.totalIssued)}`,
+      `Certificates,Revoked Count,${this.escapeCsv(data.certificates?.revokedCount)}`
+    ].join('\n');
   }
 
   private async createPdfBuffer(buildDoc: (doc: any) => void): Promise<Buffer> {
@@ -816,9 +536,7 @@ export class AnalyticsService {
         doc.on('data', (chunk: Buffer) => chunks.push(chunk));
         doc.on('end', () => resolve(Buffer.concat(chunks)));
         doc.on('error', (err: Error) => reject(err));
-
         buildDoc(doc);
-
         doc.end();
       } catch (err) {
         reject(err);
@@ -826,90 +544,40 @@ export class AnalyticsService {
     });
   }
 
-  private async generateAdminPdf(
-    overview: any,
-    revenue: any,
-    query: AnalyticsQueryDto
-  ): Promise<Buffer> {
+  private async generateAdminPdf(overview: any, revenue: any, query: AnalyticsQueryDto): Promise<Buffer> {
     return this.createPdfBuffer((doc) => {
-      const primaryColor = '#1a73e8';
-      const darkColor = '#202124';
-      const mutedColor = '#5f6368';
-      const borderColor = '#dadce0';
-
-      doc
-        .fillColor(primaryColor)
-        .fontSize(20)
-        .font('Helvetica-Bold')
-        .text('GDG ON CAMPUS - PLATFORM ANALYTICS REPORT');
-      doc.moveDown(0.2);
-      doc
-        .fillColor(darkColor)
-        .fontSize(12)
-        .font('Helvetica')
-        .text('Aditya University Platform Summary');
-      doc.moveDown(0.2);
-
+      doc.fillColor('#1a73e8').fontSize(20).font('Helvetica-Bold').text('GDG ON CAMPUS - PLATFORM ANALYTICS REPORT');
+      doc.moveDown(0.2).fillColor('#202124').fontSize(12).font('Helvetica').text('Aditya University Platform Summary');
       const dateRangeStr =
-        query.startDate && query.endDate
-          ? `Date Range: ${query.startDate} to ${query.endDate}`
-          : 'Date Range: All Time';
-      const genDateStr = `Generated: ${new Date().toISOString().split('T')[0]}`;
-      doc.fillColor(mutedColor).fontSize(10).text(`${dateRangeStr}  |  ${genDateStr}`);
-      doc.moveDown(0.5);
-
-      doc.moveTo(40, doc.y).lineTo(555, doc.y).lineWidth(1).stroke(borderColor);
-      doc.moveDown(0.8);
+        query.startDate && query.endDate ? `Date Range: ${query.startDate} to ${query.endDate}` : 'Date Range: All Time';
+      doc.moveDown(0.2).fillColor('#5f6368').fontSize(10).text(`${dateRangeStr}  |  Generated: ${new Date().toISOString().split('T')[0]}`);
+      doc.moveDown(0.5).moveTo(40, doc.y).lineTo(555, doc.y).lineWidth(1).stroke('#dadce0').moveDown(0.8);
 
       const renderSection = (title: string, items: Array<{ label: string; value: any }>) => {
-        if (doc.y > 700) {
-          doc.addPage();
-        }
-        doc.fillColor(primaryColor).fontSize(13).font('Helvetica-Bold').text(title);
-        doc.moveDown(0.3);
-
-        doc.font('Helvetica').fontSize(10);
+        if (doc.y > 700) doc.addPage();
+        doc.fillColor('#1a73e8').fontSize(13).font('Helvetica-Bold').text(title).moveDown(0.3).font('Helvetica').fontSize(10);
         for (const item of items) {
-          if (doc.y > 740) {
-            doc.addPage();
-          }
-          const valStr =
-            typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
-          doc
-            .fillColor(darkColor)
-            .text(`•  ${item.label}: `, { continued: true })
-            .fillColor(mutedColor)
-            .text(valStr);
+          if (doc.y > 740) doc.addPage();
+          const valStr = typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
+          doc.fillColor('#202124').text(`•  ${item.label}: `, { continued: true }).fillColor('#5f6368').text(valStr);
         }
         doc.moveDown(0.5);
       };
 
       renderSection('Platform Overview', [
         { label: 'Total Events', value: overview.events?.totalEvents },
-        { label: 'Events by Status', value: overview.events?.eventsByStatus },
-        { label: 'Events by Type', value: overview.events?.eventsByType },
         { label: 'Total Platform Users', value: overview.users?.totalUsers },
-        { label: 'Users by Role', value: overview.users?.usersByRole },
         { label: 'Unique Participants', value: overview.participants?.uniqueParticipants },
         { label: 'Repeat Participants', value: overview.participants?.repeatParticipants }
       ]);
-
       renderSection('Registrations & Tickets', [
         { label: 'Total Registrations', value: overview.registrations?.totalRegistrations },
-        { label: 'Registrations by Status', value: overview.registrations?.registrationsByStatus },
         { label: 'Total Tickets Issued', value: overview.tickets?.totalTickets },
-        { label: 'Tickets by Status', value: overview.tickets?.ticketsByStatus },
         { label: 'Total Check-Ins', value: overview.checkIns?.totalCheckIns },
         { label: 'Overall Check-In Rate', value: `${overview.checkIns?.overallCheckInRate}%` }
       ]);
-
       renderSection('Revenue & Certificates', [
         { label: 'Successful Revenue (INR)', value: revenue.successfulRevenue },
-        { label: 'Successful Payments Count', value: revenue.successfulPaymentCount },
-        { label: 'Failed Payments Count', value: revenue.failedPaymentCount },
-        { label: 'Refunded Payments Count', value: revenue.refundedPaymentCount },
-        { label: 'Refunded Amount (INR)', value: revenue.refundedAmount },
-        { label: 'Average Transaction Size', value: revenue.averageSuccessfulPayment },
         { label: 'Total Certificates Issued', value: overview.certificates?.totalCertificates },
         { label: 'Revoked Certificates', value: overview.certificates?.revokedCertificates }
       ]);
@@ -918,104 +586,36 @@ export class AnalyticsService {
 
   private async generateEventPdf(data: any, query: AnalyticsQueryDto): Promise<Buffer> {
     return this.createPdfBuffer((doc) => {
-      const primaryColor = '#1a73e8';
-      const darkColor = '#202124';
-      const mutedColor = '#5f6368';
-      const borderColor = '#dadce0';
-
-      doc
-        .fillColor(primaryColor)
-        .fontSize(20)
-        .font('Helvetica-Bold')
-        .text('GDG ON CAMPUS - EVENT ANALYTICS REPORT');
-      doc.moveDown(0.2);
-      doc
-        .fillColor(darkColor)
-        .fontSize(14)
-        .font('Helvetica-Bold')
-        .text(data.event?.eventName || 'Event Analytics');
-      doc.moveDown(0.2);
-
-      const metaStr = `Event ID: ${data.event?.eventId}  |  Status: ${data.event?.status}  |  Capacity: ${data.event?.capacity ?? 'N/A'}`;
-      doc.fillColor(mutedColor).fontSize(10).font('Helvetica').text(metaStr);
-      doc.moveDown(0.2);
-
+      doc.fillColor('#1a73e8').fontSize(20).font('Helvetica-Bold').text('GDG ON CAMPUS - EVENT ANALYTICS REPORT');
+      doc.moveDown(0.2).fillColor('#202124').fontSize(14).font('Helvetica-Bold').text(data.event?.eventName || 'Event Analytics');
       const dateRangeStr =
-        query.startDate && query.endDate
-          ? `Date Range: ${query.startDate} to ${query.endDate}`
-          : 'Date Range: All Time';
-      const genDateStr = `Generated: ${new Date().toISOString().split('T')[0]}`;
-      doc.fillColor(mutedColor).fontSize(10).text(`${dateRangeStr}  |  ${genDateStr}`);
-      doc.moveDown(0.5);
-
-      doc.moveTo(40, doc.y).lineTo(555, doc.y).lineWidth(1).stroke(borderColor);
-      doc.moveDown(0.8);
+        query.startDate && query.endDate ? `Date Range: ${query.startDate} to ${query.endDate}` : 'Date Range: All Time';
+      doc.moveDown(0.2).fillColor('#5f6368').fontSize(10).font('Helvetica').text(`${dateRangeStr}  |  Generated: ${new Date().toISOString().split('T')[0]}`);
+      doc.moveDown(0.5).moveTo(40, doc.y).lineTo(555, doc.y).lineWidth(1).stroke('#dadce0').moveDown(0.8);
 
       const renderSection = (title: string, items: Array<{ label: string; value: any }>) => {
-        if (doc.y > 700) {
-          doc.addPage();
-        }
-        doc.fillColor(primaryColor).fontSize(13).font('Helvetica-Bold').text(title);
-        doc.moveDown(0.3);
-
-        doc.font('Helvetica').fontSize(10);
+        if (doc.y > 700) doc.addPage();
+        doc.fillColor('#1a73e8').fontSize(13).font('Helvetica-Bold').text(title).moveDown(0.3).font('Helvetica').fontSize(10);
         for (const item of items) {
-          if (doc.y > 740) {
-            doc.addPage();
-          }
-          const valStr =
-            typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
-          doc
-            .fillColor(darkColor)
-            .text(`•  ${item.label}: `, { continued: true })
-            .fillColor(mutedColor)
-            .text(valStr);
+          if (doc.y > 740) doc.addPage();
+          const valStr = typeof item.value === 'object' ? JSON.stringify(item.value) : String(item.value ?? 0);
+          doc.fillColor('#202124').text(`•  ${item.label}: `, { continued: true }).fillColor('#5f6368').text(valStr);
         }
         doc.moveDown(0.5);
       };
 
-      renderSection('Registrations & Capacity', [
+      renderSection('Registrations & Attendance', [
         { label: 'Total Registrations', value: data.registrations?.totalRegistrations },
         { label: 'Confirmed', value: data.registrations?.confirmed },
-        { label: 'Pending', value: data.registrations?.pending },
-        { label: 'Waitlisted', value: data.registrations?.waitlisted },
-        { label: 'Cancelled', value: data.registrations?.cancelled },
-        { label: 'Capacity Occupancy Rate', value: `${data.event?.capacityOccupancyRate}%` }
-      ]);
-
-      renderSection('Tickets & Attendance', [
         { label: 'Total Tickets Issued', value: data.tickets?.totalTicketsIssued },
-        { label: 'Active Tickets', value: data.tickets?.activeTickets },
-        { label: 'Used Tickets', value: data.tickets?.usedTickets },
-        { label: 'Cancelled Tickets', value: data.tickets?.cancelledTickets },
-        { label: 'Expired Tickets', value: data.tickets?.expiredTickets },
         { label: 'Total Checked-In', value: data.attendance?.totalCheckedIn },
-        { label: 'Check-In Rate', value: `${data.attendance?.checkInRate}%` },
-        { label: 'Scans In Last Hour', value: data.attendance?.scansInLastHour }
+        { label: 'Check-In Rate', value: `${data.attendance?.checkInRate}%` }
       ]);
-
-      renderSection('Payments & Revenue', [
-        { label: 'Successful Revenue (INR)', value: data.payments?.successfulRevenue },
-        { label: 'Successful Payments', value: data.payments?.successfulPayments },
-        { label: 'Failed Payments', value: data.payments?.failedPayments },
-        { label: 'Refunded Payments', value: data.payments?.refundedPayments },
-        { label: 'Refunded Amount (INR)', value: data.payments?.refundedAmount }
-      ]);
-
-      renderSection('Teams & Hackathon', [
+      renderSection('Teams, Judging & Certificates', [
         { label: 'Total Teams', value: data.teams?.totalTeams },
-        { label: 'Average Team Size', value: data.teams?.averageTeamSize },
-        { label: 'Team Size Distribution', value: data.teams?.teamSizeDistribution }
-      ]);
-
-      renderSection('Judging & Certificates', [
         { label: 'Judges Assigned', value: data.judging?.judgesAssigned },
         { label: 'Scores Submitted', value: data.judging?.scoresSubmitted },
-        { label: 'Judging Completion Rate', value: `${data.judging?.judgingCompletionRate}%` },
-        { label: 'Finalized Results', value: data.judging?.finalizedResults ? 'Yes' : 'No' },
-        { label: 'Total Certificates Issued', value: data.certificates?.totalIssued },
-        { label: 'Certificates by Type', value: data.certificates?.byType },
-        { label: 'Revoked Certificates', value: data.certificates?.revokedCount }
+        { label: 'Total Certificates Issued', value: data.certificates?.totalIssued }
       ]);
     });
   }

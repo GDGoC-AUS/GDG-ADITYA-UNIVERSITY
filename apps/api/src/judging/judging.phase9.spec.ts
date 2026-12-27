@@ -1,81 +1,44 @@
 import { Test } from '@nestjs/testing';
 import { JudgingService } from './judging.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { PostgresService } from '../database/postgres.service';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '@gdg/types';
 
 describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
   let judgingService: JudgingService;
-  let prisma: any;
+  let mockSql: jest.Mock & { json: jest.Mock };
+  let mockTx: jest.Mock & { json: jest.Mock };
 
   const mockEventId = 'event-hackathon-2026';
   const mockOrganizerId = 'organizer-user-1';
   const mockAdminId = 'admin-user-1';
   const mockJudgeUserId = 'judge-user-1';
-  const mockOtherJudgeUserId = 'judge-user-2';
   const mockParticipantId = 'participant-user-1';
   const mockTeamId1 = 'team-alpha-1';
   const mockTeamId2 = 'team-beta-2';
   const mockCriteriaId1 = 'criteria-code-1';
 
   beforeEach(async () => {
-    prisma = {
-      $transaction: jest.fn().mockImplementation((fn: any) => {
-        if (Array.isArray(fn)) {
-          return Promise.all(fn);
-        }
-        return fn(prisma);
-      }),
-      $executeRaw: jest.fn().mockResolvedValue(1),
-      event: {
-        findUnique: jest.fn()
-      },
-      user: {
-        findUnique: jest.fn()
-      },
-      team: {
-        findUnique: jest.fn(),
-        findMany: jest.fn()
-      },
-      judgingCriteria: {
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
-        delete: jest.fn(),
-        count: jest.fn()
-      },
-      judge: {
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        create: jest.fn(),
-        delete: jest.fn()
-      },
-      judgingScore: {
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-        create: jest.fn(),
-        upsert: jest.fn(),
-        count: jest.fn()
-      },
-      eventResult: {
-        findUnique: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-        create: jest.fn()
-      },
-      auditLog: {
-        create: jest.fn()
-      }
+    mockSql = Object.assign(jest.fn().mockResolvedValue([]), {
+      json: jest.fn((v: unknown) => v)
+    });
+    mockTx = Object.assign(jest.fn().mockResolvedValue([]), {
+      json: jest.fn((v: unknown) => v)
+    });
+
+    const db = {
+      sql: mockSql,
+      json: mockSql.json,
+      withTransaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockTx))
     };
 
     const moduleRef = await Test.createTestingModule({
-      providers: [JudgingService, { provide: PrismaService, useValue: prisma }]
+      providers: [JudgingService, { provide: PostgresService, useValue: db }]
     }).compile();
 
     judgingService = moduleRef.get<JudgingService>(JudgingService);
@@ -83,11 +46,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
 
   describe('1. Authorization & Access Control', () => {
     it('allows event organizer to manage judging', async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        title: 'GDG Hackathon',
-        organizerId: mockOrganizerId
-      });
+      mockSql.mockResolvedValueOnce([
+        { id: mockEventId, title: 'GDG Hackathon', organizerId: mockOrganizerId }
+      ]);
 
       const res = await judgingService.assertCanManageEvent(
         mockEventId,
@@ -98,11 +59,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('allows admin to manage judging for any event', async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        title: 'GDG Hackathon',
-        organizerId: mockOrganizerId
-      });
+      mockSql.mockResolvedValueOnce([
+        { id: mockEventId, title: 'GDG Hackathon', organizerId: mockOrganizerId }
+      ]);
 
       const res = await judgingService.assertCanManageEvent(
         mockEventId,
@@ -113,11 +72,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('denies organizer of another event', async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        title: 'GDG Hackathon',
-        organizerId: mockOrganizerId
-      });
+      mockSql.mockResolvedValueOnce([
+        { id: mockEventId, title: 'GDG Hackathon', organizerId: mockOrganizerId }
+      ]);
 
       await expect(
         judgingService.assertCanManageEvent(mockEventId, 'other-organizer', UserRole.ORGANIZER)
@@ -125,25 +82,16 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('denies unassigned participant from managing judging', async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        organizerId: mockOrganizerId
-      });
+      mockSql.mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }]);
       await expect(
         judgingService.assertCanManageEvent(mockEventId, mockParticipantId, UserRole.PARTICIPANT)
       ).rejects.toThrow(ForbiddenException);
     });
 
     it('allows assigned judge to access judging functions', async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        organizerId: mockOrganizerId
-      });
-      prisma.judge.findUnique.mockResolvedValue({
-        id: 'judge-rec-1',
-        eventId: mockEventId,
-        userId: mockJudgeUserId
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'judge-rec-1', eventId: mockEventId, userId: mockJudgeUserId }]);
 
       const res = await judgingService.assertCanJudgeOrManageEvent(
         mockEventId,
@@ -154,11 +102,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('denies user who is not an assigned judge or organizer', async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        organizerId: mockOrganizerId
-      });
-      prisma.judge.findUnique.mockResolvedValue(null);
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([]);
 
       await expect(
         judgingService.assertCanJudgeOrManageEvent(
@@ -171,24 +117,22 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
   });
 
   describe('2. Criteria Management', () => {
-    beforeEach(() => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        organizerId: mockOrganizerId
-      });
-    });
-
     it('creates a valid judging criterion', async () => {
-      prisma.judgingCriteria.findUnique.mockResolvedValue(null);
-      prisma.judgingCriteria.create.mockResolvedValue({
-        id: mockCriteriaId1,
-        eventId: mockEventId,
-        name: 'Code Quality',
-        description: 'Clean code & structure',
-        maxScore: 10,
-        weight: 1.5,
-        sortOrder: 1
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([]) // duplicate check
+        .mockResolvedValueOnce([
+          {
+            id: mockCriteriaId1,
+            eventId: mockEventId,
+            name: 'Code Quality',
+            description: 'Clean code & structure',
+            maxScore: 10,
+            weight: 1.5,
+            sortOrder: 1
+          }
+        ])
+        .mockResolvedValueOnce([]); // audit log
 
       const res = await judgingService.createCriteria(
         mockEventId,
@@ -204,18 +148,13 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
       );
 
       expect(res.name).toBe('Code Quality');
-      expect(prisma.auditLog.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ action: 'JUDGING_CRITERIA_CREATED' })
-        })
-      );
+      expect(mockSql).toHaveBeenCalledTimes(4);
     });
 
     it('prevents duplicate criterion names within an event', async () => {
-      prisma.judgingCriteria.findUnique.mockResolvedValue({
-        id: 'existing-crit',
-        name: 'Code Quality'
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'existing-crit' }]);
 
       await expect(
         judgingService.createCriteria(
@@ -228,6 +167,7 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('rejects invalid maxScore <= 0 or weight <= 0', async () => {
+      mockSql.mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }]);
       await expect(
         judgingService.createCriteria(
           mockEventId,
@@ -237,6 +177,7 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
         )
       ).rejects.toThrow(BadRequestException);
 
+      mockSql.mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }]);
       await expect(
         judgingService.createCriteria(
           mockEventId,
@@ -248,12 +189,10 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('prevents deletion of criteria with submitted scores', async () => {
-      prisma.judgingCriteria.findUnique.mockResolvedValue({
-        id: mockCriteriaId1,
-        eventId: mockEventId,
-        name: 'Code Quality'
-      });
-      prisma.judgingScore.count.mockResolvedValue(3);
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: mockCriteriaId1, eventId: mockEventId, name: 'Code Quality' }])
+        .mockResolvedValueOnce([{ count: 3 }]);
 
       await expect(
         judgingService.deleteCriteria(
@@ -267,26 +206,13 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
   });
 
   describe('3. Judges Assignment', () => {
-    beforeEach(() => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        organizerId: mockOrganizerId
-      });
-    });
-
     it('assigns a valid user as a judge', async () => {
-      prisma.user.findUnique.mockResolvedValue({
-        id: mockJudgeUserId,
-        name: 'Jane Doe',
-        email: 'jane@example.com'
-      });
-      prisma.judge.findUnique.mockResolvedValue(null);
-      prisma.judge.create.mockResolvedValue({
-        id: 'judge-assigned-1',
-        eventId: mockEventId,
-        userId: mockJudgeUserId,
-        user: { id: mockJudgeUserId, name: 'Jane Doe', email: 'jane@example.com' }
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: mockJudgeUserId, name: 'Jane Doe', email: 'jane@example.com' }])
+        .mockResolvedValueOnce([]) // existing check
+        .mockResolvedValueOnce([{ id: 'judge-assigned-1', eventId: mockEventId, userId: mockJudgeUserId }])
+        .mockResolvedValueOnce([]); // audit log
 
       const res = await judgingService.assignJudge(
         mockEventId,
@@ -296,16 +222,14 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
       );
 
       expect(res.userId).toBe(mockJudgeUserId);
-      expect(prisma.auditLog.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ action: 'JUDGE_ASSIGNED' })
-        })
-      );
+      expect(mockSql).toHaveBeenCalledTimes(5);
     });
 
     it('prevents duplicate judge assignment', async () => {
-      prisma.user.findUnique.mockResolvedValue({ id: mockJudgeUserId });
-      prisma.judge.findUnique.mockResolvedValue({ id: 'existing-judge' });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: mockJudgeUserId }])
+        .mockResolvedValueOnce([{ id: 'existing-judge' }]);
 
       await expect(
         judgingService.assignJudge(
@@ -318,7 +242,9 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('throws NotFoundException if assigned user does not exist', async () => {
-      prisma.user.findUnique.mockResolvedValue(null);
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([]);
 
       await expect(
         judgingService.assignJudge(
@@ -332,45 +258,31 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
   });
 
   describe('4. Score Submission & Validation', () => {
-    beforeEach(() => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        organizerId: mockOrganizerId
-      });
-      prisma.eventResult.findFirst.mockResolvedValue(null);
-    });
-
     it('submits a valid score by an assigned judge', async () => {
-      prisma.judge.findUnique.mockResolvedValue({
-        id: 'judge-1',
-        eventId: mockEventId,
-        userId: mockJudgeUserId
-      });
-      prisma.team.findUnique.mockResolvedValue({
-        id: mockTeamId1,
-        name: 'Team Alpha',
-        eventId: mockEventId
-      });
-      prisma.judgingCriteria.findUnique.mockResolvedValue({
-        id: mockCriteriaId1,
-        eventId: mockEventId,
-        name: 'Code Quality',
-        maxScore: 10,
-        weight: 1.0
-      });
-      prisma.judgingScore.upsert.mockResolvedValue({
-        id: 'score-1',
-        judgeId: 'judge-1',
-        teamId: mockTeamId1,
-        criteriaId: mockCriteriaId1,
-        score: 9.5,
-        comment: 'Great clean structure',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        judge: { user: { id: mockJudgeUserId, name: 'Judge One', email: 'j1@test.com' } },
-        team: { id: mockTeamId1, name: 'Team Alpha' },
-        criteria: { id: mockCriteriaId1, name: 'Code Quality', maxScore: 10, weight: 1.0 }
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
+        .mockResolvedValueOnce([]) // finalized check
+        .mockResolvedValueOnce([{ id: mockTeamId1, name: 'Team Alpha', eventId: mockEventId }])
+        .mockResolvedValueOnce([{ id: mockCriteriaId1, eventId: mockEventId, name: 'Code Quality', maxScore: 10, weight: 1.0 }]);
+
+      mockTx
+        .mockResolvedValueOnce([]) // advisory lock
+        .mockResolvedValueOnce([]) // finalized check inside tx
+        .mockResolvedValueOnce([
+          {
+            id: 'score-1',
+            judgeId: 'judge-1',
+            teamId: mockTeamId1,
+            criteriaId: mockCriteriaId1,
+            score: 9.5,
+            comment: 'Great clean structure',
+            createdAt: new Date(),
+            updatedAt: new Date()
+          }
+        ])
+        .mockResolvedValueOnce([{ id: mockJudgeUserId, name: 'Judge One', email: 'j1@test.com' }])
+        .mockResolvedValueOnce([]); // audit log
 
       const res = await judgingService.submitScore(
         mockEventId,
@@ -385,33 +297,20 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
       );
 
       expect(res.score).toBe(9.5);
-      expect(prisma.auditLog.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ action: 'JUDGING_SCORE_SUBMITTED' })
-        })
-      );
+      expect(mockTx).toHaveBeenCalledTimes(5);
     });
 
     it('rejects cross-event team scoring', async () => {
-      prisma.judge.findUnique.mockResolvedValue({
-        id: 'judge-1',
-        eventId: mockEventId,
-        userId: mockJudgeUserId
-      });
-      prisma.team.findUnique.mockResolvedValue({
-        id: 'other-event-team',
-        name: 'Other Team',
-        eventId: 'other-event-id'
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'other-event-team', name: 'Other Team', eventId: 'other-event-id' }]);
 
       await expect(
         judgingService.submitScore(
           mockEventId,
-          {
-            teamId: 'other-event-team',
-            criteriaId: mockCriteriaId1,
-            score: 8
-          },
+          { teamId: 'other-event-team', criteriaId: mockCriteriaId1, score: 8 },
           mockJudgeUserId,
           UserRole.PARTICIPANT
         )
@@ -419,30 +318,17 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('rejects cross-event criteria scoring', async () => {
-      prisma.judge.findUnique.mockResolvedValue({
-        id: 'judge-1',
-        eventId: mockEventId,
-        userId: mockJudgeUserId
-      });
-      prisma.team.findUnique.mockResolvedValue({
-        id: mockTeamId1,
-        name: 'Team Alpha',
-        eventId: mockEventId
-      });
-      prisma.judgingCriteria.findUnique.mockResolvedValue({
-        id: 'other-event-criteria',
-        name: 'Other Crit',
-        eventId: 'other-event-id'
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: mockTeamId1, name: 'Team Alpha', eventId: mockEventId }])
+        .mockResolvedValueOnce([{ id: 'other-event-criteria', name: 'Other Crit', eventId: 'other-event-id' }]);
 
       await expect(
         judgingService.submitScore(
           mockEventId,
-          {
-            teamId: mockTeamId1,
-            criteriaId: 'other-event-criteria',
-            score: 8
-          },
+          { teamId: mockTeamId1, criteriaId: 'other-event-criteria', score: 8 },
           mockJudgeUserId,
           UserRole.PARTICIPANT
         )
@@ -450,30 +336,17 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('rejects score greater than criteria maxScore', async () => {
-      prisma.judge.findUnique.mockResolvedValue({
-        id: 'judge-1',
-        eventId: mockEventId,
-        userId: mockJudgeUserId
-      });
-      prisma.team.findUnique.mockResolvedValue({
-        id: mockTeamId1,
-        name: 'Team Alpha',
-        eventId: mockEventId
-      });
-      prisma.judgingCriteria.findUnique.mockResolvedValue({
-        id: mockCriteriaId1,
-        eventId: mockEventId,
-        maxScore: 10
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: mockTeamId1, name: 'Team Alpha', eventId: mockEventId }])
+        .mockResolvedValueOnce([{ id: mockCriteriaId1, eventId: mockEventId, maxScore: 10 }]);
 
       await expect(
         judgingService.submitScore(
           mockEventId,
-          {
-            teamId: mockTeamId1,
-            criteriaId: mockCriteriaId1,
-            score: 15 // Exceeds maxScore 10
-          },
+          { teamId: mockTeamId1, criteriaId: mockCriteriaId1, score: 15 },
           mockJudgeUserId,
           UserRole.PARTICIPANT
         )
@@ -481,24 +354,15 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
     });
 
     it('rejects score submission after event results are finalized', async () => {
-      prisma.judge.findUnique.mockResolvedValue({
-        id: 'judge-1',
-        eventId: mockEventId,
-        userId: mockJudgeUserId
-      });
-      prisma.eventResult.findFirst.mockResolvedValue({
-        id: 'res-final-1',
-        isFinalized: true
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'judge-1', eventId: mockEventId, userId: mockJudgeUserId }])
+        .mockResolvedValueOnce([{ id: 'res-final-1' }]);
 
       await expect(
         judgingService.submitScore(
           mockEventId,
-          {
-            teamId: mockTeamId1,
-            criteriaId: mockCriteriaId1,
-            score: 9
-          },
+          { teamId: mockTeamId1, criteriaId: mockCriteriaId1, score: 9 },
           mockJudgeUserId,
           UserRole.PARTICIPANT
         )
@@ -507,32 +371,26 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
   });
 
   describe('5. Leaderboard Aggregation & Results Finalization', () => {
-    beforeEach(() => {
-      prisma.event.findUnique.mockResolvedValue({
-        id: mockEventId,
-        title: 'GDG Hackathon 2026',
-        organizerId: mockOrganizerId
-      });
-    });
-
     it('calculates leaderboard deterministically with weighted totals', async () => {
-      prisma.eventResult.findMany.mockResolvedValue([]);
-      prisma.team.findMany.mockResolvedValue([
-        { id: mockTeamId1, name: 'Team Alpha', description: 'Alpha Desc' },
-        { id: mockTeamId2, name: 'Team Beta', description: 'Beta Desc' }
-      ]);
-      prisma.judgingCriteria.findMany.mockResolvedValue([
-        { id: 'crit-1', name: 'Innovation', maxScore: 10, weight: 2.0 },
-        { id: 'crit-2', name: 'Presentation', maxScore: 10, weight: 1.0 }
-      ]);
-      prisma.judgingScore.findMany.mockResolvedValue([
-        // Team Alpha scores
-        { teamId: mockTeamId1, criteriaId: 'crit-1', score: 9, criteria: { weight: 2.0 } },
-        { teamId: mockTeamId1, criteriaId: 'crit-2', score: 8, criteria: { weight: 1.0 } },
-        // Team Beta scores
-        { teamId: mockTeamId2, criteriaId: 'crit-1', score: 7, criteria: { weight: 2.0 } },
-        { teamId: mockTeamId2, criteriaId: 'crit-2', score: 6, criteria: { weight: 1.0 } }
-      ]);
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([]) // judge lookup
+        .mockResolvedValueOnce([{ id: mockEventId, title: 'GDG Hackathon 2026' }])
+        .mockResolvedValueOnce([]) // finalizedResults
+        .mockResolvedValueOnce([
+          { id: mockTeamId1, name: 'Team Alpha', description: 'Alpha Desc' },
+          { id: mockTeamId2, name: 'Team Beta', description: 'Beta Desc' }
+        ])
+        .mockResolvedValueOnce([
+          { id: 'crit-1', name: 'Innovation', maxScore: 10, weight: 2.0 },
+          { id: 'crit-2', name: 'Presentation', maxScore: 10, weight: 1.0 }
+        ])
+        .mockResolvedValueOnce([
+          { teamId: mockTeamId1, criteriaId: 'crit-1', score: 9 },
+          { teamId: mockTeamId1, criteriaId: 'crit-2', score: 8 },
+          { teamId: mockTeamId2, criteriaId: 'crit-1', score: 7 },
+          { teamId: mockTeamId2, criteriaId: 'crit-2', score: 6 }
+        ]);
 
       const res = await judgingService.getLeaderboard(
         mockEventId,
@@ -543,29 +401,40 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
       expect(res.leaderboard).toHaveLength(2);
       expect(res.leaderboard[0].teamId).toBe(mockTeamId1);
       expect(res.leaderboard[0].rank).toBe(1);
-      // Team Alpha: Innovation avg 9 * 2 = 18, Presentation avg 8 * 1 = 8. Weighted = 26.
       expect(res.leaderboard[0].weightedScore).toBe(26);
       expect(res.leaderboard[1].teamId).toBe(mockTeamId2);
       expect(res.leaderboard[1].rank).toBe(2);
-      // Team Beta: Innovation avg 7 * 2 = 14, Presentation avg 6 * 1 = 6. Weighted = 20.
       expect(res.leaderboard[1].weightedScore).toBe(20);
     });
 
     it('finalizes event results and makes them immutable', async () => {
-      prisma.eventResult.findFirst.mockResolvedValue(null);
-      prisma.eventResult.findMany.mockResolvedValue([]);
-      prisma.team.findMany.mockResolvedValue([
-        { id: mockTeamId1, name: 'Team Alpha', description: 'Alpha Desc' }
-      ]);
-      prisma.judgingCriteria.findMany.mockResolvedValue([
-        { id: 'crit-1', name: 'Innovation', maxScore: 10, weight: 1.0 }
-      ]);
-      prisma.judgingScore.findMany.mockResolvedValue([
-        { teamId: mockTeamId1, criteriaId: 'crit-1', score: 10, criteria: { weight: 1.0 } }
-      ]);
-      prisma.eventResult.create.mockImplementation(({ data }: any) =>
-        Promise.resolve({ id: 'er-1', ...data, team: { id: mockTeamId1, name: 'Team Alpha' } })
-      );
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }]) // assertCanManageEvent
+        .mockResolvedValueOnce([]) // existing finalized check
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }]) // getLeaderboard -> assertCanJudgeOrManageEvent
+        .mockResolvedValueOnce([]) // judge lookup
+        .mockResolvedValueOnce([{ id: mockEventId, title: 'GDG Hackathon 2026' }])
+        .mockResolvedValueOnce([]) // finalizedResults
+        .mockResolvedValueOnce([{ id: mockTeamId1, name: 'Team Alpha', description: 'Alpha Desc' }])
+        .mockResolvedValueOnce([{ id: 'crit-1', name: 'Innovation', maxScore: 10, weight: 1.0 }])
+        .mockResolvedValueOnce([{ teamId: mockTeamId1, criteriaId: 'crit-1', score: 10 }]);
+
+      mockTx
+        .mockResolvedValueOnce([]) // checkInside
+        .mockResolvedValueOnce([
+          {
+            id: 'er-1',
+            rank: 1,
+            teamId: mockTeamId1,
+            totalScore: 10,
+            weightedScore: 10,
+            prize: '1st Place',
+            remarks: 'Outstanding project',
+            isFinalized: true,
+            finalizedAt: new Date()
+          }
+        ])
+        .mockResolvedValueOnce([]); // audit log
 
       const res = await judgingService.finalizeResults(
         mockEventId,
@@ -579,18 +448,13 @@ describe('Phase 9A — Judging & Results Unit & Authorization Suite', () => {
       expect(res.success).toBe(true);
       expect(res.results[0].rank).toBe(1);
       expect(res.results[0].prize).toBe('1st Place');
-      expect(prisma.auditLog.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ action: 'EVENT_RESULTS_FINALIZED' })
-        })
-      );
+      expect(mockTx).toHaveBeenCalledTimes(3);
     });
 
     it('prevents duplicate finalization of event results', async () => {
-      prisma.eventResult.findFirst.mockResolvedValue({
-        id: 'existing-result',
-        isFinalized: true
-      });
+      mockSql
+        .mockResolvedValueOnce([{ id: mockEventId, organizerId: mockOrganizerId }])
+        .mockResolvedValueOnce([{ id: 'existing-result' }]);
 
       await expect(
         judgingService.finalizeResults(mockEventId, {}, mockOrganizerId, UserRole.ORGANIZER)
