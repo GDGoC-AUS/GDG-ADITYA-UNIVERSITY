@@ -20,7 +20,8 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/login`, {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const response = await fetch(`${apiUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
@@ -69,8 +70,8 @@ export default function LoginPage() {
             </h1>
 
             <p className="mt-6 max-w-lg text-base leading-7 text-gray-400 sm:text-lg">
-              Your hub for developer events, hackathons, workshops and the people building
-              the next thing at Aditya University.
+              Your hub for developer events, hackathons, workshops and the people building the next
+              thing at Aditya University.
             </p>
 
             <div className="mt-6 sm:mt-8">
@@ -113,16 +114,11 @@ export default function LoginPage() {
                 )}
 
                 <div>
-                  <label
-                    htmlFor="email"
-                    className="mb-2 block text-sm font-medium text-gray-300"
-                  >
+                  <label htmlFor="email" className="mb-2 block text-sm font-medium text-gray-300">
                     Email address
                   </label>
                   <div className="relative">
-                    <Mail
-                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
-                    />
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                     <input
                       id="email"
                       name="email"
@@ -145,9 +141,7 @@ export default function LoginPage() {
                     Password
                   </label>
                   <div className="relative">
-                    <LockKeyhole
-                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
-                    />
+                    <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                     <input
                       id="password"
                       name="password"
