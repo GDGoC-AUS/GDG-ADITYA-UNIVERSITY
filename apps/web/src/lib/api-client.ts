@@ -1,8 +1,7 @@
 import { HealthResponse, VersionResponse } from '@gdg/types';
+import { getApiBaseUrl } from './api-url';
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== 'undefined' ? 'http://localhost:3001' : 'http://localhost:3001');
+const API_BASE_URL = getApiBaseUrl();
 
 export async function fetchHealth(): Promise<{
   data: HealthResponse | null;
@@ -11,7 +10,7 @@ export async function fetchHealth(): Promise<{
 }> {
   const startTime = Date.now();
   try {
-    const res = await fetch(`${API_BASE_URL}/api/health`, {
+    const res = await fetch(`${API_BASE_URL}/api/v1/health`, {
       cache: 'no-store',
       headers: {
         Accept: 'application/json'
@@ -45,7 +44,7 @@ export async function fetchVersion(): Promise<{
   error: string | null;
 }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/version`, {
+    const res = await fetch(`${API_BASE_URL}/api/v1/version`, {
       cache: 'no-store',
       headers: {
         Accept: 'application/json'

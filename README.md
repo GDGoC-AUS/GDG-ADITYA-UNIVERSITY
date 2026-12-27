@@ -6,9 +6,10 @@ Official community and event management platform for **Google Developer Groups o
 
 - **Frontend:** Next.js 15 (App Router), TypeScript, Tailwind CSS v4, shadcn/ui patterns, Motion, Lucide icons
 - **Backend:** NestJS 11 (modular monolith), TypeScript, versioned REST API (`/api/v1`), Swagger (`/api/v1/docs`)
-- **Database:** PostgreSQL 16 + Prisma ORM + versioned SQL migrations
+- **Database:** Supabase PostgreSQL accessed by the NestJS API through Postgres.js
+- **Object storage:** Supabase Storage, with an optional Supabase S3-compatible provider
 - **Email:** Resend (with persistent `EmailDeliveryLog` status tracking and safe retry — no Redis required)
-- **Containers:** Docker Compose (`postgres`, `api`, `web`)
+- **Containers:** Docker Compose for the API and web app; local PostgreSQL is optional
 
 > **Free platform:** Payments, Cashfree, subscriptions, and Redis/BullMQ were intentionally removed to keep the architecture simple, reliable, and zero-fee for students.
 
@@ -55,24 +56,21 @@ Unified PostgreSQL authentication with **scrypt password hashing**, **SHA-256 ha
 cp .env.example .env
 ```
 
-Review and customize `DATABASE_URL`, `DIRECT_URL`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, and optional `RESEND_API_KEY` / `EMAIL_FROM`.
+Review `.env.example`. `DATABASE_URL` must point to a database with the application schema; `DIRECT_URL` is only for one-off administrative operations. Storage, email, and production configuration are documented in [`DEPLOYMENT_READINESS.md`](./DEPLOYMENT_READINESS.md).
 
 ### 2. Start PostgreSQL (Docker)
 
 ```bash
-docker compose up -d postgres
+docker compose --profile local-db up -d postgres
 ```
 
-### 3. Install, Migrate & Seed
+The local PostgreSQL container starts empty. The SQL files under `supabase/migrations/` are additive updates, not a clean-database bootstrap. Use a prepared development database; review and apply schema SQL deliberately rather than running Prisma migrations.
+
+### 3. Install dependencies
 
 ```bash
 pnpm install
-pnpm db:generate
-pnpm exec prisma migrate deploy --schema=./prisma/schema.prisma
-SEED_SAMPLE_CONTENT=true pnpm db:seed
 ```
-
-See [`prisma/MIGRATION_STRATEGY.md`](./prisma/MIGRATION_STRATEGY.md) for safe non-destructive upgrades of existing Supabase databases.
 
 ### 4. Run Dev Servers
 
@@ -83,7 +81,7 @@ pnpm dev
 - Frontend: `http://localhost:3000`
 - Admin Dashboard: `http://localhost:3000/admin/login`
 - Backend API: `http://localhost:3001/api/v1`
-- Swagger Docs: `http://localhost:3001/api/v1/docs`
+- Swagger Docs (development only when enabled): `http://localhost:3001/api/v1/docs`
 
 ### Full Stack via Docker Compose
 
@@ -107,8 +105,8 @@ pnpm --filter @gdg/web build
 
 ## Production Deployment Notes
 
-1. Deploy PostgreSQL 16+ with automated backups and run `prisma migrate deploy`.
-2. Deploy `apps/api` and `apps/web` behind a **same-origin reverse proxy** (or set `API_URL` on Next.js to proxy `/api/v1/*`) so `HttpOnly` `gdg_session` cookies work cleanly with `COOKIE_SECURE=true`.
-3. Configure `RESEND_API_KEY`, `EMAIL_FROM`, and `ADMIN_CONTACT_EMAIL` for live confirmation, cancellation, reminder, and contact notifications.
-4. Set `NODE_ENV=production` and leave `ENABLE_SWAGGER=false` unless explicitly needed.
-5. Replace the clearly labeled placeholder SVG files in `/admin/settings` (`collage_photos`) with authorized Aditya University GDG community photographs.
+1. Configure the API, web, Supabase Storage, Resend, and exact production origin as described in [`DEPLOYMENT_READINESS.md`](./DEPLOYMENT_READINESS.md).
+2. The Next.js server uses server-only `API_URL` to proxy browser API requests same-origin. Do not set `NEXT_PUBLIC_API_URL`.
+3. Configure `COOKIE_SECURE=true`, database TLS, and `ENABLE_SWAGGER=false`; production config validation checks cookie security, CORS origin, and Swagger.
+4. Review the additive Supabase SQL migrations before applying. The public-role permission migration is not automatically executed.
+5. Follow [`docs/OPERATIONS_AND_RECOVERY.md`](./docs/OPERATIONS_AND_RECOVERY.md) for manual database backups and isolated restore drills. No automated backup job is configured here.

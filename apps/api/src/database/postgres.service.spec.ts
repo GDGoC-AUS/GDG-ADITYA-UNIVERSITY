@@ -186,6 +186,9 @@ describe('Environment database config validation', () => {
       NODE_ENV: 'production',
       DATABASE_URL:
         'postgresql://user:pass@db.tduospgqbxmfaulpxeot.supabase.co:5432/postgres?sslmode=require',
+      COOKIE_SECURE: 'true',
+      CORS_ORIGINS: 'https://gdg.example',
+      NEXT_PUBLIC_SITE_URL: 'https://gdg.example',
       DB_POOL_MAX: 10,
       DB_IDLE_TIMEOUT_SECONDS: 20,
       DB_CONNECT_TIMEOUT_SECONDS: 10
