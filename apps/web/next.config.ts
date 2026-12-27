@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { resolveInternalApiUrl } from './src/lib/api-url';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -28,7 +29,7 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const apiUrl = process.env.API_URL || 'http://localhost:3001';
+    const apiUrl = resolveInternalApiUrl();
     return [
       {
         source: '/api/v1/:path*',

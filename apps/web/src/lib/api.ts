@@ -1,4 +1,6 @@
-const API_URL = typeof window === 'undefined' ? process.env.API_URL || 'http://localhost:3001' : '';
+import { getApiBaseUrl } from './api-url';
+
+const API_URL = getApiBaseUrl();
 
 export type ApiEvent = {
   id: string;
