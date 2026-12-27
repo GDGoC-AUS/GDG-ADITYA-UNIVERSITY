@@ -78,10 +78,6 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  NEXT_PUBLIC_SUPABASE_URL?: string;
-
-  @IsString()
-  @IsOptional()
   SUPABASE_SERVICE_ROLE_KEY?: string;
 
   @IsString()
@@ -198,6 +194,41 @@ export function validate(config: Record<string, unknown>) {
     }
   } else if (validatedConfig.NODE_ENV === Environment.Production) {
     throw new Error('Environment validation failed: DATABASE_URL is required in production.');
+  }
+
+  if (validatedConfig.NODE_ENV === Environment.Production) {
+    if (validatedConfig.COOKIE_SECURE !== 'true') {
+      throw new Error(
+        'Environment validation failed: COOKIE_SECURE=true is required in production.'
+      );
+    }
+
+    if (validatedConfig.ENABLE_SWAGGER === 'true') {
+      throw new Error('Environment validation failed: Swagger must be disabled in production.');
+    }
+
+    const origins = validatedConfig.CORS_ORIGINS.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+    let siteUrl: URL;
+    try {
+      siteUrl = new URL(validatedConfig.NEXT_PUBLIC_SITE_URL || '');
+    } catch {
+      throw new Error(
+        'Environment validation failed: NEXT_PUBLIC_SITE_URL must be the production HTTPS origin.'
+      );
+    }
+
+    if (
+      siteUrl.protocol !== 'https:' ||
+      siteUrl.origin !== validatedConfig.NEXT_PUBLIC_SITE_URL ||
+      origins.length !== 1 ||
+      origins[0] !== siteUrl.origin
+    ) {
+      throw new Error(
+        'Environment validation failed: production CORS_ORIGINS must contain only the exact HTTPS NEXT_PUBLIC_SITE_URL origin.'
+      );
+    }
   }
 
   return validatedConfig;

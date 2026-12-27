@@ -1,8 +1,7 @@
 import { HealthResponse, VersionResponse } from '@gdg/types';
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== 'undefined' ? 'http://localhost:3001' : 'http://localhost:3001');
+  typeof window === 'undefined' ? process.env.API_URL || 'http://localhost:3001' : '';
 
 export async function fetchHealth(): Promise<{
   data: HealthResponse | null;

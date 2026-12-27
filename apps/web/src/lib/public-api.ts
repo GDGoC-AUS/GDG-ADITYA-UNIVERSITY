@@ -1,7 +1,6 @@
 import type { IArticle, IChapterMember, ICollagePhoto, IProject } from '@gdg/types';
 
-export const INTERNAL_API_BASE =
-  process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+export const INTERNAL_API_BASE = process.env.API_URL || 'http://localhost:3001';
 
 export const DEFAULT_COLLAGE_PHOTOS: ICollagePhoto[] = [
   {
