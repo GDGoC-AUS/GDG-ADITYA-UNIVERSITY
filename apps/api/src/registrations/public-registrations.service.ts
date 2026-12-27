@@ -83,14 +83,29 @@ export class PublicRegistrationsService {
           archived_at: Date | null;
         }>
       >`
-        SELECT id, title, slug, status, capacity, waitlist_enabled,
+        SELECT id, title, slug, mode, status, capacity, waitlist_enabled,
                registration_open_at, registration_close_at, start_date, venue_text, archived_at
         FROM events
         WHERE id = ${dto.eventId}
         FOR UPDATE
       `;
 
-      const event = lockedRows[0];
+      const event = lockedRows[0] as
+        | {
+            id: string;
+            title: string;
+            slug: string;
+            mode?: string | null;
+            status: EventStatus;
+            capacity: number | null;
+            waitlist_enabled: boolean;
+            registration_open_at: Date | null;
+            registration_close_at: Date | null;
+            start_date: Date | null;
+            venue_text: string | null;
+            archived_at: Date | null;
+          }
+        | undefined;
       if (!event || event.archived_at) {
         throw new NotFoundException('Event not found');
       }
@@ -194,47 +209,50 @@ export class PublicRegistrationsService {
           created_at AS "createdAt"
       `;
 
+      const siteUrl = this.configService.get<string>('siteUrl', 'http://localhost:3000');
+      const cancellationUrl = `${siteUrl}/events/${event.slug}?cancel=${encodeURIComponent(
+        created.registrationNumber || ''
+      )}&token=${encodeURIComponent(rawCancelToken)}`;
+
+      if (typeof this.emailService.enqueue === 'function') {
+        await this.emailService.enqueue(
+          this.emailService.buildRegistrationEmailOptions({
+            to: dto.email.trim(),
+            name: dto.fullName.trim(),
+            eventTitle: event.title,
+            registrationNumber: created.registrationNumber || '',
+            status: created.status,
+            eventDate: event.start_date,
+            venue: event.venue_text || undefined,
+            eventMode: event.mode || undefined,
+            eventSlug: event.slug,
+            cancellationUrl,
+            registrationId: created.id
+          }),
+          tx
+        );
+
+        await this.emailService.enqueue(
+          this.emailService.buildAdminRegistrationOptions({
+            eventTitle: event.title,
+            attendeeName: dto.fullName.trim(),
+            attendeeEmail: dto.email.trim(),
+            registrationNumber: created.registrationNumber || '',
+            status: created.status,
+            department: dto.department.trim(),
+            academicYear: dto.academicYear.trim(),
+            registrationId: created.id
+          }),
+          tx
+        );
+      }
+
       return { registration: created, event };
     });
 
-    const siteUrl = this.configService.get<string>('siteUrl', 'http://localhost:3000');
-    const cancellationUrl = `${siteUrl}/events/${committed.event.slug}?cancel=${encodeURIComponent(
-      committed.registration.registrationNumber || ''
-    )}&token=${encodeURIComponent(rawCancelToken)}`;
-
-    void this.emailService
-      .sendRegistrationConfirmation(
-        dto.email.trim(),
-        dto.fullName.trim(),
-        committed.event.title,
-        committed.registration.registrationNumber || '',
-        {
-          status: committed.registration.status,
-          eventDate: committed.event.start_date
-            ? new Date(committed.event.start_date).toLocaleString('en-IN', {
-                dateStyle: 'medium',
-                timeStyle: 'short'
-              })
-            : undefined,
-          venue: committed.event.venue_text || undefined,
-          cancellationUrl,
-          registrationId: committed.registration.id
-        }
-      )
-      .catch((err) => {
-        this.logger.warn(`Confirmation email dispatch failed (saved safely): ${String(err)}`);
-      });
-
-    void this.emailService
-      .sendAdminRegistrationNotification(
-        committed.event.title,
-        dto.fullName.trim(),
-        dto.email.trim(),
-        committed.registration.registrationNumber || '',
-        committed.registration.status,
-        committed.registration.id
-      )
-      .catch(() => {});
+    if (typeof this.emailService.triggerOutboxFlush === 'function') {
+      this.emailService.triggerOutboxFlush();
+    }
 
     return {
       id: committed.registration.id,
@@ -255,22 +273,39 @@ export class PublicRegistrationsService {
     const tokenHash = hashOpaqueToken(dto.token);
     const regNum = dto.registrationNumber.trim().toUpperCase();
 
-    return this.db.withTransaction(async (tx) => {
+    const result = await this.db.withTransaction(async (tx) => {
       const rows = await tx<
         Array<{
           id: string;
           eventId: string;
           registrationNumber: string;
           status: string;
+          attendeeName: string | null;
+          attendeeEmail: string | null;
           eventTitle: string;
+          eventSlug: string | null;
+          eventMode: string | null;
+          eventStartDate: Date | null;
+          eventVenueText: string | null;
           eventStatus: string;
         }>
       >`
         SELECT
-          r.id, r.event_id AS "eventId", r.registration_number AS "registrationNumber", r.status,
-          e.title AS "eventTitle", e.status AS "eventStatus"
+          r.id,
+          r.event_id AS "eventId",
+          r.registration_number AS "registrationNumber",
+          r.status,
+          COALESCE(r.full_name, u.name, 'Attendee') AS "attendeeName",
+          COALESCE(r.email, u.email) AS "attendeeEmail",
+          e.title AS "eventTitle",
+          e.slug AS "eventSlug",
+          e.mode AS "eventMode",
+          e.start_date AS "eventStartDate",
+          e.venue_text AS "eventVenueText",
+          e.status AS "eventStatus"
         FROM registrations r
         JOIN events e ON e.id = r.event_id
+        LEFT JOIN users u ON u.id = r.user_id
         WHERE r.registration_number = ${regNum}
           AND r.cancellation_token_hash = ${tokenHash}
         LIMIT 1
@@ -295,14 +330,33 @@ export class PublicRegistrationsService {
         WHERE id = ${reg.id}
       `;
 
-      let promotedId: string | undefined;
+      let promoted: {
+        id: string;
+        registrationNumber: string | null;
+        name: string;
+        email: string | null;
+      } | null = null;
       if (wasConfirmed) {
-        const nextWaitlisted = await tx<Array<{ id: string }>>`
-          SELECT id FROM registrations
-          WHERE event_id = ${reg.eventId} AND status::text = ${RegistrationStatus.WAITLISTED}
-          ORDER BY created_at ASC
+        const nextWaitlisted = await tx<
+          Array<{
+            id: string;
+            registrationNumber: string | null;
+            name: string | null;
+            email: string | null;
+          }>
+        >`
+          SELECT
+            r.id,
+            r.registration_number AS "registrationNumber",
+            COALESCE(r.full_name, u.name, 'Attendee') AS name,
+            COALESCE(r.email, u.email) AS email
+          FROM registrations r
+          LEFT JOIN users u ON u.id = r.user_id
+          WHERE r.event_id = ${reg.eventId}
+            AND r.status::text = ${RegistrationStatus.WAITLISTED}
+          ORDER BY r.created_at ASC
           LIMIT 1
-          FOR UPDATE
+          FOR UPDATE OF r
         `;
         if (nextWaitlisted[0]) {
           await tx`
@@ -310,7 +364,57 @@ export class PublicRegistrationsService {
             SET status = ${RegistrationStatus.CONFIRMED}, confirmed_at = NOW(), updated_at = NOW()
             WHERE id = ${nextWaitlisted[0].id}
           `;
-          promotedId = nextWaitlisted[0].id;
+          promoted = {
+            id: nextWaitlisted[0].id,
+            registrationNumber: nextWaitlisted[0].registrationNumber,
+            name: nextWaitlisted[0].name || 'Attendee',
+            email: nextWaitlisted[0].email
+          };
+        }
+      }
+
+      if (typeof this.emailService.enqueue === 'function') {
+        if (reg.attendeeEmail) {
+          await this.emailService.enqueue(
+            this.emailService.buildCancellationConfirmationOptions({
+              to: reg.attendeeEmail,
+              name: reg.attendeeName || 'Attendee',
+              eventTitle: reg.eventTitle,
+              registrationNumber: reg.registrationNumber,
+              eventSlug: reg.eventSlug,
+              registrationId: reg.id
+            }),
+            tx
+          );
+          await this.emailService.enqueue(
+            this.emailService.buildAdminCancellationOptions({
+              eventTitle: reg.eventTitle,
+              attendeeName: reg.attendeeName || 'Attendee',
+              attendeeEmail: reg.attendeeEmail,
+              registrationNumber: reg.registrationNumber,
+              promotedWaitlisted: Boolean(promoted),
+              cancelledBy: 'Attendee (self-service)',
+              registrationId: reg.id
+            }),
+            tx
+          );
+        }
+
+        if (promoted?.email) {
+          await this.emailService.enqueue(
+            this.emailService.buildWaitlistPromotionOptions({
+              to: promoted.email,
+              name: promoted.name,
+              eventTitle: reg.eventTitle,
+              registrationNumber: promoted.registrationNumber || '',
+              eventDate: reg.eventStartDate,
+              venue: reg.eventVenueText,
+              eventMode: reg.eventMode,
+              eventSlug: reg.eventSlug,
+              registrationId: promoted.id
+            }),
+            tx
+          );
         }
       }
 
@@ -318,9 +422,15 @@ export class PublicRegistrationsService {
         success: true,
         registrationNumber: reg.registrationNumber,
         eventTitle: reg.eventTitle,
-        promotedWaitlisted: Boolean(promotedId)
+        promotedWaitlisted: Boolean(promoted)
       };
     });
+
+    if (typeof this.emailService.triggerOutboxFlush === 'function') {
+      this.emailService.triggerOutboxFlush();
+    }
+
+    return result;
   }
 
   async findAllAdmin(params: {

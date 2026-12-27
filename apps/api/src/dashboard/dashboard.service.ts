@@ -129,20 +129,67 @@ export class DashboardService {
     };
   }
 
-  getEmailLogs() {
-    return this.db.sql`
+  async getEmailLogs(filters?: { status?: string; template?: string; limit?: number }) {
+    const status = filters?.status || null;
+    const template = filters?.template || null;
+    const limit = Math.min(Math.max(filters?.limit || 50, 1), 200);
+
+    const rows = await this.db.sql<Record<string, unknown>[]>`
       SELECT
-        id, recipient, subject, template, payload, status, attempts,
+        id,
+        recipient,
+        subject,
+        template,
+        payload,
+        status,
+        delivery_status AS "deliveryStatus",
+        provider_message_id AS "providerMessageId",
+        error_kind AS "errorKind",
+        attempts,
+        max_attempts AS "maxAttempts",
         last_error AS "lastError",
+        next_attempt_at AS "nextAttemptAt",
+        last_attempt_at AS "lastAttemptAt",
         sent_at AS "sentAt",
+        delivered_at AS "deliveredAt",
+        delayed_at AS "delayedAt",
+        bounced_at AS "bouncedAt",
+        complained_at AS "complainedAt",
+        failed_at AS "failedAt",
+        dead_lettered_at AS "deadLetteredAt",
         related_entity_type AS "relatedEntityType",
         related_entity_id AS "relatedEntityId",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
       FROM email_delivery_logs
+      WHERE (${status}::text IS NULL OR status::text = ${status})
+        AND (${template}::text IS NULL OR template = ${template})
       ORDER BY created_at DESC
-      LIMIT 50
+      LIMIT ${limit}
     `;
+
+    // Strip any legacy sensitive keys (tokens, OTP text, cancellation links) from admin responses
+    return rows.map((row) => {
+      const rawPayload =
+        row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
+          ? (row.payload as Record<string, unknown>)
+          : {};
+      const redactedKeys = new Set([
+        'text',
+        'html',
+        'code',
+        'otp',
+        'token',
+        'resetUrl',
+        'verificationUrl',
+        'cancellationUrl'
+      ]);
+      const safePayload: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(rawPayload)) {
+        if (!redactedKeys.has(k)) safePayload[k] = v;
+      }
+      return { ...row, payload: safePayload };
+    });
   }
 
   retryFailedEmails() {
@@ -194,19 +241,49 @@ export class DashboardService {
       `,
       this.db.sql<
         Array<{
+          queued: number;
+          processing: number;
           sent: number;
+          delivered: number;
+          delayed: number;
           failed: number;
+          bounced: number;
+          complained: number;
           pending: number;
+          pendingRetries: number;
           retryable: number;
+          deadLetter: number;
           lastSentAt: Date | null;
+          lastDeliveredAt: Date | null;
+          webhookEvents24h: number;
         }>
       >`
         SELECT
-          COUNT(*) FILTER (WHERE status::text = 'SENT')::int AS sent,
+          COUNT(*) FILTER (WHERE status::text = 'QUEUED')::int AS queued,
+          COUNT(*) FILTER (WHERE status::text = 'PROCESSING')::int AS processing,
+          COUNT(*) FILTER (WHERE status::text IN ('SENT', 'DELIVERED'))::int AS sent,
+          COUNT(*) FILTER (WHERE status::text = 'DELIVERED' OR delivery_status = 'delivered')::int AS delivered,
+          COUNT(*) FILTER (WHERE status::text = 'DELAYED' OR delivery_status = 'delayed')::int AS delayed,
           COUNT(*) FILTER (WHERE status::text = 'FAILED')::int AS failed,
-          COUNT(*) FILTER (WHERE status::text = 'PENDING')::int AS pending,
-          COUNT(*) FILTER (WHERE status::text IN ('FAILED', 'PENDING') AND attempts < 3)::int AS retryable,
-          MAX(sent_at) AS "lastSentAt"
+          COUNT(*) FILTER (WHERE status::text = 'BOUNCED' OR delivery_status = 'bounced')::int AS bounced,
+          COUNT(*) FILTER (WHERE status::text = 'COMPLAINED' OR delivery_status = 'complained')::int AS complained,
+          COUNT(*) FILTER (WHERE status::text IN ('PENDING', 'QUEUED'))::int AS pending,
+          COUNT(*) FILTER (
+            WHERE status::text IN ('FAILED', 'DELAYED')
+              AND attempts < COALESCE(max_attempts, 5)
+              AND COALESCE(error_kind, '') <> 'PERMANENT'
+              AND COALESCE(delivery_status, '') NOT IN ('bounced', 'complained')
+          )::int AS "pendingRetries",
+          COUNT(*) FILTER (
+            WHERE status::text IN ('FAILED', 'PENDING', 'QUEUED', 'DELAYED')
+              AND attempts < COALESCE(max_attempts, 5)
+              AND COALESCE(error_kind, '') <> 'PERMANENT'
+              AND COALESCE(delivery_status, '') NOT IN ('bounced', 'complained')
+          )::int AS retryable,
+          COUNT(*) FILTER (WHERE status::text = 'DEAD_LETTER')::int AS "deadLetter",
+          MAX(sent_at) AS "lastSentAt",
+          MAX(delivered_at) AS "lastDeliveredAt",
+          (SELECT COUNT(*)::int FROM email_webhook_events WHERE received_at > NOW() - INTERVAL '24 hours') AS "webhookEvents24h"
         FROM email_delivery_logs
       `,
       this.db.sql<Array<{ failedLogins24h: number; activeSessions: number }>>`
@@ -229,18 +306,32 @@ export class DashboardService {
     const emailProvider = this.emailService.getProviderSummary();
     const storageStatus = this.storageService.getStatus();
     const emailStats = emailStatsRows[0] ?? {
+      queued: 0,
+      processing: 0,
       sent: 0,
+      delivered: 0,
+      delayed: 0,
       failed: 0,
+      bounced: 0,
+      complained: 0,
       pending: 0,
+      pendingRetries: 0,
       retryable: 0,
-      lastSentAt: null
+      deadLetter: 0,
+      lastSentAt: null,
+      lastDeliveredAt: null,
+      webhookEvents24h: 0
     };
     const backupRow = backupRows[0];
 
     const emailStatus: 'healthy' | 'warning' | 'failed' | 'not_configured' =
       !emailProvider.configured
         ? 'not_configured'
-        : emailProvider.isTestSender || emailStats.failed > 0
+        : emailProvider.isTestSender ||
+            emailStats.failed > 0 ||
+            emailStats.deadLetter > 0 ||
+            emailStats.bounced > 0 ||
+            emailStats.complained > 0
           ? 'warning'
           : 'healthy';
 

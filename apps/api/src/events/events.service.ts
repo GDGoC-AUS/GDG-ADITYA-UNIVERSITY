@@ -2,13 +2,17 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
-  ForbiddenException
+  ForbiddenException,
+  Optional
 } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { PostgresService } from '../database/postgres.service';
 import { CreateEventDto, CreateEventLinkDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
-import { EventMode, EventStatus, UserRole } from '@gdg/types';
+import { EventMode, EventStatus, RegistrationStatus, UserRole } from '@gdg/types';
 import { StorageService } from '../storage/storage.service';
+import { EmailService } from '../auth/email.service';
+import { renderSecurityNotificationEmail } from '../auth/email-templates';
 
 const EVENT_COLS = `
   e.id, e.title, e.slug, e.description,
@@ -39,7 +43,27 @@ const EVENT_COLS = `
 
 @Injectable()
 export class EventsService {
-  constructor(private readonly db: PostgresService) {}
+  constructor(
+    private readonly db: PostgresService,
+    @Optional() private readonly emailService?: EmailService
+  ) {}
+
+  private formatChangeDate(value: Date | string | null | undefined): string | undefined {
+    if (!value) return undefined;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return undefined;
+    return d.toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Kolkata'
+    });
+  }
+
+  private normalizeIso(value: Date | string | null | undefined): string {
+    if (!value) return '';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+  }
 
   private generateSlug(title: string): string {
     return title
@@ -182,9 +206,27 @@ export class EventsService {
 
   async update(id: string, dto: UpdateEventDto, userId: string, userRole: UserRole): Promise<any> {
     const existingRows = await this.db.sql<
-      Array<{ id: string; organizerId: string; status: string }>
+      Array<{
+        id: string;
+        title: string;
+        slug: string;
+        organizerId: string;
+        status: EventStatus;
+        mode: string | null;
+        startDate: Date | null;
+        endDate: Date | null;
+        venueText: string | null;
+        venueId: string | null;
+        archivedAt: Date | null;
+      }>
     >`
-      SELECT id, organizer_id AS "organizerId", status FROM events WHERE id = ${id} LIMIT 1
+      SELECT
+        id, title, slug, organizer_id AS "organizerId", status, mode,
+        start_date AS "startDate", end_date AS "endDate",
+        venue_text AS "venueText", venue_id AS "venueId", archived_at AS "archivedAt"
+      FROM events
+      WHERE id = ${id}
+      LIMIT 1
     `;
     const existing = existingRows[0];
     if (!existing) throw new NotFoundException('Event not found');
@@ -210,34 +252,164 @@ export class EventsService {
       if (baseSlug) slug = await this.ensureUniqueSlug(baseSlug, id);
     }
 
-    const [updated] = await this.db.sql<Record<string, unknown>[]>`
-      UPDATE events
-      SET
-        title = ${dto.title ?? this.db.sql`title`},
-        slug = ${slug ?? this.db.sql`slug`},
-        short_description = ${dto.shortDescription !== undefined ? dto.shortDescription : this.db.sql`short_description`},
-        description = ${dto.description !== undefined ? dto.description : this.db.sql`description`},
-        event_type = ${dto.eventType ?? this.db.sql`event_type`},
-        mode = ${dto.mode ?? this.db.sql`mode`},
-        start_date = ${dto.startDate !== undefined ? dto.startDate : this.db.sql`start_date`},
-        end_date = ${dto.endDate !== undefined ? dto.endDate : this.db.sql`end_date`},
-        venue_text = ${dto.venueText !== undefined ? dto.venueText?.trim() || null : this.db.sql`venue_text`},
-        category_id = ${dto.categoryId !== undefined ? dto.categoryId || null : this.db.sql`category_id`},
-        waitlist_enabled = ${dto.waitlistEnabled !== undefined ? dto.waitlistEnabled : this.db.sql`waitlist_enabled`},
-        registration_open_at = ${dto.registrationOpenAt !== undefined ? dto.registrationOpenAt : this.db.sql`registration_open_at`},
-        registration_close_at = ${dto.registrationCloseAt !== undefined ? dto.registrationCloseAt : this.db.sql`registration_close_at`},
-        capacity = ${dto.capacity !== undefined ? dto.capacity : this.db.sql`capacity`},
-        capacity_type = ${dto.capacityType ?? this.db.sql`capacity_type`},
-        is_featured = ${dto.isFeatured !== undefined ? dto.isFeatured : this.db.sql`is_featured`},
-        cover_image = ${dto.coverImage !== undefined ? dto.coverImage?.trim() || null : this.db.sql`cover_image`},
-        banner_image = ${dto.bannerImage !== undefined ? dto.bannerImage?.trim() || null : this.db.sql`banner_image`},
-        min_team_size = ${dto.minTeamSize !== undefined ? dto.minTeamSize : this.db.sql`min_team_size`},
-        max_team_size = ${dto.maxTeamSize !== undefined ? dto.maxTeamSize : this.db.sql`max_team_size`},
-        venue_id = ${dto.venueId !== undefined ? dto.venueId : this.db.sql`venue_id`},
-        updated_at = NOW()
-      WHERE id = ${id}
-      RETURNING ${this.db.sql.unsafe(EVENT_COLS.replaceAll('e.', ''))}
-    `;
+    const updated = await this.db.withTransaction(async (tx) => {
+      const [row] = await tx<Record<string, unknown>[]>`
+        UPDATE events
+        SET
+          title = ${dto.title ?? tx`title`},
+          slug = ${slug ?? tx`slug`},
+          short_description = ${dto.shortDescription !== undefined ? dto.shortDescription : tx`short_description`},
+          description = ${dto.description !== undefined ? dto.description : tx`description`},
+          event_type = ${dto.eventType ?? tx`event_type`},
+          mode = ${dto.mode ?? tx`mode`},
+          start_date = ${dto.startDate !== undefined ? dto.startDate : tx`start_date`},
+          end_date = ${dto.endDate !== undefined ? dto.endDate : tx`end_date`},
+          venue_text = ${dto.venueText !== undefined ? dto.venueText?.trim() || null : tx`venue_text`},
+          category_id = ${dto.categoryId !== undefined ? dto.categoryId || null : tx`category_id`},
+          waitlist_enabled = ${dto.waitlistEnabled !== undefined ? dto.waitlistEnabled : tx`waitlist_enabled`},
+          registration_open_at = ${dto.registrationOpenAt !== undefined ? dto.registrationOpenAt : tx`registration_open_at`},
+          registration_close_at = ${dto.registrationCloseAt !== undefined ? dto.registrationCloseAt : tx`registration_close_at`},
+          capacity = ${dto.capacity !== undefined ? dto.capacity : tx`capacity`},
+          capacity_type = ${dto.capacityType ?? tx`capacity_type`},
+          is_featured = ${dto.isFeatured !== undefined ? dto.isFeatured : tx`is_featured`},
+          cover_image = ${dto.coverImage !== undefined ? dto.coverImage?.trim() || null : tx`cover_image`},
+          banner_image = ${dto.bannerImage !== undefined ? dto.bannerImage?.trim() || null : tx`banner_image`},
+          min_team_size = ${dto.minTeamSize !== undefined ? dto.minTeamSize : tx`min_team_size`},
+          max_team_size = ${dto.maxTeamSize !== undefined ? dto.maxTeamSize : tx`max_team_size`},
+          venue_id = ${dto.venueId !== undefined ? dto.venueId : tx`venue_id`},
+          updated_at = NOW()
+        WHERE id = ${id}
+        RETURNING ${tx.unsafe(EVENT_COLS.replaceAll('e.', ''))}
+      `;
+
+      // Detect meaningful public logistics changes and enqueue individual deduplicated notifications
+      const notifyStatuses: EventStatus[] = [
+        EventStatus.PUBLISHED,
+        EventStatus.REGISTRATION_OPEN,
+        EventStatus.REGISTRATION_CLOSED,
+        EventStatus.ONGOING
+      ];
+      if (
+        this.emailService &&
+        typeof this.emailService.enqueue === 'function' &&
+        !existing.archivedAt &&
+        notifyStatuses.includes(existing.status)
+      ) {
+        const changes: Array<{ field: string; from?: string; to: string }> = [];
+        const oldStartIso = this.normalizeIso(existing.startDate);
+        const newStartIso = this.normalizeIso(row.startDate as Date | string | null);
+        if (oldStartIso !== newStartIso) {
+          changes.push({
+            field: 'Start Date & Time',
+            from: this.formatChangeDate(existing.startDate),
+            to: this.formatChangeDate(row.startDate as Date | string | null) || 'To be announced'
+          });
+        }
+
+        const oldEndIso = this.normalizeIso(existing.endDate);
+        const newEndIso = this.normalizeIso(row.endDate as Date | string | null);
+        if (oldEndIso !== newEndIso) {
+          changes.push({
+            field: 'End Date & Time',
+            from: this.formatChangeDate(existing.endDate),
+            to: this.formatChangeDate(row.endDate as Date | string | null) || 'To be announced'
+          });
+        }
+
+        const oldVenueText = (existing.venueText || '').trim();
+        const newVenueText = (typeof row.venueText === 'string' ? row.venueText : '').trim();
+        const oldVenueId = existing.venueId || '';
+        const newVenueId = typeof row.venueId === 'string' ? row.venueId : '';
+        if (oldVenueText !== newVenueText || oldVenueId !== newVenueId) {
+          const resolveVenueName = async (vid: string) => {
+            if (!vid) return '';
+            const vRows = await tx<Array<{ name: string }>>`
+              SELECT name FROM venues WHERE id = ${vid} LIMIT 1
+            `;
+            return vRows[0]?.name || '';
+          };
+          const [oldVenueName, newVenueName] = await Promise.all([
+            oldVenueId ? resolveVenueName(oldVenueId) : Promise.resolve(''),
+            newVenueId ? resolveVenueName(newVenueId) : Promise.resolve('')
+          ]);
+          const oldDisplay = oldVenueText || oldVenueName || undefined;
+          const newDisplay = newVenueText || newVenueName || 'To be announced';
+          changes.push({ field: 'Venue', from: oldDisplay, to: newDisplay });
+        }
+
+        const oldMode = existing.mode || '';
+        const newMode = typeof row.mode === 'string' ? row.mode : '';
+        if (oldMode !== newMode) {
+          changes.push({
+            field: 'Event Mode',
+            from: oldMode || undefined,
+            to: newMode || 'Not specified'
+          });
+        }
+
+        if (changes.length > 0) {
+          const digest = crypto
+            .createHash('sha256')
+            .update(
+              JSON.stringify({
+                eventId: id,
+                start: newStartIso,
+                end: newEndIso,
+                venueText: newVenueText,
+                venueId: newVenueId,
+                mode: newMode
+              })
+            )
+            .digest('hex')
+            .slice(0, 12);
+
+          const activeRegs = await tx<
+            Array<{ id: string; email: string | null; name: string | null }>
+          >`
+            SELECT
+              r.id,
+              COALESCE(r.email, u.email) AS email,
+              COALESCE(r.full_name, u.name, 'Attendee') AS name
+            FROM registrations r
+            LEFT JOIN users u ON u.id = r.user_id
+            WHERE r.event_id = ${id}
+              AND r.status::text = ANY(${[
+                RegistrationStatus.CONFIRMED,
+                RegistrationStatus.PENDING,
+                RegistrationStatus.WAITLISTED
+              ]})
+              AND COALESCE(r.email, u.email) IS NOT NULL
+            ORDER BY r.created_at ASC
+          `;
+
+          for (const reg of activeRegs) {
+            if (!reg.email) continue;
+            await this.emailService.enqueue(
+              this.emailService.buildEventUpdatedOptions({
+                to: reg.email,
+                name: reg.name || 'Attendee',
+                eventTitle: String(row.title || existing.title),
+                eventId: id,
+                registrationId: reg.id,
+                changeDigest: digest,
+                changes,
+                eventDate: (row.startDate as Date | string | null) ?? null,
+                venue: newVenueText || undefined,
+                eventMode: newMode || undefined,
+                eventSlug: String(row.slug || existing.slug)
+              }),
+              tx
+            );
+          }
+        }
+      }
+
+      return row;
+    });
+
+    if (this.emailService && typeof this.emailService.triggerOutboxFlush === 'function') {
+      this.emailService.triggerOutboxFlush();
+    }
 
     const [organizer, venueRows, links] = await Promise.all([
       this.db
@@ -607,8 +779,21 @@ export class EventsService {
     userId: string,
     userRole: UserRole
   ): Promise<any> {
-    const rows = await this.db.sql<Array<{ id: string; organizerId: string; status: EventStatus }>>`
-      SELECT id, organizer_id AS "organizerId", status FROM events WHERE id = ${id} LIMIT 1
+    const rows = await this.db.sql<
+      Array<{
+        id: string;
+        title: string;
+        organizerId: string;
+        status: EventStatus;
+        startDate: Date | null;
+        venueText: string | null;
+      }>
+    >`
+      SELECT id, title, organizer_id AS "organizerId", status,
+             start_date AS "startDate", venue_text AS "venueText"
+      FROM events
+      WHERE id = ${id}
+      LIMIT 1
     `;
     const event = rows[0];
     if (!event) throw new NotFoundException('Event not found');
@@ -619,16 +804,95 @@ export class EventsService {
     this.validateStatusTransition(event.status, newStatus);
     const setPublished =
       newStatus === EventStatus.PUBLISHED && event.status !== EventStatus.PUBLISHED;
+    const isCancelling =
+      newStatus === EventStatus.CANCELLED && event.status !== EventStatus.CANCELLED;
 
-    const [updated] = await this.db.sql`
-      UPDATE events
-      SET
-        status = ${newStatus},
-        published_at = CASE WHEN ${setPublished} THEN NOW() ELSE published_at END,
-        updated_at = NOW()
-      WHERE id = ${id}
-      RETURNING ${this.db.sql.unsafe(EVENT_COLS.replaceAll('e.', ''))}
-    `;
+    const updated = await this.db.withTransaction(async (tx) => {
+      const [row] = await tx<Record<string, unknown>[]>`
+        UPDATE events
+        SET
+          status = ${newStatus},
+          published_at = CASE WHEN ${setPublished} THEN NOW() ELSE published_at END,
+          updated_at = NOW()
+        WHERE id = ${id}
+        RETURNING ${tx.unsafe(EVENT_COLS.replaceAll('e.', ''))}
+      `;
+
+      if (isCancelling && this.emailService && typeof this.emailService.enqueue === 'function') {
+        const affectedRegs = await tx<
+          Array<{ id: string; email: string | null; name: string | null }>
+        >`
+          SELECT
+            r.id,
+            COALESCE(r.email, u.email) AS email,
+            COALESCE(r.full_name, u.name, 'Attendee') AS name
+          FROM registrations r
+          LEFT JOIN users u ON u.id = r.user_id
+          WHERE r.event_id = ${id}
+            AND r.status::text = ANY(${[
+              RegistrationStatus.CONFIRMED,
+              RegistrationStatus.PENDING,
+              RegistrationStatus.WAITLISTED
+            ]})
+            AND COALESCE(r.email, u.email) IS NOT NULL
+          ORDER BY r.created_at ASC
+        `;
+
+        // Individual transactional outbox rows per student — never CC/BCC
+        for (const reg of affectedRegs) {
+          if (!reg.email) continue;
+          await this.emailService.enqueue(
+            this.emailService.buildEventCancellationOptions({
+              to: reg.email,
+              name: reg.name || 'Attendee',
+              eventTitle: event.title,
+              eventId: id,
+              registrationId: reg.id,
+              eventDate: event.startDate,
+              venue: event.venueText
+            }),
+            tx
+          );
+        }
+
+        const adminInbox = this.emailService.getProviderSummary().adminEmail;
+        if (adminInbox) {
+          const renderedAdmin = renderSecurityNotificationEmail({
+            eventTitle: `Event cancelled: ${event.title}`,
+            details: `Event "${event.title}" has been cancelled. ${affectedRegs.length} active registration notification(s) have been queued individually.`
+          });
+          await this.emailService.enqueue(
+            {
+              to: adminInbox,
+              subject: `[Event Cancelled] ${event.title}`,
+              text: renderedAdmin.text,
+              html: renderedAdmin.html,
+              template: renderedAdmin.template,
+              idempotencyKey: `event-cancel-admin:${id}`,
+              payload: {
+                eventTitle: event.title,
+                eventId: id,
+                notifiedCount: affectedRegs.length
+              },
+              relatedEntityType: 'Event',
+              relatedEntityId: id
+            },
+            tx
+          );
+        }
+      }
+
+      return row;
+    });
+
+    if (
+      isCancelling &&
+      this.emailService &&
+      typeof this.emailService.triggerOutboxFlush === 'function'
+    ) {
+      this.emailService.triggerOutboxFlush(50);
+    }
+
     return updated;
   }
 
