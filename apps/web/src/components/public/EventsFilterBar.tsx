@@ -3,9 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
 import { Search, X } from 'lucide-react';
-import { GlassButton, GlassTabs } from '@/components/liquid-glass';
-import { GlassInput } from '@/components/liquid-glass/glass-input';
 
 const CATEGORIES = [
   { value: '', label: 'All' },
@@ -42,71 +41,85 @@ export function EventsFilterBar({
   };
 
   return (
-    <div className="rounded-2xl bg-surface border border-line p-4 sm:p-5 space-y-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] dark:shadow-none">
-      {/* Row 1: 40px baseline controls — Upcoming/Past GlassTabs + single clean Search input */}
+    <div className="rounded-2xl bg-surface border border-line p-4 sm:p-5 space-y-4">
+      {/* Row 1: Upcoming/Past segmented switch + solid search form */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <GlassTabs
+        <div
+          role="tablist"
           aria-label="Event timeframe"
-          size="md"
-          value={view}
-          onValueChange={(next) => {
-            if (next !== view) router.push(buildUrl(next, activeType, query));
-          }}
-          highlightClassName="bg-[#4285F4] text-white"
-          className="bg-surface-muted dark:bg-[#1a1f2c] self-start"
-          options={[
-            { value: 'upcoming', label: 'Upcoming' },
-            { value: 'past', label: 'Past Events' }
-          ]}
-        />
+          className="inline-flex items-center p-1 rounded-xl bg-surface-muted border border-line self-start"
+        >
+          {(['upcoming', 'past'] as const).map((option) => {
+            const active = view === option;
+            return (
+              <button
+                key={option}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => {
+                  if (!active) router.push(buildUrl(option, activeType, query));
+                }}
+                className={
+                  active
+                    ? 'relative px-4 py-2 rounded-lg text-xs font-semibold text-white cursor-pointer'
+                    : 'relative px-4 py-2 rounded-lg text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer'
+                }
+              >
+                {active && (
+                  <motion.span
+                    layoutId="events-timeframe-pill"
+                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                    className="absolute inset-0 rounded-lg bg-[#141517] dark:bg-[#4285F4] -z-10"
+                  />
+                )}
+                {option === 'upcoming' ? 'Upcoming' : 'Past Events'}
+              </button>
+            );
+          })}
+        </div>
 
         <form onSubmit={handleSubmit} className="flex items-center gap-2 w-full md:w-auto">
-          <div className="flex-1 md:w-72">
-            <GlassInput
+          <div className="relative flex-1 md:w-72">
+            <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
               type="search"
-              size="md"
-              clearable={false}
-              material="tinted"
-              start={<Search />}
               value={query}
-              onValueChange={setQuery}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder="Search workshops, talks..."
               aria-label="Search events"
-              className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
+              className="w-full h-10 pl-10 pr-3 rounded-xl bg-surface-muted text-sm text-ink placeholder:text-muted border border-line focus:outline-none focus:ring-2 focus:ring-[#4285F4] focus:border-[#4285F4]"
             />
           </div>
-          <GlassButton
+          <button
             type="submit"
-            size="md"
-            material="tinted"
-            className="bg-[#1a73e8] text-white shrink-0"
+            className="h-10 px-4 rounded-xl bg-[#4285F4] hover:bg-[#1a73e8] text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
           >
             Search
-          </GlassButton>
+          </button>
           {searchQuery && (
-            <GlassButton
-              asChild
-              size="md"
-              material="tinted"
+            <Link
+              href={buildUrl(view, activeType, '')}
+              onClick={() => setQuery('')}
               aria-label="Clear search"
               title="Clear search"
-              className="w-10 !px-0 bg-surface-muted text-ink border border-line shrink-0"
+              className="h-10 w-10 inline-flex items-center justify-center rounded-xl bg-surface-muted text-ink border border-line hover:border-ink/40 shrink-0 transition-colors"
             >
-              <Link href={buildUrl(view, activeType, '')} onClick={() => setQuery('')}>
-                <X />
-              </Link>
-            </GlassButton>
+              <X className="w-4 h-4" />
+            </Link>
           )}
         </form>
       </div>
 
-      {/* Row 2: Distinct wrapping category filter pills */}
+      {/* Row 2: Solid category pills */}
       <div
         role="navigation"
         aria-label="Event categories"
-        className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/70"
+        className="flex flex-wrap items-center gap-2 pt-3 border-t border-line"
       >
-        <span className="text-xs font-medium text-muted mr-1">Category:</span>
+        <span className="font-mono text-[11px] uppercase tracking-wider text-muted mr-1">
+          Filter:
+        </span>
         {CATEGORIES.map((cat) => {
           const selected = activeType === cat.value;
           return (
@@ -116,8 +129,8 @@ export function EventsFilterBar({
               aria-current={selected ? 'true' : undefined}
               className={
                 selected
-                  ? 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#E8F0FE] text-[#174ea6] border border-[#4285F4]/30 dark:bg-[#1e325c] dark:text-[#8AB4F8] dark:border-[#4285F4]/40 transition-colors'
-                  : 'px-3.5 py-1.5 rounded-full text-xs font-medium bg-surface-muted text-muted hover:text-ink border border-transparent hover:border-line transition-colors'
+                  ? 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4285F4] text-white border border-[#4285F4] transition-colors'
+                  : 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-surface-muted text-muted hover:text-ink border border-line hover:border-ink/40 transition-colors'
               }
             >
               {cat.label}

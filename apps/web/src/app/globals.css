@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -7,25 +7,37 @@
   --color-surface: var(--bg-surface);
   --color-surface-elevated: var(--bg-surface-elevated);
   --color-surface-muted: var(--bg-surface-muted);
+  --color-charcoal: var(--bg-charcoal);
+  --color-charcoal-soft: var(--bg-charcoal-soft);
   --color-ink: var(--text-primary);
   --color-muted: var(--text-muted);
   --color-line: var(--border-subtle);
   --color-line-strong: var(--border-strong);
+  --color-gdg-blue: #4285f4;
+  --color-gdg-red: #ea4335;
+  --color-gdg-yellow: #fbbc04;
+  --color-gdg-green: #34a853;
 }
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f8f9fb;
+  --bg-canvas: #fafafa;
   --bg-surface: #ffffff;
   --bg-surface-elevated: #ffffff;
-  --bg-surface-muted: #f1f3f4;
-  --text-primary: #202124;
-  --text-muted: #5f6368;
-  --border-subtle: #e5e7eb;
-  --border-strong: #d1d5db;
+  --bg-surface-muted: #f1f2f4;
+  --bg-charcoal: #141517;
+  --bg-charcoal-soft: #1d1f24;
+  --text-primary: #141517;
+  --text-muted: #52555c;
+  --border-subtle: #e3e5e8;
+  --border-strong: #c8cbd2;
 
-  --font-plus-jakarta: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-inter: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-plus-jakarta:
+    'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  --font-inter:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
 
   /* Google Developer Groups Brand Colors */
   --gdg-blue: #4285f4;
@@ -37,14 +49,16 @@
 
 .dark {
   color-scheme: dark;
-  --bg-canvas: #0b0d12;
-  --bg-surface: #13161f;
-  --bg-surface-elevated: #191d28;
-  --bg-surface-muted: #1e2330;
-  --text-primary: #f1f3f5;
-  --text-muted: #9aa4b2;
-  --border-subtle: #252b3b;
-  --border-strong: #343c52;
+  --bg-canvas: #111214;
+  --bg-surface: #18191d;
+  --bg-surface-elevated: #202227;
+  --bg-surface-muted: #26282e;
+  --bg-charcoal: #0b0c0e;
+  --bg-charcoal-soft: #15171b;
+  --text-primary: #f5f5f6;
+  --text-muted: #a1a6b0;
+  --border-subtle: #2d3038;
+  --border-strong: #41454f;
 }
 
 html {
@@ -55,7 +69,14 @@ html {
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: var(--font-plus-jakarta), var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    var(--font-plus-jakarta),
+    var(--font-inter),
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
   min-height: 100vh;
   margin: 0;
   padding: 0;
@@ -64,40 +85,31 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Soft Google-tinted atmospheric backdrop for GlassCard & GlassAccordion sections */
-.gdg-backdrop-mesh {
-  background-color: #f3f6fb;
-  background-image:
-    radial-gradient(at 10% 18%, rgba(66, 133, 244, 0.12) 0px, transparent 48%),
-    radial-gradient(at 90% 12%, rgba(234, 67, 53, 0.08) 0px, transparent 45%),
-    radial-gradient(at 80% 85%, rgba(52, 168, 83, 0.1) 0px, transparent 48%),
-    radial-gradient(at 18% 82%, rgba(251, 188, 4, 0.1) 0px, transparent 46%);
+/* Solid editorial subtle dot-grid background texture (zero blur / zero glass) */
+.gdg-editorial-grid {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-.dark .gdg-backdrop-mesh {
-  background-color: #10131c;
-  background-image:
-    radial-gradient(at 12% 18%, rgba(66, 133, 244, 0.16) 0px, transparent 50%),
-    radial-gradient(at 88% 12%, rgba(234, 67, 53, 0.11) 0px, transparent 46%),
-    radial-gradient(at 82% 85%, rgba(52, 168, 83, 0.13) 0px, transparent 50%),
-    radial-gradient(at 18% 82%, rgba(251, 188, 4, 0.09) 0px, transparent 46%);
+/* Solid editorial marquee ribbon */
+@keyframes gdg-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 
-/* Header subtle frost rail */
-.gdg-header-rail {
-  background-color: rgba(248, 249, 251, 0.88);
+.gdg-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: gdg-marquee 34s linear infinite;
+  will-change: transform;
 }
 
-.dark .gdg-header-rail {
-  background-color: rgba(11, 13, 18, 0.86);
-}
-
-/* ============================================================================
- * Homepage Vertical Masonry Collage — Continuous Downward Infinite Loop
- * Each track renders two identical photo sequences stacked vertically.
- * Animating from translateY(-50%) to translateY(0%) creates seamless downward
- * motion with zero jumps or blank gaps.
- * ============================================================================ */
+/* Solid vertical masonry collage infinite loop */
 @keyframes gdg-collage-scroll-down {
   0% {
     transform: translate3d(0, -50%, 0);
@@ -108,18 +120,28 @@ body {
 }
 
 .gdg-collage-track-col1 {
-  animation: gdg-collage-scroll-down 55s linear infinite;
+  animation: gdg-collage-scroll-down 52s linear infinite;
   will-change: transform;
 }
 
 .gdg-collage-track-col2 {
-  animation: gdg-collage-scroll-down 65s linear infinite;
+  animation: gdg-collage-scroll-down 64s linear infinite;
   will-change: transform;
+}
+
+/* Keep legacy admin helper class solid & blur-free too */
+.gdg-backdrop-mesh {
+  background-color: var(--bg-surface-muted);
+}
+
+.gdg-header-rail {
+  background-color: var(--bg-surface);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gdg-collage-track-col1,
-  .gdg-collage-track-col2 {
+  .gdg-collage-track-col2,
+  .gdg-marquee-track {
     animation: none !important;
     transform: translate3d(0, 0, 0) !important;
   }

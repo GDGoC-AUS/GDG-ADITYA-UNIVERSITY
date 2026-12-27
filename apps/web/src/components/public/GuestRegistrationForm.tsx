@@ -1,21 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Field, FieldLabel } from '@ui-sdk/react/field';
-import { CheckCircle2, XCircle } from 'lucide-react';
-import { GlassActionButton, GlassButton } from '@/components/liquid-glass';
-import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-  createConfirm
-} from '@/components/liquid-glass/glass-dialog';
-import { GlassInput, GlassInputError } from '@/components/liquid-glass/glass-input';
-import { GlassSelect } from '@/components/liquid-glass/glass-select';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import React, { useState } from 'react';
+import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 
 interface Props {
   eventId: string;
@@ -28,12 +14,12 @@ interface Props {
 }
 
 const ACADEMIC_YEAR_OPTIONS = [
-  { value: '1st Year', label: '1st Year' },
-  { value: '2nd Year', label: '2nd Year' },
-  { value: '3rd Year', label: '3rd Year' },
-  { value: '4th Year', label: '4th Year' },
-  { value: 'Postgraduate', label: 'Postgraduate' },
-  { value: 'Faculty', label: 'Faculty' }
+  '1st Year',
+  '2nd Year',
+  '3rd Year',
+  '4th Year',
+  'Postgraduate',
+  'Faculty'
 ];
 
 export function GuestRegistrationForm({
@@ -44,19 +30,19 @@ export function GuestRegistrationForm({
   waitlistEnabled,
   closedReason
 }: Props) {
-  const confirmCancel = useMemo(() => createConfirm(), []);
-
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('');
   const [academicYear, setAcademicYear] = useState('3rd Year');
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     registrationNumber: string;
     status: string;
     cancellationToken: string;
     email: string;
   } | null>(null);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelled, setCancelled] = useState(false);
 
@@ -73,9 +59,7 @@ export function GuestRegistrationForm({
   if (confirmation) {
     const isWaitlisted = confirmation.status === 'WAITLISTED';
 
-    const handleCancelClick = async () => {
-      const agreed = await confirmCancel();
-      if (!agreed) return;
+    const handleConfirmCancel = async () => {
       setCancelling(true);
       setError(null);
       try {
@@ -91,14 +75,10 @@ export function GuestRegistrationForm({
           const body = await res.json().catch(() => ({}));
           throw new Error(body.message || 'Could not cancel registration');
         }
+        setShowCancelConfirm(false);
         setCancelled(true);
-        toast.info('Registration cancelled', {
-          description: 'Your spot has been released.'
-        });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Cancellation failed';
-        setError(msg);
-        toast.error('Cancellation failed', { description: msg });
+        setError(err instanceof Error ? err.message : 'Cancellation failed');
       } finally {
         setCancelling(false);
       }
@@ -123,7 +103,7 @@ export function GuestRegistrationForm({
         </div>
 
         <div className="rounded-xl bg-surface border border-line p-4 flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-muted uppercase tracking-wider">
+          <span className="font-mono text-[11px] font-semibold text-muted uppercase tracking-wider">
             Registration ID
           </span>
           <span className="font-mono font-bold text-ink truncate">
@@ -131,32 +111,39 @@ export function GuestRegistrationForm({
           </span>
         </div>
 
-        <GlassButton
-          size="sm"
-          material="tinted"
-          disabled={cancelling}
-          onClick={() => void handleCancelClick()}
-          className="bg-[#FCE8E6] text-[#c5221f] dark:bg-[#3a1818] dark:text-[#F28B82]"
-        >
-          {cancelling ? 'Cancelling…' : 'Cancel Registration'}
-        </GlassButton>
+        {!showCancelConfirm ? (
+          <button
+            type="button"
+            onClick={() => setShowCancelConfirm(true)}
+            className="h-9 px-4 rounded-xl bg-[#FCE8E6] border border-[#EA4335]/30 text-[#c5221f] dark:bg-[#3a1a1a] dark:text-[#F28B82] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            Cancel Registration
+          </button>
+        ) : (
+          <div className="rounded-xl bg-surface border border-[#EA4335]/40 p-4 space-y-3">
+            <p className="text-xs font-semibold text-ink">Release your seat for {eventTitle}?</p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setShowCancelConfirm(false)}
+                className="h-9 px-3.5 rounded-lg bg-surface-muted border border-line text-ink text-xs font-semibold cursor-pointer"
+              >
+                Keep Seat
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => void handleConfirmCancel()}
+                className="h-9 px-3.5 rounded-lg bg-[#EA4335] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                {cancelling ? 'Cancelling…' : 'Confirm Cancel'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {error && <p className="text-xs text-[#EA4335] dark:text-[#F28B82]">{error}</p>}
-
-        <GlassDialog alert controller={confirmCancel.controller}>
-          <GlassDialogContent>
-            <GlassDialogTitle>Cancel this registration?</GlassDialogTitle>
-            <GlassDialogDescription>
-              Your seat for {eventTitle} will be released immediately.
-            </GlassDialogDescription>
-            <GlassDialogFooter>
-              <GlassDialogClose>Keep Seat</GlassDialogClose>
-              <GlassDialogClose variant="solid" value="confirm">
-                Cancel Seat
-              </GlassDialogClose>
-            </GlassDialogFooter>
-          </GlassDialogContent>
-        </GlassDialog>
       </div>
     );
   }
@@ -174,143 +161,135 @@ export function GuestRegistrationForm({
     );
   }
 
-  const submitRegistration = async () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError(null);
     if (fullName.trim().length < 2) {
-      throw new Error('Please enter your full name.');
+      setError('Please enter your full name.');
+      return;
     }
     if (!email.trim().includes('@')) {
-      throw new Error('Please enter a valid email address.');
+      setError('Please enter a valid email address.');
+      return;
     }
     if (department.trim().length < 1) {
-      throw new Error('Please enter your department.');
+      setError('Please enter your department.');
+      return;
     }
 
-    const res = await fetch('/api/v1/registrations/public', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventId,
-        fullName: fullName.trim(),
-        email: email.trim(),
-        department: department.trim(),
-        academicYear
-      })
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-      throw new Error(msg || 'Registration failed. Please check your details.');
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/v1/registrations/public', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId,
+          fullName: fullName.trim(),
+          email: email.trim(),
+          department: department.trim(),
+          academicYear
+        })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+        throw new Error(msg || 'Registration failed. Please check your details.');
+      }
+      setConfirmation({
+        registrationNumber: body.registrationNumber,
+        status: body.status,
+        cancellationToken: body.cancellationToken,
+        email: body.email
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not complete registration');
+    } finally {
+      setSubmitting(false);
     }
-    setConfirmation({
-      registrationNumber: body.registrationNumber,
-      status: body.status,
-      cancellationToken: body.cancellationToken,
-      email: body.email
-    });
-    toast.success(body.status === 'WAITLISTED' ? 'Added to waitlist' : 'Registration confirmed', {
-      description: `ID: ${body.registrationNumber}`
-    });
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-      }}
-      className="space-y-4"
-    >
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
       {error && (
         <div
           role="alert"
-          className="rounded-xl bg-[#FCE8E6] border border-[#f5c2c0] dark:bg-[#3a1818] dark:border-[#6e2a2a] px-4 py-3 text-sm text-[#c5221f] dark:text-[#F28B82]"
+          className="rounded-xl bg-[#FCE8E6] border border-[#EA4335]/40 dark:bg-[#3a1a1a] dark:border-[#EA4335]/50 px-4 py-3 text-sm text-[#c5221f] dark:text-[#F28B82]"
         >
           {error}
         </div>
       )}
 
-      <Field name="fullName" className="flex flex-col gap-1.5">
-        <FieldLabel className="text-xs font-semibold text-ink">Full Name</FieldLabel>
-        <GlassInput
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-ink">Full Name</span>
+        <input
           type="text"
           required
           minLength={2}
-          size="md"
-          clearable={false}
-          material="tinted"
           value={fullName}
-          onValueChange={setFullName}
+          onChange={(e) => setFullName(e.target.value)}
           placeholder="Your full name"
-          className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
+          className="w-full h-11 px-4 rounded-xl bg-surface-muted border border-line text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-[#4285F4] focus:border-[#4285F4]"
         />
-        <GlassInputError match="valueMissing">Enter your full name.</GlassInputError>
-      </Field>
+      </label>
 
-      <Field name="email" className="flex flex-col gap-1.5">
-        <FieldLabel className="text-xs font-semibold text-ink">Email Address</FieldLabel>
-        <GlassInput
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-ink">Email Address</span>
+        <input
           type="email"
           required
-          size="md"
-          clearable={false}
-          material="tinted"
           value={email}
-          onValueChange={setEmail}
+          onChange={(e) => setEmail(e.target.value)}
           placeholder="you@adityauniversity.in"
-          className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
+          className="w-full h-11 px-4 rounded-xl bg-surface-muted border border-line text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-[#4285F4] focus:border-[#4285F4]"
         />
-        <GlassInputError match="valueMissing">Enter your email address.</GlassInputError>
-        <GlassInputError match="typeMismatch">Enter a valid email address.</GlassInputError>
-      </Field>
+      </label>
 
-      <Field name="department" className="flex flex-col gap-1.5">
-        <FieldLabel className="text-xs font-semibold text-ink">Department</FieldLabel>
-        <GlassInput
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-ink">Department</span>
+        <input
           type="text"
           required
-          size="md"
-          clearable={false}
-          material="tinted"
           value={department}
-          onValueChange={setDepartment}
+          onChange={(e) => setDepartment(e.target.value)}
           placeholder="e.g., CSE, IT, ECE, AI&ML"
-          className="w-full bg-surface-muted/80 dark:bg-[#1a1f2c] text-ink border border-line"
+          className="w-full h-11 px-4 rounded-xl bg-surface-muted border border-line text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-[#4285F4] focus:border-[#4285F4]"
         />
-        <GlassInputError match="valueMissing">Enter your department.</GlassInputError>
-      </Field>
+      </label>
 
-      <div className="pt-0.5">
-        <GlassSelect
-          label="Academic Year"
-          options={ACADEMIC_YEAR_OPTIONS}
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-ink">Academic Year</span>
+        <select
           value={academicYear}
-          onValueChange={(next) => {
-            if (next) setAcademicYear(next);
-          }}
-          className="w-full [&_label]:text-xs [&_label]:font-semibold [&_label]:text-ink"
-        />
-      </div>
-
-      <div className="pt-2 flex flex-col items-center gap-2.5">
-        <GlassActionButton
-          type="button"
-          size="lg"
-          material="tinted"
-          className="bg-[#1a73e8] text-white shadow-[0_6px_18px_rgba(26,115,232,0.28)]"
-          pendingLabel={isFull && waitlistEnabled ? 'Joining Waitlist' : 'Registering'}
-          successLabel={isFull && waitlistEnabled ? 'Waitlisted' : 'Registered'}
-          errorLabel="Try Again"
-          onAction={submitRegistration}
-          onActionError={(err) => {
-            const msg = err instanceof Error ? err.message : 'Could not complete registration';
-            setError(msg);
-            toast.error('Registration failed', { description: msg });
-          }}
+          onChange={(e) => setAcademicYear(e.target.value)}
+          className="w-full h-11 px-3.5 rounded-xl bg-surface-muted border border-line text-sm text-ink focus:outline-none focus:ring-2 focus:ring-[#4285F4] focus:border-[#4285F4]"
         >
-          {isFull && waitlistEnabled ? 'Join Free Waitlist' : 'Register for Free'}
-        </GlassActionButton>
+          {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+            <option key={yr} value={yr}>
+              {yr}
+            </option>
+          ))}
+        </select>
+      </label>
 
-        <p className="text-[11px] text-center text-muted">
+      <div className="pt-2 space-y-2.5">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full h-12 rounded-xl bg-[#4285F4] hover:bg-[#1a73e8] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              {isFull && waitlistEnabled ? 'Joining Waitlist…' : 'Registering…'}
+            </>
+          ) : isFull && waitlistEnabled ? (
+            'Join Free Waitlist'
+          ) : (
+            'Register for Free'
+          )}
+        </button>
+
+        <p className="text-[11px] text-center text-muted font-mono">
           Free student event · No account required
         </p>
       </div>
