@@ -1,23 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import { GlassAppProvider } from '@/components/providers/GlassAppProvider';
 import './globals.css';
 
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['500', '600', '700', '800'],
-  variable: '--font-plus-jakarta',
-  display: 'swap'
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-inter',
-  display: 'swap'
-});
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'GDG on Campus — Aditya University',
     template: '%s | GDG on Campus Aditya University'
@@ -31,7 +19,24 @@ export const metadata: Metadata = {
     'Workshops',
     'Hackathons',
     'Developer Community'
-  ]
+  ],
+  alternates: {
+    canonical: '/'
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'GDG on Campus — Aditya University',
+    title: 'GDG on Campus — Aditya University',
+    description:
+      'Student-led developer community at Aditya University hosting free workshops, talks, study jams, and hackathons.',
+    url: SITE_URL
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'GDG on Campus — Aditya University',
+    description:
+      'Student-led developer community at Aditya University hosting free workshops, talks, study jams, and hackathons.'
+  }
 };
 
 export const viewport: Viewport = {
@@ -51,11 +56,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${plusJakarta.variable} ${inter.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

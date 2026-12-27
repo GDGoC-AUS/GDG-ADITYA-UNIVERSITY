@@ -105,7 +105,12 @@ export interface PublicEvent {
   coverImage?: string | null;
   bannerImage?: string | null;
   category?: { id: string; name: string; slug: string; color?: string | null } | null;
-  venue?: { name: string; address?: string | null; building?: string | null; room?: string | null } | null;
+  venue?: {
+    name: string;
+    address?: string | null;
+    building?: string | null;
+    room?: string | null;
+  } | null;
   schedules?: Array<{
     id: string;
     title: string;
@@ -171,7 +176,7 @@ export const DEFAULT_SITE_PROFILE: PublicSiteProfile = {
   tagline: 'Building the future of technology together.',
   description:
     'Join our community of developers, designers, and innovators. Learn new technologies, collaborate on projects, attend workshops, and build meaningful connections.',
-  email: 'gdg@adityauniversity.in',
+  email: 'gdgaus.support@gmail.com',
   location: 'Aditya University, Surampalem, Andhra Pradesh',
   socials: {
     community: 'https://gdg.community.dev',
@@ -204,10 +209,11 @@ export async function getPublicSettings(): Promise<{
     raw.site_profile && typeof raw.site_profile === 'object'
       ? { ...DEFAULT_SITE_PROFILE, ...(raw.site_profile as Partial<PublicSiteProfile>) }
       : DEFAULT_SITE_PROFILE;
-  const collagePhotos =
-    Array.isArray(raw.collage_photos) && raw.collage_photos.length > 0
-      ? (raw.collage_photos as ICollagePhoto[])
-      : DEFAULT_COLLAGE_PHOTOS;
+  const collagePhotos = Array.isArray(raw.collage_photos)
+    ? (raw.collage_photos as ICollagePhoto[]).filter(
+        (item) => item && typeof item.url === 'string' && item.url.trim().length > 0
+      )
+    : [];
   const faqs =
     Array.isArray(raw.faqs) && raw.faqs.length > 0
       ? (raw.faqs as Array<{ question: string; answer: string }>)
@@ -219,12 +225,14 @@ export async function getPublicEvents(params?: {
   search?: string;
   eventType?: string;
   status?: string;
+  timeframe?: 'upcoming' | 'past';
   limit?: number;
 }): Promise<PublicEvent[]> {
   const sp = new URLSearchParams();
   if (params?.search) sp.set('search', params.search);
   if (params?.eventType) sp.set('eventType', params.eventType);
   if (params?.status) sp.set('status', params.status);
+  if (params?.timeframe) sp.set('timeframe', params.timeframe);
   if (params?.limit) sp.set('limit', String(params.limit));
   const qs = sp.toString() ? `?${sp.toString()}` : '';
   const data = await safeGet<{ events: PublicEvent[] }>(`/events${qs}`, { events: [] });
@@ -233,10 +241,9 @@ export async function getPublicEvents(params?: {
 
 export async function getPublicEventBySlug(slug: string): Promise<PublicEvent | null> {
   try {
-    const res = await fetch(
-      `${INTERNAL_API_BASE}/api/v1/events/slug/${encodeURIComponent(slug)}`,
-      { cache: 'no-store' }
-    );
+    const res = await fetch(`${INTERNAL_API_BASE}/api/v1/events/slug/${encodeURIComponent(slug)}`, {
+      cache: 'no-store'
+    });
     if (!res.ok) return null;
     return (await res.json()) as PublicEvent;
   } catch {

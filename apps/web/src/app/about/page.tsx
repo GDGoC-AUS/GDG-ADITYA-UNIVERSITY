@@ -1,7 +1,6 @@
 import React from 'react';
-import Link from 'next/link';
 import { Code2, Compass, Layers, Users } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassLinkButton } from '@/components/shared/GlassLinkButton';
 import { SiteHeader } from '@/components/public/SiteHeader';
 import { SiteFooter } from '@/components/public/SiteFooter';
 import { FaqAccordion } from '@/components/public/FaqAccordion';
@@ -10,7 +9,7 @@ import { getPublicSettings } from '@/lib/public-api';
 export const dynamic = 'force-dynamic';
 
 export default async function AboutPage() {
-  const { faqs } = await getPublicSettings();
+  const { faqs, siteProfile } = await getPublicSettings();
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -67,7 +66,9 @@ export default async function AboutPage() {
                 key={item.title}
                 className="rounded-3xl bg-surface border border-line p-7 space-y-3 shadow-[0_2px_12px_rgba(15,23,42,0.03)] dark:shadow-none"
               >
-                <span className={`w-10 h-10 rounded-2xl inline-flex items-center justify-center ${item.color}`}>
+                <span
+                  className={`w-10 h-10 rounded-2xl inline-flex items-center justify-center ${item.color}`}
+                >
                   <Icon className="w-5 h-5" />
                 </span>
                 <h2 className="text-xl font-bold text-ink">{item.title}</h2>
@@ -104,18 +105,33 @@ export default async function AboutPage() {
             </div>
           </div>
           <div className="mt-8 flex flex-wrap gap-3">
-            <GlassButton asChild size="md" material="tinted" className="bg-[#1a73e8] text-white">
-              <Link href="/events">Browse Events</Link>
-            </GlassButton>
-            <GlassButton
-              asChild
+            <GlassLinkButton
+              href="/events"
+              size="md"
+              material="tinted"
+              className="bg-[#1a73e8] text-white"
+            >
+              Browse Events
+            </GlassLinkButton>
+            <GlassLinkButton
+              href="/team"
               size="md"
               material="tinted"
               className="bg-surface-muted text-ink border border-line"
             >
-              <Link href="/team">Meet Our Team</Link>
-            </GlassButton>
+              Meet Our Team
+            </GlassLinkButton>
           </div>
+          <p className="mt-6 text-xs text-muted">
+            Questions or feedback? Reach us at{' '}
+            <a
+              href={`mailto:${siteProfile.email}`}
+              className="font-medium text-[#1967d2] dark:text-[#8AB4F8] hover:underline"
+            >
+              {siteProfile.email}
+            </a>
+            .
+          </p>
         </section>
 
         {/* FAQs */}

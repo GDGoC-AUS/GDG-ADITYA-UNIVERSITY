@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassLinkButton } from '@/components/shared/GlassLinkButton';
 import { GdgLogo } from './GdgLogo';
 
 export function SiteFooter() {
@@ -17,15 +16,13 @@ export function SiteFooter() {
                 <GdgLogo className="w-8 h-5" />
               </span>
               <div>
-                <p className="font-bold text-ink leading-tight">
-                  GDG on Campus
-                </p>
+                <p className="font-bold text-ink leading-tight">GDG on Campus</p>
                 <p className="text-xs text-muted">Aditya University</p>
               </div>
             </Link>
             <p className="text-sm text-muted max-w-sm leading-relaxed">
-              An open student developer community fostering peer learning, workshops,
-              technical talks, and collaborative software projects at Aditya University.
+              An open student developer community fostering peer learning, workshops, technical
+              talks, and collaborative software projects at Aditya University.
             </p>
             <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
               <span className="w-2.5 h-2.5 rounded-full bg-[#4285F4]" />
@@ -36,9 +33,7 @@ export function SiteFooter() {
           </div>
 
           <div className="md:col-span-2 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink">
-              Community
-            </h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink">Community</h3>
             <ul className="space-y-2.5 text-sm text-muted">
               <li>
                 <Link href="/about" className="hover:text-ink transition-colors">
@@ -64,9 +59,7 @@ export function SiteFooter() {
           </div>
 
           <div className="md:col-span-2 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink">
-              Explore
-            </h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink">Explore</h3>
             <ul className="space-y-2.5 text-sm text-muted">
               <li>
                 <Link href="/events" className="hover:text-ink transition-colors">
@@ -83,33 +76,47 @@ export function SiteFooter() {
                   Contact
                 </Link>
               </li>
+              <li>
+                <a
+                  href="mailto:gdgaus.support@gmail.com"
+                  className="hover:text-ink transition-colors break-all"
+                >
+                  gdgaus.support@gmail.com
+                </a>
+              </li>
             </ul>
           </div>
 
           <div className="md:col-span-3 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink">
-              Organizers
-            </h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink">Organizers</h3>
             <p className="text-sm text-muted">
               Manage events, registrations, articles, projects, and team profiles.
             </p>
             <div className="pt-1">
-              <GlassButton
-                asChild
+              <GlassLinkButton
+                href="/admin/login"
                 size="sm"
                 material="tinted"
-                icon={<ArrowRight />}
+                iconName="arrow-right"
                 className="bg-[#E8F0FE] text-[#1967d2] dark:bg-[#1e2d4a] dark:text-[#8AB4F8]"
               >
-                <Link href="/admin/login">Admin Dashboard</Link>
-              </GlassButton>
+                Admin Dashboard
+              </GlassLinkButton>
             </div>
           </div>
         </div>
 
         <div className="mt-12 pt-6 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
           <p>© {year} Google Developer Groups on Campus — Aditya University.</p>
-          <p>Free, open, student-led developer community.</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/privacy" className="hover:text-ink transition-colors">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-ink transition-colors">
+              Terms
+            </Link>
+            <span>Free, open, student-led developer community.</span>
+          </div>
         </div>
       </div>
     </footer>

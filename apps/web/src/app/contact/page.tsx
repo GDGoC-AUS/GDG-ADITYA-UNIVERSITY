@@ -34,10 +34,13 @@ export default async function ContactPage() {
                   <Mail className="w-4 h-4" />
                 </span>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Email
-                  </p>
-                  <p className="text-sm font-medium text-ink">{siteProfile.email}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted">Email</p>
+                  <a
+                    href={`mailto:${siteProfile.email}`}
+                    className="text-sm font-medium text-[#1967d2] dark:text-[#8AB4F8] hover:underline"
+                  >
+                    {siteProfile.email}
+                  </a>
                 </div>
               </div>
               <div className="flex items-start gap-3">
