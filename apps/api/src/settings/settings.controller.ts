@@ -30,8 +30,9 @@ export class SettingsController {
   upsert(
     @Param('key') key: string,
     @Body() dto: UpdateSettingDto,
-    @CurrentUser('id') actorId: string
+    @CurrentUser('id') actorId: string,
+    @CurrentUser('role') actorRole: UserRole
   ) {
-    return this.service.upsert(key, dto, actorId);
+    return this.service.upsert(key, dto, actorId, actorRole);
   }
 }

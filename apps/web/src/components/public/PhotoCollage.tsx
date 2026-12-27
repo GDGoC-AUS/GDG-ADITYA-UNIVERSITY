@@ -1,4 +1,5 @@
 import React from 'react';
+import { ImageIcon } from 'lucide-react';
 import type { ICollagePhoto } from '@gdg/types';
 
 function aspectClass(aspect?: ICollagePhoto['aspect'], index = 0): string {
@@ -29,27 +30,49 @@ function CollageCard({ photo, index }: { photo: ICollagePhoto; index: number }) 
 }
 
 /**
- * Exact reference-inspired TWO vertical masonry columns continuously moving DOWNWARD.
+ * Database-driven TWO vertical masonry columns continuously moving DOWNWARD.
  * - Column 1 duration: 55s linear infinite
  * - Column 2 duration: 65s linear infinite
- * - Uses duplicated sequences animated translateY(-50%) -> translateY(0%)
- * - Bottom margin (`mb-4 sm:mb-5`) ensures mathematically seamless join with zero jump or gap.
- * - Honors `prefers-reduced-motion: reduce`.
+ * - Never renders fake/hardcoded placeholder photos when the DB has no items.
  */
 export function PhotoCollage({ photos }: { photos: ICollagePhoto[] }) {
-  const safePhotos = photos.length >= 2 ? photos : [];
+  const safePhotos = photos.filter((p) => p && typeof p.url === 'string' && p.url.trim().length > 0);
 
-  const explicitCol1 = safePhotos.filter((p) => p.column === 1);
-  const explicitCol2 = safePhotos.filter((p) => p.column === 2);
+  if (safePhotos.length === 0) {
+    return (
+      <div
+        className="relative w-full h-full flex items-center justify-center px-6"
+        aria-label="Community photography collage empty"
+      >
+        <div className="w-full max-w-md rounded-3xl border border-dashed border-line-strong bg-surface/70 p-10 text-center">
+          <ImageIcon className="w-9 h-9 text-muted mx-auto mb-3" />
+          <p className="text-sm font-semibold text-ink">No community photos published yet</p>
+          <p className="mt-1 text-xs text-muted">
+            Upload authorized GDG Aditya University event photos in Admin → Site Settings to
+            populate the homepage collage.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
-  const col1 =
-    explicitCol1.length > 0 && explicitCol2.length > 0
-      ? explicitCol1
-      : safePhotos.filter((_, idx) => idx % 2 === 0);
-  const col2 =
-    explicitCol1.length > 0 && explicitCol2.length > 0
-      ? explicitCol2
-      : safePhotos.filter((_, idx) => idx % 2 === 1);
+  const hasExplicitColumns = safePhotos.some((p) => p.column === 1 || p.column === 2);
+  let col1: ICollagePhoto[] = [];
+  let col2: ICollagePhoto[] = [];
+
+  if (hasExplicitColumns) {
+    col1 = safePhotos.filter((p) => p.column === 1);
+    col2 = safePhotos.filter((p) => p.column === 2);
+    // Any item without an explicit column falls back cleanly to alternating columns
+    const unassigned = safePhotos.filter((p) => p.column !== 1 && p.column !== 2);
+    unassigned.forEach((p, idx) => {
+      if (idx % 2 === 0) col1.push(p);
+      else col2.push(p);
+    });
+  } else {
+    col1 = safePhotos.filter((_, idx) => idx % 2 === 0);
+    col2 = safePhotos.filter((_, idx) => idx % 2 === 1);
+  }
 
   const expand = (list: ICollagePhoto[]) => {
     if (list.length === 0) return [];
@@ -68,39 +91,42 @@ export function PhotoCollage({ photos }: { photos: ICollagePhoto[] }) {
       className="relative w-full h-full overflow-hidden"
       aria-label="Community photography collage"
     >
-      {/* Two independent downward-scrolling masonry columns */}
-      <div className="grid grid-cols-2 gap-4 sm:gap-5 h-full px-1 sm:px-2 lg:pl-2 lg:pr-6">
-        {/* Column 1 — 55 seconds */}
-        <div className="relative h-full overflow-hidden">
-          <div className="gdg-collage-track-col1 flex flex-col">
-            {track1.map((photo, idx) => (
-              <CollageCard key={`c1-a-${idx}`} photo={photo} index={idx} />
-            ))}
-            {track1.map((photo, idx) => (
-              <CollageCard key={`c1-b-${idx}`} photo={photo} index={idx} />
-            ))}
+      <div
+        className={`grid gap-4 sm:gap-5 h-full px-1 sm:px-2 lg:pl-2 lg:pr-6 ${
+          track1.length > 0 && track2.length > 0 ? 'grid-cols-2' : 'grid-cols-1 max-w-md mx-auto'
+        }`}
+      >
+        {track1.length > 0 && (
+          <div className="relative h-full overflow-hidden">
+            <div className="gdg-collage-track-col1 flex flex-col">
+              {track1.map((photo, idx) => (
+                <CollageCard key={`c1-a-${photo.url}-${idx}`} photo={photo} index={idx} />
+              ))}
+              {track1.map((photo, idx) => (
+                <CollageCard key={`c1-b-${photo.url}-${idx}`} photo={photo} index={idx} />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Column 2 — 65 seconds, outer stagger keeps animated track halves 100% symmetric */}
-        <div className="relative h-full overflow-hidden -mt-8">
-          <div className="gdg-collage-track-col2 flex flex-col">
-            {track2.map((photo, idx) => (
-              <CollageCard key={`c2-a-${idx}`} photo={photo} index={idx + 1} />
-            ))}
-            {track2.map((photo, idx) => (
-              <CollageCard key={`c2-b-${idx}`} photo={photo} index={idx + 1} />
-            ))}
+        {track2.length > 0 && (
+          <div className={`relative h-full overflow-hidden ${track1.length > 0 ? '-mt-8' : ''}`}>
+            <div className="gdg-collage-track-col2 flex flex-col">
+              {track2.map((photo, idx) => (
+                <CollageCard key={`c2-a-${photo.url}-${idx}`} photo={photo} index={idx + 1} />
+              ))}
+              {track2.map((photo, idx) => (
+                <CollageCard key={`c2-b-${photo.url}-${idx}`} photo={photo} index={idx + 1} />
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Subtle top edge fade matching the page background in Light & Dark Mode */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute top-0 left-0 right-0 h-24 sm:h-28 bg-gradient-to-b from-canvas via-canvas/70 to-transparent z-10"
       />
-      {/* Subtle bottom edge fade matching the page background in Light & Dark Mode */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute bottom-0 left-0 right-0 h-32 sm:h-40 bg-gradient-to-t from-canvas via-canvas/80 to-transparent z-10"

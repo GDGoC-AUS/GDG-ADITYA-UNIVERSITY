@@ -24,6 +24,9 @@
   --border-subtle: #e5e7eb;
   --border-strong: #d1d5db;
 
+  --font-plus-jakarta: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-inter: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
   /* Google Developer Groups Brand Colors */
   --gdg-blue: #4285f4;
   --gdg-blue-hover: #1a73e8;
