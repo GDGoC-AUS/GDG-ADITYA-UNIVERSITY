@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import * as cookieParser from 'cookie-parser';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
+import { buildAllowedOriginSet, normalizeOrigin } from './auth/origin.util';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { RuntimeMetricsService } from './common/metrics/runtime-metrics.service';
 
@@ -16,10 +17,19 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
   const metricsService = app.get(RuntimeMetricsService);
   const port = configService.get<number>('port', 3001);
+  const siteUrl = configService.get<string>('siteUrl');
   const corsOrigins = configService.get<string[]>('cors.origins', [
     'http://localhost:3000',
     'http://127.0.0.1:3000'
   ]);
+  const allowedOriginSet = buildAllowedOriginSet(corsOrigins, siteUrl);
+
+  // Respect Render / reverse-proxy X-Forwarded-* headers for client IP & TLS protocol
+  const httpAdapter = app.getHttpAdapter();
+  const instance = httpAdapter?.getInstance?.();
+  if (instance && typeof instance.set === 'function') {
+    instance.set('trust proxy', 1);
+  }
 
   app.enableShutdownHooks();
 
@@ -29,9 +39,23 @@ async function bootstrap() {
   app.use(helmet());
 
   app.enableCors({
-    origin: corsOrigins,
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void
+    ) => {
+      if (!requestOrigin) {
+        callback(null, true);
+        return;
+      }
+      const normalized = normalizeOrigin(requestOrigin);
+      if (normalized && allowedOriginSet.has(normalized)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'Origin'],
     credentials: true
   });
 

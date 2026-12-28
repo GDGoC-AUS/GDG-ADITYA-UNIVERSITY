@@ -34,7 +34,13 @@ export class AuthController {
     this.cookieSecure = this.configService.get<boolean>('auth.cookieSecure', false);
   }
 
+  private setNoCacheHeaders(res: Response): void {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+  }
+
   private setSessionCookie(res: Response, rawToken: string, expiresAt: Date): void {
+    this.setNoCacheHeaders(res);
     res.cookie(this.cookieName, rawToken, {
       httpOnly: true,
       sameSite: 'lax',
@@ -45,6 +51,7 @@ export class AuthController {
   }
 
   private clearSessionCookie(res: Response): void {
+    this.setNoCacheHeaders(res);
     res.clearCookie(this.cookieName, {
       httpOnly: true,
       sameSite: 'lax',
@@ -69,6 +76,7 @@ export class AuthController {
       userAgent: req.headers['user-agent']
     });
 
+    this.setNoCacheHeaders(res);
     if (!result.requiresOtp && result.rawToken && result.expiresAt) {
       this.setSessionCookie(res, result.rawToken, result.expiresAt);
     }
@@ -136,7 +144,11 @@ export class AuthController {
   @Get('me')
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Get current authenticated user' })
-  async getCurrentUser(@CurrentUser() user: AuthUser): Promise<AuthUser> {
+  async getCurrentUser(
+    @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) res: Response
+  ): Promise<AuthUser> {
+    this.setNoCacheHeaders(res);
     return user;
   }
 }

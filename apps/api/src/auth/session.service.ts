@@ -11,6 +11,18 @@ export interface SessionRecord {
   expiresAt: Date;
 }
 
+export interface SessionWithUserRecord {
+  sessionId: string;
+  expiresAt: Date;
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  emailVerified: boolean;
+  profilePhoto: string | null;
+  archivedAt: Date | null;
+}
+
 @Injectable()
 export class SessionService {
   private readonly logger = new Logger(SessionService.name);
@@ -50,6 +62,51 @@ export class SessionService {
 
     this.logger.log(`Session created for user ${userId}`);
     return { rawToken, expiresAt };
+  }
+
+  /**
+   * Validate a session and fetch its user in a single JOIN query (1 DB round-trip).
+   */
+  async validateWithUser(rawToken: string): Promise<SessionWithUserRecord | null> {
+    if (!rawToken || rawToken.length < 16) return null;
+    const tokenHash = hashOpaqueToken(rawToken);
+
+    const rows = await this.db.sql<SessionWithUserRecord[]>`
+      SELECT
+        s.id AS "sessionId",
+        s.expires_at AS "expiresAt",
+        u.id,
+        u.email,
+        u.name,
+        u.role,
+        u.email_verified AS "emailVerified",
+        u.profile_photo AS "profilePhoto",
+        u.archived_at AS "archivedAt"
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ${tokenHash}
+      LIMIT 1
+    `;
+    const record = rows[0];
+
+    if (!record || record.archivedAt || new Date(record.expiresAt) <= new Date()) {
+      return null;
+    }
+
+    const expiresAt = new Date(record.expiresAt);
+    const timeUntilExpiry = expiresAt.getTime() - Date.now();
+    const thresholdMs = REFRESH_THRESHOLD_HOURS * 60 * 60 * 1000;
+    if (timeUntilExpiry <= thresholdMs) {
+      const nextExpiry = new Date(Date.now() + this.ttlHours * 60 * 60 * 1000);
+      await this.db.sql`
+        UPDATE sessions
+        SET expires_at = ${nextExpiry}, updated_at = NOW()
+        WHERE id = ${record.sessionId}
+      `;
+      return { ...record, expiresAt: nextExpiry };
+    }
+
+    return { ...record, expiresAt };
   }
 
   /**

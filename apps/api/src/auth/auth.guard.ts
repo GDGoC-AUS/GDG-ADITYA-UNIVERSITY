@@ -3,20 +3,23 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
+import { buildAllowedOriginSet, evaluateSameOriginCsrf } from './origin.util';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
  * Authenticates requests via HttpOnly `gdg_session` cookie (preferred)
  * or explicit `Authorization: Bearer <token>` header (API/testing clients).
- * Enforces Origin/Referer CSRF check for cookie-authenticated mutations.
+ * Enforces normalized Origin/Referer CSRF check for cookie-authenticated mutations.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly logger = new Logger(AuthGuard.name);
   private readonly cookieName: string;
   private readonly allowedOrigins: Set<string>;
 
@@ -29,7 +32,8 @@ export class AuthGuard implements CanActivate {
       'http://localhost:3000',
       'http://127.0.0.1:3000'
     ]);
-    this.allowedOrigins = new Set(origins.map((o) => o.replace(/\/$/, '')));
+    const siteUrl = this.configService.get<string>('siteUrl');
+    this.allowedOrigins = buildAllowedOriginSet(origins, siteUrl);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -75,32 +79,24 @@ export class AuthGuard implements CanActivate {
   }
 
   private enforceSameOriginCsrf(request: {
-    headers: { origin?: string; referer?: string; host?: string };
+    method?: string;
+    originalUrl?: string;
+    protocol?: string;
+    headers: {
+      origin?: string;
+      referer?: string;
+      host?: string;
+      'x-forwarded-proto'?: string;
+      'sec-fetch-site'?: string;
+    };
   }): void {
-    const originHeader = request.headers.origin;
-    const refererHeader = request.headers.referer;
-    const requestOrigin = originHeader
-      ? originHeader.replace(/\/$/, '')
-      : refererHeader
-        ? (() => {
-            try {
-              return new URL(refererHeader).origin;
-            } catch {
-              return undefined;
-            }
-          })()
-        : undefined;
-
-    if (!requestOrigin) {
-      // Allow same-origin requests from tools without Origin/Referer only if Host isn't cross-site
-      return;
-    }
-
-    const isAllowed =
-      this.allowedOrigins.has(requestOrigin) ||
-      (request.headers.host && requestOrigin.endsWith(`://${request.headers.host}`));
-
-    if (!isAllowed) {
+    const check = evaluateSameOriginCsrf(request.headers, this.allowedOrigins, request.protocol);
+    if (!check.allowed) {
+      this.logger.warn(
+        `Rejected cookie mutation (${request.method ?? 'UNKNOWN'} ${
+          (request.originalUrl || '').split('?')[0]
+        }): reason=${check.reason ?? 'unknown'}, origin=${check.resolvedOrigin ?? 'none'}`
+      );
       throw new ForbiddenException('Cross-origin state-changing request rejected');
     }
   }

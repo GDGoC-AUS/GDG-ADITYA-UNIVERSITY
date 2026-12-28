@@ -12,7 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import { EmailService } from './email.service';
 import { OtpService } from './otp.service';
 import { SessionService } from './session.service';
-import { verifyPassword } from './password.util';
+import { verifyPasswordAsync } from './password.util';
 
 export interface AuthUser {
   id: string;
@@ -121,6 +121,12 @@ export class AuthService {
       }
     }
 
+    if (this.failedAttempts.size > 500) {
+      const now = Date.now();
+      for (const [k, v] of this.failedAttempts.entries()) {
+        if (v.lockedUntil <= now && v.count < 5) this.failedAttempts.delete(k);
+      }
+    }
     this.failedAttempts.set(key, entry);
   }
 
@@ -165,14 +171,26 @@ export class AuthService {
     password: string,
     meta?: { ipAddress?: string; userAgent?: string }
   ): Promise<LoginResult> {
+    const totalStart = Date.now();
     const normalizedEmail = email.trim().toLowerCase();
     const lockKey = this.cooldownKey(normalizedEmail, meta?.ipAddress);
     this.checkLoginCooldown(lockKey);
 
+    const lookupStart = Date.now();
     const user = await this.findUserByEmail(normalizedEmail);
+    const lookupMs = Date.now() - lookupStart;
 
-    if (!user || user.archivedAt || !verifyPassword(password, user.passwordHash)) {
-      this.logger.warn(`Failed login attempt for ${normalizedEmail}`);
+    const kdfStart = Date.now();
+    const passwordValid =
+      Boolean(user) &&
+      !user!.archivedAt &&
+      (await verifyPasswordAsync(password, user!.passwordHash));
+    const kdfMs = Date.now() - kdfStart;
+
+    if (!user || user.archivedAt || !passwordValid) {
+      this.logger.warn(
+        `Failed login attempt (lookupMs=${lookupMs}, kdfMs=${kdfMs}, totalMs=${Date.now() - totalStart})`
+      );
       if (user) {
         await this.auditService.log({
           userId: user.id,
@@ -200,25 +218,35 @@ export class AuthService {
 
     if (this.requireAdminOtp && ADMIN_ROLES.has(user.role)) {
       await this.otpService.generateAndSend(user.id, user.email, user.name);
+      this.logger.log(
+        `Login OTP issued (lookupMs=${lookupMs}, kdfMs=${kdfMs}, totalMs=${Date.now() - totalStart})`
+      );
       return { requiresOtp: true, user: authUser };
     }
 
-    const { rawToken, expiresAt } = await this.sessionService.createSession(user.id, meta);
+    // Parallelize independent DB writes so remote Supabase round-trips overlap (~3x -> ~1x RTT)
+    const persistStart = Date.now();
+    const [{ rawToken, expiresAt }] = await Promise.all([
+      this.sessionService.createSession(user.id, meta),
+      this.db.sql`
+        UPDATE users
+        SET last_login_at = NOW(), updated_at = NOW()
+        WHERE id = ${user.id}
+      `,
+      this.auditService.log({
+        userId: user.id,
+        action: 'AUTH_LOGIN_SUCCESS',
+        entityType: 'User',
+        entityId: user.id,
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent
+      })
+    ]);
+    const persistMs = Date.now() - persistStart;
 
-    await this.db.sql`
-      UPDATE users
-      SET last_login_at = NOW(), updated_at = NOW()
-      WHERE id = ${user.id}
-    `;
-
-    await this.auditService.log({
-      userId: user.id,
-      action: 'AUTH_LOGIN_SUCCESS',
-      entityType: 'User',
-      entityId: user.id,
-      ipAddress: meta?.ipAddress,
-      userAgent: meta?.userAgent
-    });
+    this.logger.log(
+      `Login completed (lookupMs=${lookupMs}, kdfMs=${kdfMs}, persistMs=${persistMs}, totalMs=${Date.now() - totalStart})`
+    );
 
     return {
       requiresOtp: false,
@@ -244,22 +272,22 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired verification code');
     }
 
-    const { rawToken, expiresAt } = await this.sessionService.createSession(userId, meta);
-
-    await this.db.sql`
-      UPDATE users
-      SET last_login_at = NOW(), updated_at = NOW()
-      WHERE id = ${user.id}
-    `;
-
-    await this.auditService.log({
-      userId: user.id,
-      action: 'AUTH_OTP_VERIFIED',
-      entityType: 'User',
-      entityId: user.id,
-      ipAddress: meta?.ipAddress,
-      userAgent: meta?.userAgent
-    });
+    const [{ rawToken, expiresAt }] = await Promise.all([
+      this.sessionService.createSession(userId, meta),
+      this.db.sql`
+        UPDATE users
+        SET last_login_at = NOW(), updated_at = NOW()
+        WHERE id = ${user.id}
+      `,
+      this.auditService.log({
+        userId: user.id,
+        action: 'AUTH_OTP_VERIFIED',
+        entityType: 'User',
+        entityId: user.id,
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent
+      })
+    ]);
 
     return {
       rawToken,
@@ -276,6 +304,19 @@ export class AuthService {
   }
 
   async validateSession(rawToken: string): Promise<AuthUser | null> {
+    if (typeof this.sessionService.validateWithUser === 'function') {
+      const joined = await this.sessionService.validateWithUser(rawToken);
+      if (!joined) return null;
+      return {
+        id: joined.id,
+        email: joined.email,
+        name: joined.name,
+        role: joined.role as UserRole,
+        emailVerified: joined.emailVerified,
+        profilePhoto: joined.profilePhoto
+      };
+    }
+
     const session = await this.sessionService.validate(rawToken);
     if (!session) return null;
 
