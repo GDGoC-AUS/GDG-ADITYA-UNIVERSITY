@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { GlassLinkButton } from '@/components/shared/GlassLinkButton';
 import { GdgLogo } from './GdgLogo';
+import { TotalVisitorsCounter } from './TotalVisitorsCounter';
 
 export function SiteFooter() {
   const year = new Date().getFullYear();
@@ -109,6 +110,7 @@ export function SiteFooter() {
         <div className="mt-12 pt-6 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
           <p>© {year} Google Developer Groups on Campus — Aditya University.</p>
           <div className="flex flex-wrap items-center gap-4">
+            <TotalVisitorsCounter />
             <Link href="/privacy" className="hover:text-ink transition-colors">
               Privacy
             </Link>
