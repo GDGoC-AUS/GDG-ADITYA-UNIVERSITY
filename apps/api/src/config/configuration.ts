@@ -1,3 +1,5 @@
+import { buildAllowedOriginSet } from '../auth/origin.util';
+
 export interface AppConfig {
   nodeEnv: string;
   port: number;
@@ -52,6 +54,13 @@ export interface AppConfig {
 
 export default (): AppConfig => {
   const nodeEnv = process.env.NODE_ENV || 'development';
+  const rawCorsOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+    : ['http://localhost:3000', 'http://127.0.0.1:3000'];
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const normalizedOrigins = Array.from(buildAllowedOriginSet(rawCorsOrigins, siteUrl));
   return {
     nodeEnv,
     port: parseInt(process.env.PORT || '3001', 10),
@@ -71,11 +80,7 @@ export default (): AppConfig => {
       prepare: process.env.DB_PREPARE !== 'false'
     },
     cors: {
-      origins: process.env.CORS_ORIGINS
-        ? process.env.CORS_ORIGINS.split(',')
-            .map((origin) => origin.trim())
-            .filter(Boolean)
-        : ['http://localhost:3000', 'http://127.0.0.1:3000']
+      origins: normalizedOrigins.length > 0 ? normalizedOrigins : rawCorsOrigins
     },
     auth: {
       cookieName: process.env.SESSION_COOKIE_NAME || 'gdg_session',
@@ -113,7 +118,7 @@ export default (): AppConfig => {
     supportEmail: process.env.SUPPORT_EMAIL,
     adminEmail: process.env.ADMIN_EMAIL || process.env.ADMIN_CONTACT_EMAIL,
     adminContactEmail: process.env.ADMIN_CONTACT_EMAIL || process.env.ADMIN_EMAIL,
-    siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+    siteUrl,
     enableSwagger:
       process.env.ENABLE_SWAGGER !== undefined
         ? process.env.ENABLE_SWAGGER === 'true'
