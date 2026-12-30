@@ -1,28 +1,55 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
-import { fetchManagementEvent, getSessionToken } from '@/lib/api';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import AdminEventForm from '@/components/events/AdminEventForm';
-import RegistrationFormBuilder from '@/components/events/RegistrationFormBuilder';
+import { fetchManagementEvent, getSessionToken, type ApiEvent } from '@/lib/api';
 
-export default function EventEditPage({ params }: { params: Promise<{ id: string }> }) {
+export default function AdminEditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
-  const [event, setEvent] = useState<Record<string, unknown> | null>(null);
-  const [error, setError] = useState('');
+  const [event, setEvent] = useState<ApiEvent | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
     void fetchManagementEvent(id, getSessionToken())
       .then(setEvent)
-      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Unable to load event.'));
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? err.message : 'Unable to load event')
+      );
   }, [id]);
-  if (error) return <main className="p-8 text-red-700">{error}</main>;
-  if (!event) return <main className="p-8">Loading event…</main>;
+
   return (
-    <main className="mx-auto max-w-6xl space-y-8 p-8">
-      <h1 className="text-3xl font-bold">Edit {String(event.title)}</h1>
-      <AdminEventForm event={event} onSaved={() => router.push(`/admin/events/${id}`)} />
-      <RegistrationFormBuilder eventId={id} />
+    <main className="mx-auto max-w-4xl space-y-6 p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{event?.title ? `Edit: ${event.title}` : 'Edit event'}</h1>
+          <p className="mt-1 text-sm text-[#6d706f]">
+            Update details, schedule, venue, and cover imagery.
+          </p>
+        </div>
+        <Link
+          href="/admin/events"
+          className="inline-flex items-center gap-2 rounded border border-[#d7d8d2] bg-white px-4 py-2 text-sm font-semibold text-[#101114] hover:border-[#101114]"
+        >
+          <ArrowLeft size={15} /> Back to events
+        </Link>
+      </div>
+
+      {error ? (
+        <div role="alert" className="rounded border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
+      {!event && !error ? <p className="text-sm text-[#6d706f]">Loading event…</p> : null}
+      {event ? (
+        <AdminEventForm
+          event={event as unknown as Record<string, unknown>}
+          onSaved={(savedId) => router.push(`/admin/events/${savedId}`)}
+        />
+      ) : null}
     </main>
   );
 }

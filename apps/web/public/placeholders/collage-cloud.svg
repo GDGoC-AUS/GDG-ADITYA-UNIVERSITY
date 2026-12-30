@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" fill="none">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="640" y2="420" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FEF7E0"/>
+      <stop offset="1" stop-color="#E8F0FE"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="420" fill="url(#g)"/>
+  <circle cx="524.8" cy="92.4" r="100.8" fill="#FBBC04" fill-opacity="0.14"/>
+  <circle cx="102.4" cy="336" r="92.4" fill="#4285F4" fill-opacity="0.14"/>
+  <g transform="translate(268, 136)">
+    <path d="M36 16L10 38L36 60" stroke="#FBBC04" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M68 16L94 38L68 60" stroke="#4285F4" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="320" y="238" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="700" fill="#202124">Cloud Study Jam</text>
+  <text x="320" y="268" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="500" fill="#5F6368">Deployments &amp; AI labs</text>
+  <rect x="170" y="364" width="300" height="32" rx="16" fill="rgba(255,255,255,0.85)"/>
+  <text x="320" y="385" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#5F6368">Placeholder — Replace via Admin Settings</text>
+</svg>

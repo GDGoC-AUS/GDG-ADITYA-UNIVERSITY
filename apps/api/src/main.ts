@@ -3,47 +3,67 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import * as cookieParser from 'cookie-parser';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
+import { buildAllowedOriginSet, normalizeOrigin } from './auth/origin.util';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { RuntimeMetricsService } from './common/metrics/runtime-metrics.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
   const configService = app.get(ConfigService);
+  const metricsService = app.get(RuntimeMetricsService);
   const port = configService.get<number>('port', 3001);
-  const nodeEnv = configService.get<string>('nodeEnv', 'development');
+  const siteUrl = configService.get<string>('siteUrl');
   const corsOrigins = configService.get<string[]>('cors.origins', [
     'http://localhost:3000',
     'http://127.0.0.1:3000'
   ]);
+  const allowedOriginSet = buildAllowedOriginSet(corsOrigins, siteUrl);
 
-  // Enable graceful shutdown hooks
+  // Respect Render / reverse-proxy X-Forwarded-* headers for client IP & TLS protocol
+  const httpAdapter = app.getHttpAdapter();
+  const instance = httpAdapter?.getInstance?.();
+  if (instance && typeof instance.set === 'function') {
+    instance.set('trust proxy', 1);
+  }
+
   app.enableShutdownHooks();
 
-  // Configure body size limits
-  app.use(json({ limit: '10mb' }));
-  app.use(urlencoded({ extended: true, limit: '10mb' }));
-
-  // Security headers via Helmet
+  app.use(cookieParser());
+  app.use(json({ limit: '5mb' }));
+  app.use(urlencoded({ extended: true, limit: '5mb' }));
   app.use(helmet());
 
-  // Global CORS configuration
   app.enableCors({
-    origin: corsOrigins,
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void
+    ) => {
+      if (!requestOrigin) {
+        callback(null, true);
+        return;
+      }
+      const normalized = normalizeOrigin(requestOrigin);
+      if (normalized && allowedOriginSet.has(normalized)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'Origin'],
     credentials: true
   });
 
-  // Global API prefix
-  app.setGlobalPrefix('api');
+  // Versioned REST API prefix
+  app.setGlobalPrefix('api/v1');
 
-  // Global exception filter for resilience
-  app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalFilters(new HttpExceptionFilter(metricsService));
 
-  // Global request validation pipe
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -55,26 +75,24 @@ async function bootstrap() {
     })
   );
 
-  // OpenAPI / Swagger Documentation - Gated in production unless explicitly enabled
-  const enableSwagger = configService.get<string>(
-    'enableSwagger',
-    nodeEnv !== 'production' ? 'true' : 'false'
-  );
-  if (enableSwagger === 'true' || nodeEnv !== 'production') {
+  const enableSwagger = configService.get<boolean>('enableSwagger', false);
+  if (enableSwagger) {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('GDG on Campus Aditya University API')
-      .setDescription('Production REST API for GDG on Campus event management platform')
-      .setVersion('0.1.0')
-      .addTag('Health')
+      .setDescription('Versioned REST API for GDG on Campus Aditya University platform')
+      .setVersion('1.0.0')
+      .addCookieAuth('gdg_session')
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);
-    SwaggerModule.setup('api/docs', app, document);
-    logger.log(`📚 API Documentation available at: http://localhost:${port}/api/docs`);
+    SwaggerModule.setup('api/v1/docs', app, document);
+    logger.log(`API Documentation available at: http://localhost:${port}/api/v1/docs`);
   }
 
-  await app.listen(port);
-  logger.log(`🚀 GDG Backend API is running on: http://localhost:${port}/api`);
+  const server = await app.listen(port);
+  server.setTimeout(30_000);
+  server.keepAliveTimeout = 65_000;
+  logger.log(`GDG Backend API running on: http://localhost:${port}/api/v1`);
 }
 
 void bootstrap();

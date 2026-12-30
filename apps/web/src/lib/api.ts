@@ -1,4 +1,6 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+import { getApiBaseUrl } from './api-url';
+
+const API_URL = getApiBaseUrl();
 
 export type ApiEvent = {
   id: string;
@@ -47,8 +49,8 @@ export type RegistrationField = {
 };
 
 export function getSessionToken(): string {
-  if (typeof window === 'undefined') return '';
-  return localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
+  // Authentication uses HttpOnly cookies exclusively; tokens are never stored in localStorage.
+  return '';
 }
 
 export function apiUrl(path: string): string {

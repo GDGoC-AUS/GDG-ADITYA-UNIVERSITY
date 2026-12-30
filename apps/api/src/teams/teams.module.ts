@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TeamsController } from './teams.controller';
 import { TeamsService } from './teams.service';
-import { PrismaModule } from '../prisma/prisma.module';
+import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [DatabaseModule, AuthModule],
   controllers: [TeamsController],
   providers: [TeamsService],
   exports: [TeamsService]

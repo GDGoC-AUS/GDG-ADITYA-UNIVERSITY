@@ -5,9 +5,9 @@ import {
   BadRequestException,
   Logger
 } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
+import { NotificationCategory } from '@gdg/types';
+import { PostgresService } from '../database/postgres.service';
 import { EmailService } from '../auth/email.service';
-import { NotificationCategory } from '@prisma/client';
 import { NotificationQueryDto, UpdateNotificationPreferenceDto } from './dto/notifications.dto';
 
 export interface SendNotificationOptions {
@@ -25,55 +25,60 @@ export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: PostgresService,
     private readonly emailService: EmailService
   ) {}
 
-  /**
-   * Reusable notification dispatcher
-   * Checks NotificationPreference before creating in-app notification and sending email.
-   */
   async send(options: SendNotificationOptions) {
     const { userId, title, message, category, eventId, actionUrl, sendEmail } = options;
 
-    // Check preference
-    const pref = await this.prisma.notificationPreference.findUnique({
-      where: {
-        userId_category: {
-          userId,
-          category
-        }
-      }
-    });
+    const prefRows = await this.db.sql<Array<{ enabled: boolean }>>`
+      SELECT enabled FROM notification_preferences
+      WHERE user_id = ${userId} AND category::text = ${category}
+      LIMIT 1
+    `;
 
-    if (pref && !pref.enabled) {
+    if (prefRows[0] && !prefRows[0].enabled) {
       this.logger.log(
         `Notification skipped for user ${userId} due to preference setting for category ${category}`
       );
       return null;
     }
 
-    // Create in-app notification
-    const notification = await this.prisma.notification.create({
-      data: {
-        userId,
-        title,
-        message,
-        category,
-        eventId,
-        actionUrl
-      }
-    });
+    const [notification] = await this.db.sql<Record<string, unknown>[]>`
+      INSERT INTO notifications (
+        id, user_id, title, message, category, is_read, event_id, action_url, created_at
+      )
+      VALUES (
+        gen_random_uuid(),
+        ${userId},
+        ${title},
+        ${message},
+        ${category},
+        false,
+        ${eventId ?? null},
+        ${actionUrl ?? null},
+        NOW()
+      )
+      RETURNING
+        id, user_id AS "userId", title, message, category,
+        is_read AS "isRead", read_at AS "readAt",
+        action_url AS "actionUrl", event_id AS "eventId",
+        created_at AS "createdAt"
+    `;
 
-    // Send email if requested and email exists
     if (sendEmail) {
       try {
-        const user = await this.prisma.user.findUnique({
-          where: { id: userId },
-          select: { email: true, name: true }
-        });
-        if (user?.email) {
-          await this.emailService.sendNotificationEmail(user.email, user.name, title, message);
+        const userRows = await this.db.sql<Array<{ email: string; name: string }>>`
+          SELECT email, name FROM users WHERE id = ${userId} LIMIT 1
+        `;
+        if (userRows[0]?.email) {
+          await this.emailService.sendNotificationEmail(
+            userRows[0].email,
+            userRows[0].name,
+            title,
+            message
+          );
         }
       } catch (error) {
         this.logger.error(`Failed to send notification email to user ${userId}:`, error);
@@ -83,31 +88,38 @@ export class NotificationsService {
     return notification;
   }
 
-  /**
-   * Get user's paginated notifications
-   */
   async getUserNotifications(userId: string, query: NotificationQueryDto) {
     const page = query.page || 1;
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
+    const category = query.category ?? null;
+    const unreadOnly = Boolean(query.unreadOnly);
 
-    const where: any = { userId };
-    if (query.category) {
-      where.category = query.category;
-    }
-    if (query.unreadOnly) {
-      where.isRead = false;
-    }
-
-    const [items, total] = await Promise.all([
-      this.prisma.notification.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit
-      }),
-      this.prisma.notification.count({ where })
+    const [items, countRows] = await Promise.all([
+      this.db.sql`
+        SELECT
+          id, user_id AS "userId", title, message, category,
+          is_read AS "isRead", read_at AS "readAt",
+          action_url AS "actionUrl", event_id AS "eventId",
+          created_at AS "createdAt"
+        FROM notifications
+        WHERE user_id = ${userId}
+          AND (${category}::text IS NULL OR category::text = ${category})
+          AND (${unreadOnly} = false OR is_read = false)
+        ORDER BY created_at DESC
+        OFFSET ${skip}
+        LIMIT ${limit}
+      `,
+      this.db.sql<Array<{ count: number }>>`
+        SELECT COUNT(*)::int AS count
+        FROM notifications
+        WHERE user_id = ${userId}
+          AND (${category}::text IS NULL OR category::text = ${category})
+          AND (${unreadOnly} = false OR is_read = false)
+      `
     ]);
+
+    const total = countRows[0]?.count ?? 0;
 
     return {
       items,
@@ -120,69 +132,65 @@ export class NotificationsService {
     };
   }
 
-  /**
-   * Get unread notification count
-   */
   async getUnreadCount(userId: string): Promise<{ count: number }> {
-    const count = await this.prisma.notification.count({
-      where: { userId, isRead: false }
-    });
-    return { count };
+    const rows = await this.db.sql<Array<{ count: number }>>`
+      SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = ${userId} AND is_read = false
+    `;
+    return { count: rows[0]?.count ?? 0 };
   }
 
-  /**
-   * Mark a single notification as read
-   */
   async markAsRead(userId: string, notificationId: string) {
-    const notification = await this.prisma.notification.findUnique({
-      where: { id: notificationId }
-    });
+    const rows = await this.db.sql<
+      Array<{ id: string; userId: string; isRead: boolean; [key: string]: unknown }>
+    >`
+      SELECT
+        id, user_id AS "userId", title, message, category,
+        is_read AS "isRead", read_at AS "readAt",
+        action_url AS "actionUrl", event_id AS "eventId",
+        created_at AS "createdAt"
+      FROM notifications
+      WHERE id = ${notificationId}
+      LIMIT 1
+    `;
+    const notification = rows[0];
 
     if (!notification) {
       throw new NotFoundException('Notification not found');
     }
-
     if (notification.userId !== userId) {
       throw new ForbiddenException('Access denied');
     }
-
     if (notification.isRead) {
       return notification;
     }
 
-    return this.prisma.notification.update({
-      where: { id: notificationId },
-      data: {
-        isRead: true,
-        readAt: new Date()
-      }
-    });
+    const [updated] = await this.db.sql`
+      UPDATE notifications
+      SET is_read = true, read_at = NOW()
+      WHERE id = ${notificationId}
+      RETURNING
+        id, user_id AS "userId", title, message, category,
+        is_read AS "isRead", read_at AS "readAt",
+        action_url AS "actionUrl", event_id AS "eventId",
+        created_at AS "createdAt"
+    `;
+    return updated;
   }
 
-  /**
-   * Mark all unread notifications as read for current user
-   */
   async markAllAsRead(userId: string) {
-    const result = await this.prisma.notification.updateMany({
-      where: { userId, isRead: false },
-      data: {
-        isRead: true,
-        readAt: new Date()
-      }
-    });
-
+    const result = await this.db.sql`
+      UPDATE notifications
+      SET is_read = true, read_at = NOW()
+      WHERE user_id = ${userId} AND is_read = false
+    `;
     return { updatedCount: result.count };
   }
 
-  /**
-   * Get user notification preferences
-   */
   async getUserPreferences(userId: string) {
-    const preferences = await this.prisma.notificationPreference.findMany({
-      where: { userId }
-    });
+    const preferences = await this.db.sql<Array<{ category: string; enabled: boolean }>>`
+      SELECT category, enabled FROM notification_preferences WHERE user_id = ${userId}
+    `;
 
-    // Ensure all categories have a representation (default true if missing)
     const allCategories = Object.values(NotificationCategory);
     return allCategories.map((cat) => {
       const existing = preferences.find((p) => p.category === cat);
@@ -193,9 +201,6 @@ export class NotificationsService {
     });
   }
 
-  /**
-   * Upsert notification preference
-   */
   async updatePreference(
     userId: string,
     dto: UpdateNotificationPreferenceDto,
@@ -205,37 +210,31 @@ export class NotificationsService {
       throw new BadRequestException(`Invalid notification category: ${dto.category}`);
     }
 
-    const updated = await this.prisma.notificationPreference.upsert({
-      where: {
-        userId_category: {
-          userId,
-          category: dto.category
-        }
-      },
-      create: {
-        userId,
-        category: dto.category,
-        enabled: dto.enabled
-      },
-      update: {
-        enabled: dto.enabled
-      }
-    });
+    const [updated] = await this.db.sql<Array<{ id: string; [key: string]: unknown }>>`
+      INSERT INTO notification_preferences (id, user_id, category, enabled, created_at, updated_at)
+      VALUES (gen_random_uuid(), ${userId}, ${dto.category}, ${dto.enabled}, NOW(), NOW())
+      ON CONFLICT (user_id, category) DO UPDATE SET
+        enabled = EXCLUDED.enabled,
+        updated_at = NOW()
+      RETURNING
+        id, user_id AS "userId", category, enabled,
+        created_at AS "createdAt", updated_at AS "updatedAt"
+    `;
 
-    await this.prisma.auditLog.create({
-      data: {
-        action: 'NOTIFICATION_PREFERENCE_UPDATED',
-        entityType: 'NotificationPreference',
-        entityId: updated.id,
-        userId,
-        metadata: {
-          category: dto.category,
-          enabled: dto.enabled
-        },
-        ipAddress: reqMeta?.ip,
-        userAgent: reqMeta?.userAgent
-      }
-    });
+    await this.db.sql`
+      INSERT INTO audit_logs (id, action, entity_type, entity_id, user_id, metadata, ip_address, user_agent, occurred_at)
+      VALUES (
+        gen_random_uuid(),
+        'NOTIFICATION_PREFERENCE_UPDATED',
+        'NotificationPreference',
+        ${updated.id},
+        ${userId},
+        ${this.db.json({ category: dto.category, enabled: dto.enabled })},
+        ${reqMeta?.ip ?? null},
+        ${reqMeta?.userAgent ?? null},
+        NOW()
+      )
+    `;
 
     return updated;
   }

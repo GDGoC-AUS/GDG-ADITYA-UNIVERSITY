@@ -38,7 +38,7 @@ export default function RegistrationFormBuilder({ eventId }: { eventId: string }
   async function save() {
     setMessage('');
     try {
-      const token = localStorage.getItem('sessionToken') || localStorage.getItem('token') || '';
+      const token = '';
       await saveRegistrationForm(
         eventId,
         {

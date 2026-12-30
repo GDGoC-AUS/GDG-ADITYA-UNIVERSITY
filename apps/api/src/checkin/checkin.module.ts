@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from '../prisma/prisma.module';
+import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
 import { CheckinController } from './checkin.controller';
 import { CheckinService } from './checkin.service';
@@ -7,7 +7,7 @@ import { CheckinService } from './checkin.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [PrismaModule, AuthModule, NotificationsModule],
+  imports: [DatabaseModule, AuthModule, NotificationsModule],
   controllers: [CheckinController],
   providers: [CheckinService],
   exports: [CheckinService]

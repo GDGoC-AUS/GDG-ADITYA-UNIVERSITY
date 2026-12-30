@@ -41,7 +41,7 @@ export class CertificatesController {
 
   @Post('certificates/:id/revoke')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async revokeCertificate(
     @Param('id') id: string,
     @Body() dto: RevokeCertificateDto,
@@ -57,7 +57,7 @@ export class CertificatesController {
 
   @Get('events/:eventId/certificates/templates')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async getTemplates(
     @Param('eventId') eventId: string,
     @CurrentUser('id') userId: string,
@@ -68,7 +68,7 @@ export class CertificatesController {
 
   @Post('events/:eventId/certificates/templates')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async createTemplate(
     @Param('eventId') eventId: string,
     @Body() dto: CreateCertificateTemplateDto,
@@ -80,7 +80,7 @@ export class CertificatesController {
 
   @Patch('events/:eventId/certificates/templates/:templateId')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async updateTemplate(
     @Param('eventId') eventId: string,
     @Param('templateId') templateId: string,
@@ -93,7 +93,7 @@ export class CertificatesController {
 
   @Delete('events/:eventId/certificates/templates/:templateId')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async deleteTemplate(
     @Param('eventId') eventId: string,
     @Param('templateId') templateId: string,
@@ -109,7 +109,7 @@ export class CertificatesController {
 
   @Post('events/:eventId/certificates/issue')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
   async issueCertificates(
     @Param('eventId') eventId: string,
     @Body() dto: IssueCertificatesDto,
@@ -121,7 +121,7 @@ export class CertificatesController {
 
   @Get('events/:eventId/certificates')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER, UserRole.PARTICIPANT)
   async getEventCertificates(
     @Param('eventId') eventId: string,
     @CurrentUser('id') userId: string,

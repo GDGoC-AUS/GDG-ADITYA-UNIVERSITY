@@ -1,251 +1,112 @@
-# GDG on Campus - Aditya University Event Management Platform
+# GDG on Campus — Aditya University
 
-> **Phase 1: Production-Grade Monorepo Foundation**  
-> A high-performance, modular, and scalable monorepo architecture engineered for Google Developer Groups (GDG) on Campus at Aditya University.
+Official community and event management platform for **Google Developer Groups on Campus at Aditya University**.
 
----
+## Technology Stack
 
-## 🚀 Overview
+- **Frontend:** Next.js 15 (App Router), TypeScript, Tailwind CSS v4, shadcn/ui patterns, Motion, Lucide icons
+- **Backend:** NestJS 11 (modular monolith), TypeScript, versioned REST API (`/api/v1`), Swagger (`/api/v1/docs`)
+- **Database:** Supabase PostgreSQL accessed by the NestJS API through Postgres.js
+- **Object storage:** Supabase Storage, with an optional Supabase S3-compatible provider
+- **Email:** Resend (with persistent `EmailDeliveryLog` status tracking and safe retry — no Redis required)
+- **Containers:** Docker Compose for the API and web app; local PostgreSQL is optional
 
-This repository hosts the event-management platform for the GDG on Campus Aditya University chapter. The platform is designed to handle community events, hackathons, speaker sessions, registrations, check-ins, judging, and certificates.
-
-Phase 1 provides the solid, production-grade foundation for the entire ecosystem:
-
-- Strict **TypeScript** across the entire stack.
-- **Turborepo** + **pnpm** monorepo workspace orchestration.
-- **Next.js 15** (App Router, Tailwind CSS, shadcn/ui) for the frontend web application.
-- **NestJS** (Modular REST API, Global `/api` prefix, ValidationPipe, Helmet, CORS, Swagger) for the backend.
-- **Prisma ORM** configured for PostgreSQL & Supabase (connection pooling + direct URL support).
-- **Docker** & **Docker Compose** containerized environments.
-- **GitHub Actions** CI pipeline for automated linting, type-checking, testing, and production builds.
+> **Free platform:** Payments, Cashfree, subscriptions, and Redis/BullMQ were intentionally removed to keep the architecture simple, reliable, and zero-fee for students.
 
 ---
 
-## 🏗️ Architecture & Repository Structure
+## Key Features
 
-```
-GDG-ADITYA-UNIVERSITY/
-├── apps/
-│   ├── web/                     # Next.js frontend application
-│   │   ├── src/
-│   │   │   ├── app/             # App Router pages & layouts
-│   │   │   ├── components/ui/   # shadcn/ui components (Button, Card, Badge)
-│   │   │   └── lib/             # API client & utility functions
-│   │   ├── package.json
-│   │   ├── tsconfig.json
-│   │   └── next.config.ts
-│   │
-│   └── api/                     # NestJS REST API backend
-│       ├── src/
-│       │   ├── config/          # Environment configuration & validation
-│       │   ├── health/          # Health module (GET /api/health, GET /api/version)
-│       │   ├── prisma/          # PrismaService with connection lifecycle management
-│       │   ├── app.module.ts
-│       │   └── main.ts          # Global prefix /api, CORS, Helmet, ValidationPipe
-│       ├── test/                # E2E test suites (Jest + Supertest)
-│       ├── package.json
-│       ├── tsconfig.json
-│       └── nest-cli.json
-│
-├── packages/
-│   ├── config/                  # Shared TypeScript configuration presets
-│   ├── types/                   # Shared TypeScript models, contracts & DTOs
-│   └── eslint-config/           # Shared ESLint rules across apps
-│
-├── prisma/
-│   └── schema.prisma            # Supabase PostgreSQL schema with direct connection support
-│
-├── .github/
-│   └── workflows/
-│       └── ci.yml               # Automated CI (Install, Lint, Typecheck, Test, Build)
-│
-├── docker/
-│   ├── Dockerfile.web           # Multi-stage production Dockerfile for Next.js
-│   └── Dockerfile.api           # Multi-stage production Dockerfile for NestJS
-├── docker-compose.yml           # Compose for local development (api, web, redis, postgres)
-├── .env.example                 # Documented environment variable template
-├── pnpm-workspace.yaml          # Monorepo workspace definition
-├── turbo.json                   # Turborepo task pipeline configuration
-├── package.json                 # Monorepo root scripts & dev dependencies
-└── README.md                    # Project documentation
-```
+### Public Website
+
+- **Homepage (`/`)** — Reference-inspired hero with stationary Google-colored typography, floating pill navigation (`Home`, `About`, `Events`, `Articles`, `Contact`), and **two independent continuously descending vertical masonry photo columns** (55s & 65s, seamless duplicated loop with `translateY(-50%) → translateY(0%)`, gradient edge fades, `prefers-reduced-motion` support).
+- **About (`/about`)** — Mission, pillars, activities, technologies, and editable FAQ accordion.
+- **Events (`/events`, `/events/[slug]`)** — Upcoming & past events, search, categories, capacity & deadline checks, **free student registration without mandatory accounts**, confirmation ID, self-service cancellation, and waitlist support.
+- **Team (`/team`)** — Faculty coordinator, organizers, technical leads, design, events, and community teams.
+- **Projects (`/projects`)** — Student project showcase with technologies, team members, GitHub, and live demo URLs.
+- **Articles (`/articles`, `/articles/[slug]`)** — Technical blog posts with categories, author info, publication dates, and SEO metadata.
+- **Announcements (`/announcements`)** — Pinned and latest chapter updates.
+- **Contact (`/contact`)** — Validated contact form with honeypot spam trap and rate limiting.
+
+### Admin Dashboard (`/admin/*`)
+
+Unified PostgreSQL authentication with **scrypt password hashing**, **SHA-256 hashed DB sessions**, **HttpOnly SameSite=Lax cookies**, **same-origin CSRF checks**, login rate limiting, and audit logs. **No reusable auth tokens are stored in `localStorage`.**
+
+| Route                  | Purpose                                                                | Roles                      |
+| ---------------------- | ---------------------------------------------------------------------- | -------------------------- |
+| `/admin/login`         | Admin/organizer/editor sign-in (+ optional OTP)                        | Public                     |
+| `/admin/dashboard`     | Stats, event bar chart, recent registrations, audit log, email retries | All staff                  |
+| `/admin/events`        | Publish, open/close reg, cancel, archive events                        | `SUPER_ADMIN`, `ORGANIZER` |
+| `/admin/events/new`    | Create event with deadline, capacity, waitlist toggle                  | `SUPER_ADMIN`, `ORGANIZER` |
+| `/admin/registrations` | Search, filter, check-in toggle, CSV export                            | `SUPER_ADMIN`, `ORGANIZER` |
+| `/admin/team`          | CRUD for chapter team profiles                                         | `SUPER_ADMIN`, `EDITOR`    |
+| `/admin/projects`      | CRUD for student projects                                              | `SUPER_ADMIN`, `EDITOR`    |
+| `/admin/articles`      | CRUD for technical articles & SEO fields                               | `SUPER_ADMIN`, `EDITOR`    |
+| `/admin/announcements` | CRUD for pinned chapter announcements                                  | All staff                  |
+| `/admin/settings`      | Live CMS editor for **collage photos**, profile, FAQs                  | `SUPER_ADMIN`, `EDITOR`    |
+| `/admin/users`         | Create/deactivate accounts & assign roles                              | `SUPER_ADMIN`              |
 
 ---
 
-## 🛠️ Technology Stack
+## Local Development
 
-| Domain           | Technology                                                                                                           | Description                                           |
-| :--------------- | :------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- |
-| **Monorepo**     | [pnpm](https://pnpm.io/) + [Turborepo](https://turbo.build/)                                                         | High-speed dependency management and task execution   |
-| **Frontend**     | [Next.js 15](https://nextjs.org/) + [React 19](https://react.dev/)                                                   | React framework using App Router                      |
-| **Styling**      | [Tailwind CSS](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/)                                       | Modern utility-first CSS and accessible UI primitives |
-| **Backend**      | [NestJS](https://nestjs.com/)                                                                                        | Modular Node.js framework for scalable REST APIs      |
-| **Language**     | [TypeScript](https://www.typescriptlang.org/) (Strict Mode)                                                          | Strict typing across all packages and applications    |
-| **Database**     | [Prisma ORM](https://www.prisma.io/) + [PostgreSQL](https://www.postgresql.org/) / [Supabase](https://supabase.com/) | Type-safe database client and migrations              |
-| **Async Queues** | [Redis](https://redis.io/) (BullMQ ready)                                                                            | In-memory store for async workers and queuing         |
-| **DevOps**       | [Docker](https://www.docker.com/) + [GitHub Actions](https://github.com/features/actions)                            | Multi-stage containerization & CI validation          |
-
----
-
-## ⚙️ Environment Variables
-
-Copy `.env.example` to create your local `.env` file:
+### 1. Environment Configuration
 
 ```bash
 cp .env.example .env
 ```
 
-### Key Configuration Variables:
+Review `.env.example`. `DATABASE_URL` must point to a database with the application schema; `DIRECT_URL` is only for one-off administrative operations. Storage, email, and production configuration are documented in [`DEPLOYMENT_READINESS.md`](./DEPLOYMENT_READINESS.md).
 
-```env
-# Application Ports & Environment
-NODE_ENV=development
-PORT=3001
+### 2. Start PostgreSQL (Docker)
 
-# Database (Supabase / PostgreSQL)
-DATABASE_URL="postgresql://postgres:[PASSWORD]@db.[REF].supabase.co:6543/postgres?pgbouncer=true"
-DIRECT_URL="postgresql://postgres:[PASSWORD]@db.[REF].supabase.co:5432/postgres"
-
-# Supabase Auth & Storage API
-NEXT_PUBLIC_SUPABASE_URL="https://[REF].supabase.co"
-NEXT_PUBLIC_SUPABASE_ANON_KEY="your-supabase-anon-key"
-SUPABASE_SERVICE_ROLE_KEY="your-supabase-service-role-key"
-
-# Redis (BullMQ queue backend)
-REDIS_URL="redis://localhost:6379"
-
-# API Endpoints
-API_URL="http://localhost:3001"
-NEXT_PUBLIC_API_URL="http://localhost:3001"
-CORS_ORIGINS="http://localhost:3000,http://127.0.0.1:3000"
+```bash
+docker compose --profile local-db up -d postgres
 ```
 
----
+The local PostgreSQL container starts empty. The SQL files under `supabase/migrations/` are additive updates, not a clean-database bootstrap. Use a prepared development database; review and apply schema SQL deliberately rather than running Prisma migrations.
 
-## 🚀 Getting Started
-
-### 1. Prerequisites
-
-- **Node.js** >= `v22.0.0`
-- **pnpm** >= `v11.0.0` (Run `corepack enable` or `npm i -g pnpm`)
-
-### 2. Installation
-
-Install dependencies across all workspaces:
+### 3. Install dependencies
 
 ```bash
 pnpm install
 ```
 
-### 3. Generate Prisma Client
+### 4. Run Dev Servers
 
 ```bash
-pnpm db:generate
+pnpm dev
 ```
 
-### 4. Build Shared Packages
+- Frontend: `http://localhost:3000`
+- Admin Dashboard: `http://localhost:3000/admin/login`
+- Backend API: `http://localhost:3001/api/v1`
+- Swagger Docs (development only when enabled): `http://localhost:3001/api/v1/docs`
+
+### Full Stack via Docker Compose
+
+```bash
+docker compose up --build
+```
+
+---
+
+## Verification Commands
 
 ```bash
 pnpm --filter @gdg/types build
+pnpm --filter @gdg/api build
+pnpm --filter @gdg/api test
+pnpm --filter @gdg/web typecheck
+pnpm --filter @gdg/web build
 ```
 
 ---
 
-## 💻 Development Commands
+## Production Deployment Notes
 
-| Command                      | Action                                                                        |
-| :--------------------------- | :---------------------------------------------------------------------------- |
-| `pnpm dev`                   | Starts both Frontend (`:3000`) and Backend (`:3001`) in hot-reload watch mode |
-| `pnpm --filter @gdg/web dev` | Starts only Next.js frontend (`http://localhost:3000`)                        |
-| `pnpm --filter @gdg/api dev` | Starts only NestJS backend (`http://localhost:3001/api`)                      |
-| `pnpm build`                 | Compiles and builds all packages, frontend, and backend                       |
-| `pnpm lint`                  | Runs ESLint across all apps and packages                                      |
-| `pnpm typecheck`             | Runs `tsc --noEmit` to verify strict TypeScript types                         |
-| `pnpm test`                  | Runs unit and E2E test suites                                                 |
-| `pnpm format:check`          | Checks formatting with Prettier                                               |
-| `pnpm format:write`          | Formats all codebase files with Prettier                                      |
-
----
-
-## 🔌 API Endpoints & Verification
-
-When the backend is running (`http://localhost:3001`):
-
-- **Health Check**: `GET http://localhost:3001/api/health`
-  ```json
-  {
-    "status": "ok",
-    "service": "gdg-aditya-api",
-    "version": "0.1.0",
-    "environment": "development",
-    "uptimeSeconds": 45,
-    "timestamp": "2026-09-15T06:00:00.000Z"
-  }
-  ```
-- **API Version Info**: `GET http://localhost:3001/api/version`
-- **Interactive Swagger Docs**: `http://localhost:3001/api/docs`
-
----
-
-## 🐳 Running with Docker
-
-You can run the entire stack locally with Docker Compose:
-
-```bash
-# Start all services (Next.js, NestJS, Redis, PostgreSQL)
-docker compose up --build
-
-# Run in detached mode
-docker compose up -d
-
-# Stop all containers
-docker compose down
-```
-
-Services exposed:
-
-- **Frontend**: `http://localhost:3000`
-- **API**: `http://localhost:3001/api`
-- **Swagger Docs**: `http://localhost:3001/api/docs`
-- **Redis**: `localhost:6379`
-- **PostgreSQL**: `localhost:5432`
-
----
-
-## 🧪 Testing
-
-```bash
-# Run all unit tests
-pnpm test
-
-# Run backend E2E tests
-pnpm --filter @gdg/api test:e2e
-
-# Run test coverage
-pnpm --filter @gdg/api test:cov
-```
-
----
-
-## 🛡️ Security & Production Readiness
-
-- **CORS**: Strict allowed origins matched against environment variables.
-- **Helmet**: Adds secure HTTP headers to all incoming/outgoing backend traffic.
-- **Validation**: Strict `ValidationPipe` stripping any non-whitelisted payloads.
-- **Secrets**: Completely externalized via environment variables; never hardcoded or committed to version control.
-- **Database Pooling**: Configured for Supabase connection pooler (`pgbouncer`) with direct connection fallback for migrations.
-
----
-
-## 📋 CI / CD Workflow
-
-GitHub Actions runs on every push and pull request to `main`, `master`, and `develop`:
-
-1. Checks out repository and configures pnpm cache.
-2. Installs dependencies (`pnpm install --frozen-lockfile`).
-3. Verifies Prettier code formatting.
-4. Generates Prisma client.
-5. Runs ESLint across all projects.
-6. Runs TypeScript type checking.
-7. Executes unit & E2E tests.
-8. Builds production bundles for Next.js frontend and NestJS backend.
+1. Configure the API, web, Supabase Storage, Resend, and exact production origin as described in [`DEPLOYMENT_READINESS.md`](./DEPLOYMENT_READINESS.md).
+2. The Next.js server uses server-only `API_URL` to proxy browser API requests same-origin. Do not set `NEXT_PUBLIC_API_URL`.
+3. Configure `COOKIE_SECURE=true`, database TLS, and `ENABLE_SWAGGER=false`; production config validation checks cookie security, CORS origin, and Swagger.
+4. Review the additive Supabase SQL migrations before applying. The public-role permission migration is not automatically executed.
+5. Follow [`docs/OPERATIONS_AND_RECOVERY.md`](./docs/OPERATIONS_AND_RECOVERY.md) for manual database backups and isolated restore drills. No automated backup job is configured here.

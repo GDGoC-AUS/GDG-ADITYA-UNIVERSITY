@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { StorageService } from './storage.service';
+import { SupabaseStorageProvider } from './supabase-storage.provider';
 
 describe('StorageService security', () => {
   let service: StorageService;
@@ -9,6 +10,7 @@ describe('StorageService security', () => {
     const module = await Test.createTestingModule({
       providers: [
         StorageService,
+        SupabaseStorageProvider,
         { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue(undefined) } }
       ]
     }).compile();

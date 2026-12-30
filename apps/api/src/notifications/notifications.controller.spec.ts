@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
-import { NotificationCategory } from '@prisma/client';
+import { NotificationCategory } from '@gdg/types';
 import { AuthGuard } from '../auth/auth.guard';
 
 describe('NotificationsController', () => {

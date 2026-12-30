@@ -3,140 +3,152 @@ import {
   Post,
   Body,
   UseGuards,
-  Request,
+  Req,
+  Res,
   HttpCode,
   HttpStatus,
-  Get
+  Get,
+  UnauthorizedException
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Request, Response } from 'express';
 import { AuthService, AuthUser } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
-import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { AuthGuard } from './auth.guard';
 import { CurrentUser } from './current-user.decorator';
-
-class LoginResponse {
-  requiresOtp!: boolean;
-  sessionToken?: string;
-  user?: {
-    id: string;
-    email: string;
-    name: string;
-    role: string;
-    emailVerified: boolean;
-  };
-}
-
-class UserProfile {
-  id!: string;
-  email!: string;
-  name!: string;
-  role!: string;
-  emailVerified!: boolean;
-  profilePhoto: string | null = null;
-  bio: string | null = null;
-  phone: string | null = null;
-  college: string | null = null;
-  graduationYear: number | null = null;
-  githubUrl: string | null = null;
-  linkedinUrl: string | null = null;
-  twitterUrl: string | null = null;
-  websiteUrl: string | null = null;
-}
 
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  private readonly cookieName: string;
+  private readonly cookieSecure: boolean;
 
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService
+  ) {
+    this.cookieName = this.configService.get<string>('auth.cookieName', 'gdg_session');
+    this.cookieSecure = this.configService.get<boolean>('auth.cookieSecure', false);
+  }
+
+  private setNoCacheHeaders(res: Response): void {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+  }
+
+  private setSessionCookie(res: Response, rawToken: string, expiresAt: Date): void {
+    this.setNoCacheHeaders(res);
+    res.cookie(this.cookieName, rawToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: this.cookieSecure,
+      path: '/',
+      expires: expiresAt
+    });
+  }
+
+  private clearSessionCookie(res: Response): void {
+    this.setNoCacheHeaders(res);
+    res.clearCookie(this.cookieName, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: this.cookieSecure,
+      path: '/'
+    });
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Login with email and password' })
-  @ApiResponse({ status: 200, description: 'Login successful or OTP required' })
+  @ApiOperation({ summary: 'Login and establish HttpOnly session cookie' })
+  @ApiResponse({ status: 200, description: 'Authenticated or OTP required' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
-  async login(@Body() loginDto: LoginDto): Promise<LoginResponse> {
-    const result = await this.authService.login(loginDto.email, loginDto.password);
+  async login(
+    @Body() loginDto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response
+  ): Promise<{ requiresOtp: boolean; user: AuthUser }> {
+    const result = await this.authService.login(loginDto.email, loginDto.password, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent']
+    });
+
+    this.setNoCacheHeaders(res);
+    if (!result.requiresOtp && result.rawToken && result.expiresAt) {
+      this.setSessionCookie(res, result.rawToken, result.expiresAt);
+    }
 
     return {
       requiresOtp: result.requiresOtp,
-      sessionToken: result.sessionToken,
       user: result.user
-        ? {
-            id: result.user.id,
-            email: result.user.email,
-            name: result.user.name,
-            role: result.user.role,
-            emailVerified: result.user.emailVerified
-          }
-        : undefined
     };
   }
 
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Verify OTP for admin/organizer login' })
-  @ApiResponse({ status: 200, description: 'OTP verified, session created' })
-  @ApiResponse({ status: 401, description: 'Invalid or expired OTP' })
+  @ApiOperation({ summary: 'Verify OTP and establish HttpOnly session cookie' })
   async verifyOtp(
-    @Body() verifyOtpDto: VerifyOtpDto
-  ): Promise<{ sessionToken: string; user: AuthUser }> {
-    return this.authService.verifyOtp(verifyOtpDto.userId, verifyOtpDto.code);
+    @Body() verifyOtpDto: VerifyOtpDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response
+  ): Promise<{ user: AuthUser }> {
+    const result = await this.authService.verifyOtp(verifyOtpDto.userId, verifyOtpDto.code, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent']
+    });
+    this.setSessionCookie(res, result.rawToken, result.expiresAt);
+    return { user: result.user };
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(AuthGuard)
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout and invalidate session' })
-  @ApiResponse({ status: 200, description: 'Logged out successfully' })
-  async logout(@Request() req: { sessionToken: string }): Promise<{ message: string }> {
-    await this.authService.logout(req.sessionToken);
+  async logout(
+    @Req() req: Request & { sessionToken?: string; user?: AuthUser },
+    @Res({ passthrough: true }) res: Response
+  ): Promise<{ message: string }> {
+    const cookieToken = req.cookies?.[this.cookieName] as string | undefined;
+    const token = req.sessionToken || cookieToken;
+    if (token) {
+      const user = await this.authService.validateSession(token).catch(() => null);
+      await this.authService.logout(token, user?.id);
+    }
+    this.clearSessionCookie(res);
     return { message: 'Logged out successfully' };
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Refresh session token' })
-  @ApiResponse({ status: 200, description: 'Token refreshed' })
-  @ApiResponse({ status: 401, description: 'Invalid session' })
+  @UseGuards(AuthGuard)
+  @ApiOperation({ summary: 'Extend active session cookie' })
   async refresh(
-    @Body() refreshTokenDto: RefreshTokenDto
-  ): Promise<{ sessionToken: string } | null> {
-    const sessionToken = await this.authService.refreshSession(refreshTokenDto.sessionToken);
-
-    if (!sessionToken) {
-      return null;
+    @Req() req: Request & { sessionToken?: string },
+    @Res({ passthrough: true }) res: Response
+  ): Promise<{ ok: boolean }> {
+    if (!req.sessionToken) {
+      throw new UnauthorizedException('No active session');
     }
-
-    return { sessionToken };
+    const refreshed = await this.authService.refreshSession(req.sessionToken);
+    if (!refreshed) {
+      this.clearSessionCookie(res);
+      throw new UnauthorizedException('Session expired');
+    }
+    this.setSessionCookie(res, refreshed.rawToken, refreshed.expiresAt);
+    return { ok: true };
   }
 
   @Get('me')
   @UseGuards(AuthGuard)
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current authenticated user' })
-  @ApiResponse({ status: 200, description: 'Current user profile' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getCurrentUser(@CurrentUser() user: AuthUser): Promise<UserProfile> {
-    return {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      emailVerified: user.emailVerified,
-      profilePhoto: null,
-      bio: null,
-      phone: null,
-      college: null,
-      graduationYear: null,
-      githubUrl: null,
-      linkedinUrl: null,
-      twitterUrl: null,
-      websiteUrl: null
-    };
+  async getCurrentUser(
+    @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) res: Response
+  ): Promise<AuthUser> {
+    this.setNoCacheHeaders(res);
+    return user;
   }
 }

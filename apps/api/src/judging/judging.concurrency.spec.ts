@@ -1,11 +1,11 @@
 import { Test } from '@nestjs/testing';
 import { JudgingService } from './judging.service';
-import { PrismaService } from '../prisma/prisma.service';
-import { UserRole } from '@prisma/client';
+import { PostgresService } from '../database/postgres.service';
+import { UserRole } from '@gdg/types';
 
 describe('Phase 9A — Judging Concurrency & Race Condition Suite', () => {
   let judgingService: JudgingService;
-  let prisma: any;
+  let mockWithTransaction: jest.Mock;
 
   const mockEventId = 'event-concurrency-901';
   const mockOrganizerId = 'organizer-concurrent-901';
@@ -14,114 +14,87 @@ describe('Phase 9A — Judging Concurrency & Race Condition Suite', () => {
   const mockCriteriaId = 'crit-concurrent-901';
 
   beforeEach(async () => {
-    let savedScoreRecord: any = null;
+    let savedScoreRecord: Record<string, unknown> | null = null;
     let queue = Promise.resolve();
 
-    prisma = {
-      $executeRaw: jest.fn().mockResolvedValue(1),
-      $transaction: jest.fn().mockImplementation(async (callback: any) => {
-        const tx = {
-          $executeRaw: jest.fn().mockImplementation(async () => {
-            const prior = queue;
-            let release!: () => void;
-            queue = new Promise<void>((resolve) => {
-              release = resolve;
-            });
-            await prior;
-            (tx as any).release = release;
-          }),
-          eventResult: {
-            findFirst: jest.fn().mockResolvedValue(null)
-          },
-          judgingScore: {
-            upsert: jest.fn().mockImplementation(async ({ create, update }: any) => {
-              if (savedScoreRecord) {
-                savedScoreRecord = {
-                  ...savedScoreRecord,
-                  score: update.score,
-                  comment: update.comment,
-                  updatedAt: new Date()
-                };
-              } else {
-                savedScoreRecord = {
-                  id: 'score-concurrent-id-1',
-                  score: create.score,
-                  comment: create.comment,
-                  judgeId: create.judgeId,
-                  teamId: create.teamId,
-                  criteriaId: create.criteriaId,
-                  userId: create.userId,
-                  createdAt: new Date(),
-                  updatedAt: new Date(),
-                  judge: {
-                    user: { id: create.userId, name: 'Concurrent Judge', email: 'cjudge@test.com' }
-                  },
-                  team: { id: create.teamId, name: 'Concurrent Team' },
-                  criteria: {
-                    id: create.criteriaId,
-                    name: 'Architecture',
-                    maxScore: 10,
-                    weight: 1.0
-                  }
-                };
-              }
-              return savedScoreRecord;
-            })
-          },
-          auditLog: {
-            create: jest.fn().mockResolvedValue({ id: 'audit-concurrent-1' })
-          }
-        };
-
-        try {
-          const result = await callback(tx);
-          return result;
-        } finally {
-          if ((tx as any).release) {
-            (tx as any).release();
-          }
+    const sql = Object.assign(
+      jest.fn(async (strings: TemplateStringsArray) => {
+        const q = strings.join(' ');
+        if (q.includes('FROM events')) {
+          return [{ id: mockEventId, title: 'Concurrent Hackathon', organizerId: mockOrganizerId }];
         }
+        if (q.includes('FROM judges')) {
+          return [{ id: 'judge-concurrent-rec', eventId: mockEventId, userId: mockJudgeUserId }];
+        }
+        if (q.includes('FROM event_results')) return [];
+        if (q.includes('FROM teams')) {
+          return [{ id: mockTeamId, name: 'Concurrent Team', eventId: mockEventId }];
+        }
+        if (q.includes('FROM judging_criteria')) {
+          return [
+            {
+              id: mockCriteriaId,
+              name: 'Architecture',
+              maxScore: 10,
+              weight: 1.0,
+              eventId: mockEventId
+            }
+          ];
+        }
+        return [];
       }),
-      event: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: mockEventId,
-          title: 'Concurrent Hackathon',
-          organizerId: mockOrganizerId
-        })
-      },
-      judge: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: 'judge-concurrent-rec',
-          eventId: mockEventId,
-          userId: mockJudgeUserId
-        })
-      },
-      team: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: mockTeamId,
-          name: 'Concurrent Team',
-          eventId: mockEventId
-        })
-      },
-      judgingCriteria: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: mockCriteriaId,
-          name: 'Architecture',
-          maxScore: 10,
-          weight: 1.0,
-          eventId: mockEventId
-        })
-      },
-      eventResult: {
-        findFirst: jest.fn().mockResolvedValue(null)
-      },
-      auditLog: {
-        create: jest.fn().mockResolvedValue({ id: 'audit-log-1' })
+      { json: jest.fn((v: unknown) => v) }
+    );
+
+    mockWithTransaction = jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+      const prior = queue;
+      let release!: () => void;
+      queue = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await prior;
+
+      const tx = Object.assign(
+        jest.fn(async (strings: TemplateStringsArray, ...vals: unknown[]) => {
+          const q = strings.join(' ');
+          if (q.includes('pg_advisory_xact_lock')) return [];
+          if (q.includes('FROM event_results')) return [];
+          if (q.includes('INSERT INTO judging_scores')) {
+            savedScoreRecord = {
+              id: 'score-concurrent-id-1',
+              score: vals[4],
+              comment: vals[5],
+              judgeId: vals[0],
+              teamId: vals[1],
+              criteriaId: vals[2],
+              createdAt: savedScoreRecord?.createdAt ?? new Date(),
+              updatedAt: new Date()
+            };
+            return [savedScoreRecord];
+          }
+          if (q.includes('FROM users')) {
+            return [{ id: mockJudgeUserId, name: 'Concurrent Judge', email: 'cjudge@test.com' }];
+          }
+          return [];
+        }),
+        { json: jest.fn((v: unknown) => v) }
+      );
+
+      try {
+        return await callback(tx);
+      } finally {
+        release();
       }
-    };
+    });
 
     const moduleRef = await Test.createTestingModule({
-      providers: [JudgingService, { provide: PrismaService, useValue: prisma }]
+      providers: [
+        JudgingService,
+        {
+          provide: PostgresService,
+          useValue: { sql, json: sql.json, withTransaction: mockWithTransaction }
+        }
+      ]
     }).compile();
 
     judgingService = moduleRef.get<JudgingService>(JudgingService);
@@ -150,6 +123,6 @@ describe('Phase 9A — Judging Concurrency & Race Condition Suite', () => {
       expect(res.teamId).toBe(mockTeamId);
       expect(res.criteriaId).toBe(mockCriteriaId);
     });
-    expect(prisma.$transaction).toHaveBeenCalledTimes(5);
+    expect(mockWithTransaction).toHaveBeenCalledTimes(5);
   });
 });

@@ -1,15 +1,16 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtStrategy } from './jwt.strategy';
+import { AuthGuard } from './auth.guard';
 import { RolesGuard } from './roles.guard';
 import { OtpService } from './otp.service';
 import { EmailService } from './email.service';
 import { SessionService } from './session.service';
 
+@Global()
 @Module({
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, RolesGuard, OtpService, EmailService, SessionService],
-  exports: [AuthService, JwtStrategy, RolesGuard, OtpService, EmailService]
+  providers: [AuthService, AuthGuard, RolesGuard, OtpService, EmailService, SessionService],
+  exports: [AuthService, AuthGuard, RolesGuard, OtpService, EmailService, SessionService]
 })
 export class AuthModule {}

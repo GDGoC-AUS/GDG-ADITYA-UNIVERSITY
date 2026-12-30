@@ -12,7 +12,6 @@ describe('AnalyticsController', () => {
 
   const mockAnalyticsService = {
     getAdminOverview: jest.fn(),
-    getAdminRevenue: jest.fn(),
     getAdminEvents: jest.fn(),
     getEventAnalytics: jest.fn(),
     exportAdminAnalytics: jest.fn(),
@@ -66,19 +65,6 @@ describe('AnalyticsController', () => {
 
       expect(result).toEqual({ events: { totalEvents: 10 } });
       expect(mockAnalyticsService.getAdminOverview).toHaveBeenCalledWith({});
-    });
-  });
-
-  describe('getAdminRevenue', () => {
-    it('should return admin financial metrics', async () => {
-      mockAnalyticsService.getAdminRevenue.mockResolvedValue({
-        successfulRevenue: 15000
-      });
-
-      const result = await controller.getAdminRevenue({});
-
-      expect(result).toEqual({ successfulRevenue: 15000 });
-      expect(mockAnalyticsService.getAdminRevenue).toHaveBeenCalledWith({});
     });
   });
 
