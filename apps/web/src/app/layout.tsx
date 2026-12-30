@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Analytics } from '@vercel/analytics/next';
 import { GlassAppProvider } from '@/components/providers/GlassAppProvider';
 import './globals.css';
 
@@ -62,6 +63,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-canvas text-ink antialiased selection:bg-[#4285F4]/25 selection:text-[#174ea6] dark:selection:text-[#8AB4F8]">
         <GlassAppProvider>{children}</GlassAppProvider>
+        <Analytics />
       </body>
     </html>
   );

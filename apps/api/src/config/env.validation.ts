@@ -235,14 +235,44 @@ export function validate(config: Record<string, unknown>) {
       );
     }
 
-    if (
-      siteUrl.protocol !== 'https:' ||
-      siteUrl.origin !== validatedConfig.NEXT_PUBLIC_SITE_URL ||
-      origins.length !== 1 ||
-      origins[0] !== siteUrl.origin
-    ) {
+    if (siteUrl.protocol !== 'https:' || siteUrl.origin !== validatedConfig.NEXT_PUBLIC_SITE_URL) {
       throw new Error(
-        'Environment validation failed: production CORS_ORIGINS must contain only the exact HTTPS NEXT_PUBLIC_SITE_URL origin.'
+        'Environment validation failed: NEXT_PUBLIC_SITE_URL must be the exact production HTTPS origin.'
+      );
+    }
+
+    if (origins.length === 0) {
+      throw new Error(
+        'Environment validation failed: production CORS_ORIGINS must specify at least one explicit HTTPS origin.'
+      );
+    }
+
+    const normalizedOrigins: string[] = [];
+    for (const rawOrigin of origins) {
+      if (rawOrigin === '*') {
+        throw new Error(
+          'Environment validation failed: wildcard (*) CORS_ORIGINS is forbidden in production.'
+        );
+      }
+      let parsedOrigin: URL;
+      try {
+        parsedOrigin = new URL(rawOrigin);
+      } catch {
+        throw new Error(
+          `Environment validation failed: invalid production CORS origin "${rawOrigin}".`
+        );
+      }
+      if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== rawOrigin) {
+        throw new Error(
+          'Environment validation failed: production CORS_ORIGINS must contain exact HTTPS origins only.'
+        );
+      }
+      normalizedOrigins.push(parsedOrigin.origin);
+    }
+
+    if (!normalizedOrigins.includes(siteUrl.origin)) {
+      throw new Error(
+        'Environment validation failed: production CORS_ORIGINS must include the exact HTTPS NEXT_PUBLIC_SITE_URL origin.'
       );
     }
   }

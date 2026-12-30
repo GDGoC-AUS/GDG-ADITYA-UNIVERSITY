@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Field, FieldLabel } from '@ui-sdk/react/field';
@@ -21,51 +21,71 @@ function LoginFormInner() {
   const [otpStep, setOtpStep] = useState<{ userId: string } | null>(null);
   const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const inFlightLoginRef = useRef(false);
+  const inFlightOtpRef = useRef(false);
+
+  // Wake cold-starting backend container & warm DB pool while user types credentials (no retries, no auth)
+  useEffect(() => {
+    void fetch('/api/v1/health', { cache: 'no-store' }).catch(() => {});
+  }, []);
 
   const performLogin = async () => {
+    if (inFlightLoginRef.current) return;
     setError(null);
     if (!email.trim() || !password) {
       throw new Error('Enter both your email and password.');
     }
 
-    const res = await fetch('/api/v1/auth/login', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), password })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const msg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
-      throw new Error(msg || 'Invalid email or password');
-    }
-
-    if (data.requiresOtp) {
-      setOtpStep({ userId: data.user.id });
-      toast.info('Verification required', {
-        description: 'Enter the 6-digit code sent to your email.'
+    inFlightLoginRef.current = true;
+    try {
+      const res = await fetch('/api/v1/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password })
       });
-      return;
-    }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+        throw new Error(msg || 'Invalid email or password');
+      }
 
-    // Session token is stored strictly in an HttpOnly cookie set by the backend.
-    toast.success('Signed in');
-    router.replace(nextPath.startsWith('/admin') ? nextPath : '/admin/dashboard');
+      if (data.requiresOtp) {
+        setOtpStep({ userId: data.user.id });
+        toast.info('Verification required', {
+          description: 'Enter the 6-digit code sent to your email.'
+        });
+        return;
+      }
+
+      // Session token is stored strictly in an HttpOnly cookie set by the backend.
+      toast.success('Signed in');
+      router.replace(nextPath.startsWith('/admin') ? nextPath : '/admin/dashboard');
+    } finally {
+      inFlightLoginRef.current = false;
+    }
   };
 
   const performVerifyOtp = async () => {
-    if (!otpStep) return;
+    if (!otpStep || inFlightOtpRef.current) return;
     setError(null);
-    const res = await fetch('/api/v1/auth/verify-otp', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: otpStep.userId, code: otpCode.trim() })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || 'Invalid verification code');
-    toast.success('Verified');
-    router.replace('/admin/dashboard');
+    inFlightOtpRef.current = true;
+    try {
+      const res = await fetch('/api/v1/auth/verify-otp', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: otpStep.userId, code: otpCode.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Invalid verification code');
+      toast.success('Verified');
+      router.replace('/admin/dashboard');
+    } finally {
+      inFlightOtpRef.current = false;
+    }
   };
 
   return (
@@ -108,6 +128,11 @@ function LoginFormInner() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                void performLogin().catch((err) => {
+                  const msg = err instanceof Error ? err.message : 'Unable to sign in';
+                  setError(msg);
+                  toast.error('Sign in failed', { description: msg });
+                });
               }}
               className="space-y-4"
             >
@@ -171,6 +196,10 @@ function LoginFormInner() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                void performVerifyOtp().catch((err) => {
+                  const msg = err instanceof Error ? err.message : 'Verification failed';
+                  setError(msg);
+                });
               }}
               className="space-y-4"
             >

@@ -15,25 +15,40 @@ describe('production environment validation', () => {
     expect(() => validate(productionConfig)).not.toThrow();
   });
 
+  it('accepts multiple explicit trusted HTTPS origins including NEXT_PUBLIC_SITE_URL', () => {
+    expect(() =>
+      validate({
+        ...productionConfig,
+        CORS_ORIGINS: 'https://gdg.example,https://gdg.devs.dev'
+      })
+    ).not.toThrow();
+  });
+
   it('rejects insecure cookies', () => {
     expect(() => validate({ ...productionConfig, COOKIE_SECURE: 'false' })).toThrow(
       'COOKIE_SECURE=true is required in production'
     );
   });
 
-  it('rejects a CORS origin that differs from the canonical site origin', () => {
+  it('rejects CORS_ORIGINS that omits NEXT_PUBLIC_SITE_URL', () => {
     expect(() =>
       validate({ ...productionConfig, CORS_ORIGINS: 'https://another.example' })
-    ).toThrow('production CORS_ORIGINS must contain only the exact HTTPS');
+    ).toThrow('production CORS_ORIGINS must include the exact HTTPS');
   });
 
-  it('rejects multiple production CORS origins', () => {
+  it('rejects wildcard (*) CORS_ORIGINS in production', () => {
+    expect(() => validate({ ...productionConfig, CORS_ORIGINS: '*' })).toThrow(
+      'wildcard (*) CORS_ORIGINS is forbidden in production'
+    );
+  });
+
+  it('rejects HTTP origins in production CORS_ORIGINS', () => {
     expect(() =>
       validate({
         ...productionConfig,
-        CORS_ORIGINS: 'https://gdg.example,https://another.example'
+        CORS_ORIGINS: 'https://gdg.example,http://insecure.example'
       })
-    ).toThrow('production CORS_ORIGINS must contain only the exact HTTPS');
+    ).toThrow('production CORS_ORIGINS must contain exact HTTPS origins only');
   });
 
   it('rejects Swagger in production', () => {

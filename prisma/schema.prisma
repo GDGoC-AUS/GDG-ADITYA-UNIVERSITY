@@ -1219,3 +1219,19 @@ model AuditLog {
   @@index([occurredAt])
   @@map("audit_logs")
 }
+
+// =============================================================================
+// SITE VISITORS (ANONYMOUS UNIQUE COUNTER)
+// =============================================================================
+
+/// Anonymous privacy-preserving unique visitor registry (stores SHA-256 hash only).
+model SiteVisitor {
+  id          String   @id @default(uuid())
+  visitorHash String   @unique @map("visitor_hash")
+  firstSeenAt DateTime @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at")
+  visitCount  Int      @default(1) @map("visit_count")
+
+  @@index([lastSeenAt])
+  @@map("site_visitors")
+}

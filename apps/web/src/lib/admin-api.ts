@@ -6,6 +6,7 @@
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
+    cache: 'no-store',
     ...options,
     credentials: 'include',
     headers: {
@@ -40,14 +41,26 @@ export interface SessionUser {
   profilePhoto?: string | null;
 }
 
+let inFlightMeRequest: Promise<SessionUser | null> | null = null;
+
+/**
+ * Coalesces simultaneous /auth/me calls within the same render tick without
+ * caching sensitive authentication responses across time.
+ */
 export async function fetchCurrentAdmin(): Promise<SessionUser | null> {
-  try {
-    return await apiRequest<SessionUser>('/auth/me');
-  } catch {
-    return null;
-  }
+  if (inFlightMeRequest) return inFlightMeRequest;
+  inFlightMeRequest = apiRequest<SessionUser>('/auth/me')
+    .catch(() => null)
+    .finally(() => {
+      inFlightMeRequest = null;
+    });
+  return inFlightMeRequest;
 }
 
 export async function adminLogout(): Promise<void> {
-  await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+  await fetch('/api/v1/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store'
+  }).catch(() => {});
 }
