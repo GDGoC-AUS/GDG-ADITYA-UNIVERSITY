@@ -9,6 +9,7 @@ import {
   ApiEvent
 } from '@/lib/api';
 import { useRouter } from 'next/navigation';
+import { CountUpStat, HeroBlurText } from '@/components/editorial/PageTypography';
 
 export default function AdminEventsPage() {
   const router = useRouter();
@@ -58,8 +59,15 @@ export default function AdminEventsPage() {
     );
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Manage events</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">
+            <HeroBlurText text="Manage events" delay={45} />
+          </h1>
+          <p className="mt-1 text-sm text-[#6d706f]">
+            <CountUpStat to={events.length} className="font-semibold text-[#101114]" /> total events
+          </p>
+        </div>
         <button
           className="rounded bg-blue-600 px-4 py-2 text-white"
           onClick={() => router.push('/admin/events/new')}

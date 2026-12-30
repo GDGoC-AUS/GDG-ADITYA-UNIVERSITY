@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import GlideSelect from '@/components/react-bits/GlideSelect';
 import {
   fetchCheckInStats,
   fetchCheckInAttendees,
@@ -725,19 +726,26 @@ export default function EventCheckInPage({ params }: { params: Promise<{ id: str
             </div>
 
             <div className="flex items-center gap-2">
-              <select
+              <GlideSelect
+                options={[
+                  { value: 'ALL', label: 'All Registrations' },
+                  { value: 'PENDING', label: 'Pending Entry' },
+                  { value: 'CHECKED_IN', label: 'Checked In' },
+                  { value: 'CANCELLED', label: 'Cancelled' }
+                ]}
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
+                onChange={(val) => {
+                  setStatusFilter(val);
                   setPage(1);
                 }}
-                className="bg-zinc-950 border border-zinc-700 text-sm text-white rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500"
-              >
-                <option value="ALL">All Registrations</option>
-                <option value="PENDING">Pending Entry</option>
-                <option value="CHECKED_IN">Checked In</option>
-                <option value="CANCELLED">Cancelled</option>
-              </select>
+                placeholder="Filter status"
+                ariaLabel="Filter registrations by check-in status"
+                surfaceColor="#141821"
+                highlightColor="#1f2937"
+                textColor="#f3f4f6"
+                accentColor="#4285f4"
+                size="sm"
+              />
 
               <button
                 onClick={() => void loadAttendees()}

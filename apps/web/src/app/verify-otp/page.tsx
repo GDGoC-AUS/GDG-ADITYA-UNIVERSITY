@@ -1,134 +1,14 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { FormEvent, Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 function VerifyOtpContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const userId = searchParams.get('userId') || '';
-
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-
-    try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, code })
-      });
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.message || 'Verification failed');
-      }
-
-      const data = await response.json();
-
-      // Store session and redirect
-      localStorage.setItem('sessionToken', data.sessionToken);
-      localStorage.setItem('user', JSON.stringify(data.user));
-      router.push('/admin/dashboard');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleResend = async () => {
-    setError(null);
-    setLoading(true);
-
-    try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/resend-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId })
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to resend code');
-      }
-
-      setError(null);
-      alert('A new verification code has been sent to your email');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resend');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0b0f19] px-4">
-      <div className="max-w-md w-full space-y-8">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold text-white">Verify Your Identity</h1>
-          <p className="mt-2 text-gray-400">Enter the 6-digit code sent to your email</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-8 space-y-6">
-          {error && (
-            <div className="bg-red-900/20 border border-red-800 text-red-200 px-4 py-3 rounded-lg text-sm">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="code" className="block text-sm font-medium text-gray-300 text-center">
-              Verification Code
-            </label>
-            <input
-              id="code"
-              name="code"
-              type="text"
-              inputMode="numeric"
-              pattern="\d{6}"
-              maxLength={6}
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="mt-3 block w-full px-4 py-3 bg-[#151b2e] border border-gray-700 rounded-lg text-white text-center text-2xl tracking-[0.5em] placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#4285f4] focus:border-transparent"
-              placeholder="000000"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading || code.length !== 6}
-            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-[#4285f4] hover:bg-[#3367d6] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4285f4] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {loading ? 'Verifying...' : 'Verify'}
-          </button>
-
-          <div className="text-center text-sm text-gray-400">
-            <span>Didn't receive the code? </span>
-            <button
-              type="button"
-              onClick={handleResend}
-              disabled={loading}
-              className="text-[#4285f4] hover:underline disabled:opacity-50"
-            >
-              Resend
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
+  const router = useRouter(); const params = useSearchParams(); const userId = params.get('userId') || '';
+  const [code, setCode] = useState(''); const [error, setError] = useState(''); const [status, setStatus] = useState(''); const [loading, setLoading] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setError(''); setStatus(''); setLoading(true); try { const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/v1/auth/verify-otp`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ userId, code }) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.message || 'Verification failed'); localStorage.setItem('sessionToken', data.sessionToken); localStorage.setItem('user', JSON.stringify(data.user)); router.push('/dashboard'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Verification failed.'); } finally { setLoading(false); } }
+  function handleResendUnavailable() { setError(''); setStatus('Resending a code directly is not supported by the current backend. Please return to sign in to request a new verification code.'); }
+  return <main className="otp-page"><div className="otp-panel"><p className="eyebrow"><span className="signal-dot" /> Secure member access</p><h1>One more<br /><em>small step.</em></h1><p>Enter the six-digit code sent to your email to continue to your dashboard.</p><form onSubmit={submit}>{error && <div className="form-alert" role="alert">{error}</div>}{status && <div className="form-status" role="status">{status}</div>}<label htmlFor="code">Verification code</label><input id="code" inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0,6))} placeholder="000000" /><button className="button button--ink auth-submit" disabled={loading || code.length !== 6}>{loading ? 'Checking…' : 'Verify code'} <span aria-hidden="true">↗</span></button></form><button type="button" className="text-link otp-resend" onClick={handleResendUnavailable} disabled={loading}>Didn’t receive it? How to get a new code</button></div></main>;
 }
 
-export default function VerifyOtpPage() {
-  return (
-    <Suspense fallback={<div>Loading...</div>}>
-      <VerifyOtpContent />
-    </Suspense>
-  );
-}
+export default function VerifyOtpPage() { return <Suspense fallback={<main className="otp-page"><div className="otp-panel">Loading verification…</div></main>}><VerifyOtpContent /></Suspense>; }

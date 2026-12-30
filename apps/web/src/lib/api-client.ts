@@ -11,7 +11,7 @@ export async function fetchHealth(): Promise<{
 }> {
   const startTime = Date.now();
   try {
-    const res = await fetch(`${API_BASE_URL}/api/health`, {
+    const res = await fetch(`${API_BASE_URL}/api/v1/health`, {
       cache: 'no-store',
       headers: {
         Accept: 'application/json'
@@ -45,7 +45,7 @@ export async function fetchVersion(): Promise<{
   error: string | null;
 }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/version`, {
+    const res = await fetch(`${API_BASE_URL}/api/v1/version`, {
       cache: 'no-store',
       headers: {
         Accept: 'application/json'

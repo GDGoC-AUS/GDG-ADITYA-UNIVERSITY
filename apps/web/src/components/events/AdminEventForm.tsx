@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
+import GlideSelect from '@/components/react-bits/GlideSelect';
 import {
   createEvent,
   createEventImageUpload,
@@ -172,30 +173,42 @@ export default function AdminEventForm({
         />
       </label>
       <div className="grid gap-4 md:grid-cols-2">
-        <label>
-          Mode
-          <select
-            className="mt-1 w-full rounded border p-2"
+        <label className="block">
+          <span className="mb-1 block">Mode</span>
+          <GlideSelect
+            options={[
+              { value: 'ONLINE', label: 'Online' },
+              { value: 'OFFLINE', label: 'Offline' },
+              { value: 'HYBRID', label: 'Hybrid' }
+            ]}
             value={values.mode}
-            onChange={(e) => update('mode', e.target.value as EventFormValues['mode'])}
-          >
-            <option>ONLINE</option>
-            <option>OFFLINE</option>
-            <option>HYBRID</option>
-          </select>
+            onChange={(val) => update('mode', val as EventFormValues['mode'])}
+            placeholder="Select mode"
+            ariaLabel="Event mode"
+            surfaceColor="#f7f7f2"
+            highlightColor="#ecece5"
+            textColor="#101114"
+            accentColor="#4285f4"
+            size="md"
+          />
         </label>
-        <label>
-          Capacity type
-          <select
-            className="mt-1 w-full rounded border p-2"
+        <label className="block">
+          <span className="mb-1 block">Capacity type</span>
+          <GlideSelect
+            options={[
+              { value: 'PARTICIPANTS', label: 'Participants' },
+              { value: 'TEAMS', label: 'Teams' }
+            ]}
             value={values.capacityType}
-            onChange={(e) =>
-              update('capacityType', e.target.value as EventFormValues['capacityType'])
-            }
-          >
-            <option>PARTICIPANTS</option>
-            <option>TEAMS</option>
-          </select>
+            onChange={(val) => update('capacityType', val as EventFormValues['capacityType'])}
+            placeholder="Select capacity type"
+            ariaLabel="Capacity type"
+            surfaceColor="#f7f7f2"
+            highlightColor="#ecece5"
+            textColor="#101114"
+            accentColor="#34a853"
+            size="md"
+          />
         </label>
         <label>
           Capacity

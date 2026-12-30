@@ -100,13 +100,13 @@ export async function fetchEvents(params?: {
     if (value !== undefined && value !== '') searchParams.set(key, String(value));
   }
   const suffix = searchParams.toString() ? `?${searchParams.toString()}` : '';
-  const response = await fetch(apiUrl(`/api/events${suffix}`), { cache: 'no-store' });
+  const response = await fetch(apiUrl(`/api/v1/events${suffix}`), { cache: 'no-store' });
   if (!response.ok) throw await parseError(response, 'Failed to fetch events');
   return response.json();
 }
 
 export async function fetchEventBySlug(slug: string): Promise<ApiEvent> {
-  const response = await fetch(apiUrl(`/api/events/slug/${encodeURIComponent(slug)}`), {
+  const response = await fetch(apiUrl(`/api/v1/events/slug/${encodeURIComponent(slug)}`), {
     cache: 'no-store'
   });
   if (!response.ok) throw await parseError(response, 'Event not found');
@@ -114,21 +114,21 @@ export async function fetchEventBySlug(slug: string): Promise<ApiEvent> {
 }
 
 export async function fetchManagementEvents(token: string): Promise<ApiEvent[]> {
-  return apiJson<ApiEvent[]>('/api/events/management', token);
+  return apiJson<ApiEvent[]>('/api/v1/events/management', token);
 }
 
 export async function fetchVenues(): Promise<{ id: string; name: string; address?: string }[]> {
-  const response = await fetch(apiUrl('/api/venues'), { cache: 'no-store' });
+  const response = await fetch(apiUrl('/api/v1/venues'), { cache: 'no-store' });
   if (!response.ok) throw await parseError(response, 'Failed to fetch venues');
   return response.json();
 }
 
 export async function fetchManagementEvent(id: string, token: string): Promise<ApiEvent> {
-  return apiJson<ApiEvent>(`/api/events/${id}`, token);
+  return apiJson<ApiEvent>(`/api/v1/events/${id}`, token);
 }
 
 export async function createEvent(data: Record<string, unknown>, token: string): Promise<ApiEvent> {
-  return apiJson<ApiEvent>('/api/events', token, {
+  return apiJson<ApiEvent>('/api/v1/events', token, {
     method: 'POST',
     body: JSON.stringify(data)
   });
@@ -139,7 +139,7 @@ export async function updateEvent(
   data: Record<string, unknown>,
   token: string
 ): Promise<ApiEvent> {
-  return apiJson<ApiEvent>(`/api/events/${id}`, token, {
+  return apiJson<ApiEvent>(`/api/v1/events/${id}`, token, {
     method: 'PATCH',
     body: JSON.stringify(data)
   });
@@ -150,14 +150,14 @@ export async function createEventImageUpload(
   file: File,
   token: string
 ): Promise<{ path: string; signedUrl: string }> {
-  return apiJson(`/api/events/${eventId}/cover/upload-url`, token, {
+  return apiJson(`/api/v1/events/${eventId}/cover/upload-url`, token, {
     method: 'POST',
     body: JSON.stringify({ name: file.name, type: file.type, size: file.size })
   });
 }
 
 export async function finalizeEventCover(eventId: string, storagePath: string, token: string) {
-  return apiJson(`/api/events/${eventId}/cover`, token, {
+  return apiJson(`/api/v1/events/${eventId}/cover`, token, {
     method: 'PATCH',
     body: JSON.stringify({ storagePath })
   });
@@ -168,14 +168,14 @@ export async function updateEventStatus(
   status: string,
   token: string
 ): Promise<ApiEvent> {
-  return apiJson<ApiEvent>(`/api/events/${id}/status`, token, {
+  return apiJson<ApiEvent>(`/api/v1/events/${id}/status`, token, {
     method: 'PATCH',
     body: JSON.stringify({ status })
   });
 }
 
 export async function archiveEvent(id: string, token: string): Promise<ApiEvent> {
-  return apiJson<ApiEvent>(`/api/events/${id}`, token, { method: 'DELETE' });
+  return apiJson<ApiEvent>(`/api/v1/events/${id}`, token, { method: 'DELETE' });
 }
 
 export async function fetchRegistrationForm(eventId: string): Promise<{
@@ -184,7 +184,7 @@ export async function fetchRegistrationForm(eventId: string): Promise<{
   description?: string | null;
   fields: RegistrationField[];
 } | null> {
-  const response = await fetch(apiUrl(`/api/registrations/forms/event/${eventId}`), {
+  const response = await fetch(apiUrl(`/api/v1/registrations/forms/event/${eventId}`), {
     cache: 'no-store'
   });
   if (response.status === 404) return null;
@@ -196,14 +196,14 @@ export async function createRegistration(
   data: { eventId: string; teamId?: string; answers: RegistrationAnswer[] },
   token: string
 ) {
-  return apiJson('/api/registrations', token, {
+  return apiJson('/api/v1/registrations', token, {
     method: 'POST',
     body: JSON.stringify(data)
   });
 }
 
 export async function cancelRegistration(registrationId: string, token: string) {
-  return apiJson(`/api/registrations/${registrationId}/cancel`, token, { method: 'PATCH' });
+  return apiJson(`/api/v1/registrations/${registrationId}/cancel`, token, { method: 'PATCH' });
 }
 
 export async function uploadRegistrationFile(
@@ -213,7 +213,7 @@ export async function uploadRegistrationFile(
   token: string
 ) {
   const upload = await apiJson<{ signedUrl: string; path: string }>(
-    `/api/registrations/${registrationId}/files/upload-url`,
+    `/api/v1/registrations/${registrationId}/files/upload-url`,
     token,
     {
       method: 'POST',
@@ -226,7 +226,7 @@ export async function uploadRegistrationFile(
     body: file
   });
   if (!stored.ok) throw new Error('File upload failed');
-  return apiJson(`/api/registrations/${registrationId}/files`, token, {
+  return apiJson(`/api/v1/registrations/${registrationId}/files`, token, {
     method: 'POST',
     body: JSON.stringify({
       fieldId,
@@ -239,15 +239,15 @@ export async function uploadRegistrationFile(
 }
 
 export async function fetchMyRegistrations(token: string) {
-  return apiJson('/api/registrations/my-registrations', token);
+  return apiJson('/api/v1/registrations/my-registrations', token);
 }
 
 export async function fetchMyTeams(token: string) {
-  return apiJson('/api/teams/my-teams', token);
+  return apiJson('/api/v1/teams/my-teams', token);
 }
 
 export async function fetchTeamInvitations(token: string) {
-  return apiJson('/api/teams/invitations', token);
+  return apiJson('/api/v1/teams/invitations', token);
 }
 
 export async function respondToTeamInvitation(
@@ -255,7 +255,7 @@ export async function respondToTeamInvitation(
   accept: boolean,
   token: string
 ) {
-  return apiJson(`/api/teams/invitations/${invitationId}/respond`, token, {
+  return apiJson(`/api/v1/teams/invitations/${invitationId}/respond`, token, {
     method: 'PATCH',
     body: JSON.stringify({ accept: String(accept) })
   });
@@ -265,22 +265,22 @@ export async function createTeam(
   data: { eventId: string; name: string; description?: string },
   token: string
 ) {
-  return apiJson('/api/teams', token, { method: 'POST', body: JSON.stringify(data) });
+  return apiJson('/api/v1/teams', token, { method: 'POST', body: JSON.stringify(data) });
 }
 
 export async function inviteTeamMember(data: { teamId: string; email: string }, token: string) {
-  return apiJson('/api/teams/invite', token, {
+  return apiJson('/api/v1/teams/invite', token, {
     method: 'POST',
     body: JSON.stringify({ teamId: data.teamId, recipientEmail: data.email })
   });
 }
 
 export async function leaveTeam(teamId: string, token: string) {
-  return apiJson(`/api/teams/${teamId}/leave`, token, { method: 'DELETE' });
+  return apiJson(`/api/v1/teams/${teamId}/leave`, token, { method: 'DELETE' });
 }
 
 export async function removeTeamMember(teamId: string, memberUserId: string, token: string) {
-  return apiJson(`/api/teams/${teamId}/members/${memberUserId}`, token, { method: 'DELETE' });
+  return apiJson(`/api/v1/teams/${teamId}/members/${memberUserId}`, token, { method: 'DELETE' });
 }
 
 export async function saveRegistrationForm(
@@ -289,13 +289,13 @@ export async function saveRegistrationForm(
   token: string
 ) {
   try {
-    return await apiJson(`/api/registrations/forms/event/${eventId}`, token, {
+    return await apiJson(`/api/v1/registrations/forms/event/${eventId}`, token, {
       method: 'PATCH',
       body: JSON.stringify(form)
     });
   } catch (error) {
     if ((error as Error).message.toLowerCase().includes('not found')) {
-      return apiJson('/api/registrations/forms', token, {
+      return apiJson('/api/v1/registrations/forms', token, {
         method: 'POST',
         body: JSON.stringify({ eventId, ...form })
       });
@@ -305,11 +305,11 @@ export async function saveRegistrationForm(
 }
 
 export async function fetchEventRegistrations(eventId: string, token: string) {
-  return apiJson(`/api/registrations/event/${eventId}`, token);
+  return apiJson(`/api/v1/registrations/event/${eventId}`, token);
 }
 
 export async function fetchEventTeams(eventId: string, token: string) {
-  return apiJson(`/api/teams/event/${eventId}`, token);
+  return apiJson(`/api/v1/teams/event/${eventId}`, token);
 }
 
 export async function downloadRegistrationExport(
@@ -318,7 +318,7 @@ export async function downloadRegistrationExport(
   token: string
 ): Promise<Blob> {
   const response = await fetch(
-    apiUrl(`/api/registrations/event/${eventId}/export${format ? `/${format}` : ''}`),
+    apiUrl(`/api/v1/registrations/event/${eventId}/export${format ? `/${format}` : ''}`),
     { headers: { Authorization: `Bearer ${token}` } }
   );
   if (!response.ok) throw await parseError(response, 'Unable to download export');
@@ -364,7 +364,7 @@ export async function createPaymentOrder(
   token: string,
   idempotencyKey?: string
 ) {
-  return apiJson('/api/payments/create-order', token, {
+  return apiJson('/api/v1/payments/create-order', token, {
     method: 'POST',
     body: JSON.stringify({ registrationId, idempotencyKey })
   });
@@ -376,33 +376,33 @@ export async function verifyPayment(
   paymentId?: string,
   signature?: string
 ) {
-  return apiJson('/api/payments/verify', token, {
+  return apiJson('/api/v1/payments/verify', token, {
     method: 'POST',
     body: JSON.stringify({ orderId, paymentId, signature })
   });
 }
 
 export async function fetchEventPayments(eventId: string, token: string) {
-  return apiJson(`/api/payments/event/${eventId}`, token);
+  return apiJson(`/api/v1/payments/event/${eventId}`, token);
 }
 
 export async function refundPayment(paymentId: string, reason: string, token: string) {
-  return apiJson(`/api/payments/${paymentId}/refund`, token, {
+  return apiJson(`/api/v1/payments/${paymentId}/refund`, token, {
     method: 'POST',
     body: JSON.stringify({ reason })
   });
 }
 
 export async function fetchMyTickets(token: string) {
-  return apiJson('/api/tickets/my-tickets', token);
+  return apiJson('/api/v1/tickets/my-tickets', token);
 }
 
 export async function fetchRegistrationTicket(registrationId: string, token: string) {
-  return apiJson(`/api/tickets/registration/${registrationId}`, token);
+  return apiJson(`/api/v1/tickets/registration/${registrationId}`, token);
 }
 
 export async function fetchTicketById(ticketId: string, token: string) {
-  return apiJson(`/api/tickets/${ticketId}`, token);
+  return apiJson(`/api/v1/tickets/${ticketId}`, token);
 }
 
 export async function validateCheckInTicket(
@@ -410,7 +410,7 @@ export async function validateCheckInTicket(
   data: { qrToken?: string; ticketNumber?: string },
   token: string
 ) {
-  return apiJson(`/api/events/${eventId}/checkin/validate`, token, {
+  return apiJson(`/api/v1/events/${eventId}/checkin/validate`, token, {
     method: 'POST',
     body: JSON.stringify(data)
   });
@@ -421,7 +421,7 @@ export async function scanCheckInTicket(
   data: { qrToken?: string; ticketNumber?: string; deviceInfo?: string; sessionInfo?: string },
   token: string
 ) {
-  return apiJson(`/api/events/${eventId}/checkin/scan`, token, {
+  return apiJson(`/api/v1/events/${eventId}/checkin/scan`, token, {
     method: 'POST',
     body: JSON.stringify(data)
   });
@@ -439,14 +439,14 @@ export async function manualCheckInTicket(
   },
   token: string
 ) {
-  return apiJson(`/api/events/${eventId}/checkin/manual`, token, {
+  return apiJson(`/api/v1/events/${eventId}/checkin/manual`, token, {
     method: 'POST',
     body: JSON.stringify(data)
   });
 }
 
 export async function fetchCheckInStats(eventId: string, token: string) {
-  return apiJson(`/api/events/${eventId}/checkin/stats`, token);
+  return apiJson(`/api/v1/events/${eventId}/checkin/stats`, token);
 }
 
 export async function fetchCheckInAttendees(
@@ -461,11 +461,11 @@ export async function fetchCheckInAttendees(
   if (params.limit) query.set('limit', String(params.limit));
 
   const qs = query.toString();
-  return apiJson(`/api/events/${eventId}/checkin/attendees${qs ? `?${qs}` : ''}`, token);
+  return apiJson(`/api/v1/events/${eventId}/checkin/attendees${qs ? `?${qs}` : ''}`, token);
 }
 
 export async function fetchCheckInRecent(eventId: string, limit: number, token: string) {
-  return apiJson(`/api/events/${eventId}/checkin/recent?limit=${limit || 20}`, token);
+  return apiJson(`/api/v1/events/${eventId}/checkin/recent?limit=${limit || 20}`, token);
 }
 
 export { API_URL };

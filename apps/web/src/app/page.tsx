@@ -1,223 +1,223 @@
-'use client';
-
-import React, { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { fetchHealth, API_BASE_URL } from '@/lib/api-client';
-import { HealthResponse } from '@gdg/types';
+import Link from 'next/link';
+import { fetchEvents } from '@/lib/api';
+import { HeroGradientAscii } from '@/components/editorial/HeroGradientAscii';
+import { OfficialHeroLogo } from '@/components/editorial/OfficialHeroLogo';
 import {
-  Activity,
-  Server,
-  Database,
-  Globe,
-  RefreshCw,
-  CheckCircle2,
-  AlertTriangle,
-  ShieldCheck
-} from 'lucide-react';
+  DecryptAccent,
+  GdgGradientWord,
+  HeroBlurText,
+  HeroRotatingWord,
+  IntroTextType
+} from '@/components/editorial/PageTypography';
+import { StackLogoLoop } from '@/components/editorial/StackLogoLoop';
+import { EventQuickViewGrid } from '@/components/editorial/EventQuickViewGrid';
+import { HeroEntrance, PageReveal, StaggerGroup, StaggerItem } from '@/components/editorial/EditorialMotion';
 
-export default function HomePage() {
-  const [healthData, setHealthData] = useState<HealthResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [latency, setLatency] = useState<number | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [lastChecked, setLastChecked] = useState<string>('');
+function dateLabel(value?: string | null) {
+  if (!value) return 'Registration date to be announced';
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  }).format(new Date(value));
+}
 
-  const checkConnectivity = useCallback(async () => {
-    setLoading(true);
-    const result = await fetchHealth();
-    setHealthData(result.data);
-    setError(result.error);
-    setLatency(result.latencyMs);
-    setLoading(false);
-    setLastChecked(new Date().toLocaleTimeString());
-  }, []);
+export default async function HomePage() {
+  let events: Awaited<ReturnType<typeof fetchEvents>>['events'] = [];
+  try {
+    events = (await fetchEvents({ upcoming: true, limit: 3 })).events;
+  } catch {
+    events = [];
+  }
 
-  useEffect(() => {
-    void checkConnectivity();
-  }, [checkConnectivity]);
+  const nextEvent = events[0];
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
-      {/* Hero / Header Section */}
-      <div className="border border-gray-800 bg-gradient-to-br from-gray-900 via-gray-900/90 to-gray-950 p-8 rounded-2xl shadow-xl relative overflow-hidden">
-        <div className="absolute -top-24 -right-24 w-72 h-72 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10">
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <Badge variant="default" className="text-xs">
-              GDG on Campus
-            </Badge>
-            <Badge variant="outline" className="text-xs">
-              Aditya University Chapter
-            </Badge>
-            <Badge variant="success" className="text-xs">
-              Production Architecture Active
-            </Badge>
+    <div className="home-page">
+      <section className="hero-band" aria-labelledby="home-title">
+        <HeroGradientAscii />
+        <div className="hero-shell">
+          <HeroEntrance className="hero-copy">
+            <p className="eyebrow">
+              <span className="signal-dot" />{' '}
+              <IntroTextType text={['Google Developer Groups on Campus', 'Aditya University Chapter']} />
+            </p>
+            <h1 id="home-title">
+              <HeroBlurText text="Build what" className="inline-flex" />
+              <br />
+              <HeroRotatingWord />{' '}
+              <em>
+                <GdgGradientWord>here.</GdgGradientWord>
+              </em>
+            </h1>
+            <p className="hero-lede">
+              <HeroBlurText
+                text="A student-led developer community at Aditya University for learning in public, making useful things, and finding your people."
+                delay={28}
+              />
+            </p>
+            <div className="hero-actions">
+              <Link className="button button--ink" href="/events">
+                <span className="roll-text" data-text="Explore events">Explore events</span>{' '}
+                <span className="roll-arrow" aria-hidden="true">↗</span>
+              </Link>
+              <Link className="text-link roll-link" href="/team">
+                <span className="roll-text" data-text="Meet the chapter">Meet the chapter</span>{' '}
+                <span className="roll-arrow" aria-hidden="true">→</span>
+              </Link>
+            </div>
+          </HeroEntrance>
+
+          <div className="hero-mark hero-mark--official">
+            <OfficialHeroLogo />
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mb-2">
-            Event Management Platform
-          </h1>
-          <p className="text-gray-400 text-sm sm:text-base max-w-2xl">
-            Initial Phase 1 monorepo foundation verifying strict TypeScript, Next.js App Router,
-            NestJS REST API, Prisma ORM, and Supabase integration readiness.
-          </p>
+        </div>
+      </section>
+
+      <div className="gdg-brand-marquee" aria-label="Chapter motto">
+        <div className="gdg-brand-marquee__track">
+          {[0, 1].map((dup) => (
+            <div key={dup} className="gdg-brand-marquee__group" aria-hidden={dup === 1}>
+              <span className="gdg-brand-marquee__item">
+                <i className="gdg-brand-marquee__dot" style={{ background: '#4285F4' }} />
+                GDG on Campus Aditya University
+              </span>
+              <span className="gdg-brand-marquee__item">
+                <i className="gdg-brand-marquee__dot" style={{ background: '#EA4335' }} />
+                Workshops &amp; Build Sessions
+              </span>
+              <span className="gdg-brand-marquee__item">
+                <i className="gdg-brand-marquee__dot" style={{ background: '#FBBC04' }} />
+                Learn in Public
+              </span>
+              <span className="gdg-brand-marquee__item">
+                <i className="gdg-brand-marquee__dot" style={{ background: '#34A853' }} />
+                Ship Together
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Connectivity & Health Status Panel */}
-      <Card className="border-gray-800 bg-gray-900/70 shadow-lg">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+      <StackLogoLoop />
+
+      <PageReveal>
+      <section className="event-signal" aria-labelledby="next-event-title">
+        <div className="event-signal__label">
+          <DecryptAccent text="Next on the calendar" />
+          <span className="signal-bar" />
+        </div>
+        {nextEvent ? (
+          <div className="event-signal__content">
+            <div>
+              <p className="eyebrow">
+                Registration opens {dateLabel(nextEvent.registrationOpenAt)} · {nextEvent.eventType}
+              </p>
+              <h2 id="next-event-title">{nextEvent.title}</h2>
+              <p>
+                {nextEvent.shortDescription ||
+                  'Details and registration are available on the event page.'}
+              </p>
+            </div>
+            <Link className="button button--outline" href={`/events/${nextEvent.slug}`}>
+              View event <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="event-signal__content">
+            <div>
+              <p className="eyebrow">Calendar check</p>
+              <h2 id="next-event-title">The next event is taking shape.</h2>
+              <p>
+                There are no upcoming events published yet. Check back soon for workshops, talks,
+                and build sessions.
+              </p>
+            </div>
+            <Link className="button button--outline" href="/events">
+              Browse events <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+        )}
+      </section>
+      </PageReveal>
+
+      <PageReveal delay={0.05}>
+      <section className="manifesto-grid" aria-label="About the chapter">
+        <div className="manifesto-grid__intro">
+          <p className="eyebrow">Why this chapter exists</p>
+          <h2>
+            Less spectators.
+            <br />
+            More <GdgGradientWord>builders.</GdgGradientWord>
+          </h2>
+        </div>
+        <div className="manifesto-grid__body">
+          <p>
+            GDG on Campus is where curious students turn questions into projects. Come for the code,
+            stay for the people who make the hard parts feel possible.
+          </p>
+          <StaggerGroup className="note-list">
+            <StaggerItem>
+              <div>
+                <strong>01</strong>
+                <span>Learn by doing</span>
+              </div>
+            </StaggerItem>
+            <StaggerItem>
+              <div>
+                <strong>02</strong>
+                <span>Share the work</span>
+              </div>
+            </StaggerItem>
+            <StaggerItem>
+              <div>
+                <strong>03</strong>
+                <span>Make room for others</span>
+              </div>
+            </StaggerItem>
+          </StaggerGroup>
+        </div>
+      </section>
+      </PageReveal>
+
+      <PageReveal delay={0.05}>
+      <section className="home-events" aria-labelledby="events-heading">
+        <div className="section-heading">
           <div>
-            <CardTitle className="text-xl font-bold flex items-center gap-2">
-              <Activity className="w-5 h-5 text-blue-400" />
-              API Connectivity & Health Diagnostic
-            </CardTitle>
-            <CardDescription className="text-xs text-gray-400 mt-1">
-              Target endpoint:{' '}
-              <code className="text-blue-300 font-mono bg-blue-950/40 px-1.5 py-0.5 rounded">
-                {API_BASE_URL}/api/health
-              </code>
-            </CardDescription>
+            <p className="eyebrow">The chapter calendar</p>
+            <h2 id="events-heading">
+              Make time for
+              <br />
+              <em>something new.</em>
+            </h2>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={checkConnectivity}
-            disabled={loading}
-            className="flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Probing...' : 'Recheck API'}</span>
-          </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {/* Status Card */}
-            <div className="p-4 rounded-lg bg-gray-950/60 border border-gray-800/80">
-              <span className="text-xs font-medium text-gray-400 block mb-1">Backend Status</span>
-              {loading ? (
-                <span className="text-sm text-gray-400 animate-pulse">Connecting...</span>
-              ) : healthData?.status === 'ok' ? (
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span className="text-sm font-semibold text-emerald-400">ONLINE (200 OK)</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  <span className="text-sm font-semibold text-amber-400">
-                    OFFLINE / UNREACHABLE
-                  </span>
-                </div>
-              )}
-            </div>
+          <Link className="text-link" href="/events">
+            See all events <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+        <EventQuickViewGrid events={events} />
+      </section>
+      </PageReveal>
 
-            {/* Latency Card */}
-            <div className="p-4 rounded-lg bg-gray-950/60 border border-gray-800/80">
-              <span className="text-xs font-medium text-gray-400 block mb-1">Response Latency</span>
-              <span className="text-sm font-mono font-semibold text-gray-200">
-                {latency !== null ? `${latency} ms` : '—'}
-              </span>
-            </div>
-
-            {/* Last Checked */}
-            <div className="p-4 rounded-lg bg-gray-950/60 border border-gray-800/80">
-              <span className="text-xs font-medium text-gray-400 block mb-1">Last Probed</span>
-              <span className="text-sm font-mono text-gray-300">{lastChecked || 'Pending'}</span>
-            </div>
-          </div>
-
-          {/* Detailed Response Payload */}
-          <div className="mt-4">
-            <span className="text-xs font-semibold text-gray-400 block mb-2">
-              Health Probe Payload (JSON):
-            </span>
-            <pre className="p-4 rounded-lg bg-black/70 border border-gray-800 text-xs font-mono text-emerald-300 overflow-x-auto">
-              {loading
-                ? '// Fetching health status from NestJS backend...'
-                : healthData
-                  ? JSON.stringify(healthData, null, 2)
-                  : `// Connection Error:\n// ${error || 'Could not establish connection to ' + API_BASE_URL + '/api/health'}\n// Ensure NestJS API is started via "pnpm --filter @gdg/api dev"`}
-            </pre>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Monorepo Architecture Stack Status */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-gray-800 bg-gray-900/60">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <Globe className="w-5 h-5 text-blue-400" />
-              <Badge variant="success">Active</Badge>
-            </div>
-            <CardTitle className="text-base font-semibold mt-2">Frontend</CardTitle>
-            <CardDescription className="text-xs text-gray-400">
-              Next.js 15 App Router
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-xs text-gray-400 space-y-1">
-            <p>• Strict TypeScript</p>
-            <p>• Tailwind CSS & shadcn/ui</p>
-            <p>• Monorepo @gdg/web</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-800 bg-gray-900/60">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <Server className="w-5 h-5 text-red-400" />
-              <Badge variant={healthData?.status === 'ok' ? 'success' : 'secondary'}>
-                {healthData?.status === 'ok' ? 'Connected' : 'Ready'}
-              </Badge>
-            </div>
-            <CardTitle className="text-base font-semibold mt-2">Backend API</CardTitle>
-            <CardDescription className="text-xs text-gray-400">NestJS Modular REST</CardDescription>
-          </CardHeader>
-          <CardContent className="text-xs text-gray-400 space-y-1">
-            <p>• Prefix: /api</p>
-            <p>• Validation & Helmet CORS</p>
-            <p>• Swagger docs at /api/docs</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-800 bg-gray-900/60">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <Database className="w-5 h-5 text-emerald-400" />
-              <Badge variant="outline">Configured</Badge>
-            </div>
-            <CardTitle className="text-base font-semibold mt-2">Database Layer</CardTitle>
-            <CardDescription className="text-xs text-gray-400">
-              Prisma ORM & PostgreSQL
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-xs text-gray-400 space-y-1">
-            <p>• Supabase Direct & Pooled</p>
-            <p>• Multi-environment URL</p>
-            <p>• Clean Connection Lifecycle</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-800 bg-gray-900/60">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <ShieldCheck className="w-5 h-5 text-amber-400" />
-              <Badge variant="outline">Docker & CI</Badge>
-            </div>
-            <CardTitle className="text-base font-semibold mt-2">Infrastructure</CardTitle>
-            <CardDescription className="text-xs text-gray-400">
-              DevOps & GitHub Actions
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-xs text-gray-400 space-y-1">
-            <p>• GitHub Actions Matrix</p>
-            <p>• Redis BullMQ Ready</p>
-            <p>• Multi-stage Dockerfiles</p>
-          </CardContent>
-        </Card>
-      </div>
+      <PageReveal delay={0.05}>
+      <section className="closing-callout">
+        <p className="eyebrow">A place to start</p>
+        <h2>
+          Bring the question
+          <br />
+          you keep <em>coming back to.</em>
+        </h2>
+        <div className="flex flex-wrap gap-4 relative z-10">
+          <Link className="button button--ink" href="/events">
+            <span className="roll-text" data-text="Find your next room">Find your next room</span>{' '}
+            <span className="roll-arrow" aria-hidden="true">↗</span>
+          </Link>
+          <Link className="button button--outline" href="/contact" style={{ borderColor: '#101114' }}>
+            <span className="roll-text" data-text="Contact the chapter">Contact the chapter</span>
+          </Link>
+        </div>
+      </section>
+      </PageReveal>
     </div>
   );
 }
