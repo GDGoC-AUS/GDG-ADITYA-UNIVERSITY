@@ -1402,10 +1402,16 @@ export class EmailService {
 
         const safeReason = sanitizeWebhookReason(reason, `Webhook: ${eventType}`);
         const terminalList = Array.from(TERMINAL_DELIVERY_STATUSES);
+        const requireDeliveryUpdate = async (query: Promise<{ count?: number }>) => {
+          const result = await query;
+          if (result.count === 0) {
+            throw new Error(`No email delivery record matched Resend message ${messageId}`);
+          }
+        };
 
         try {
           if (eventType === 'email.sent') {
-            await sql`
+            await requireDeliveryUpdate(sql`
           UPDATE email_delivery_logs
           SET
             delivery_status = CASE
@@ -1416,9 +1422,9 @@ export class EmailService {
             updated_at = NOW()
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
-        `;
+        `);
           } else if (eventType === 'email.delivered') {
-            await sql`
+            await requireDeliveryUpdate(sql`
           UPDATE email_delivery_logs
           SET
             status = CASE
@@ -1439,9 +1445,9 @@ export class EmailService {
             updated_at = NOW()
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
-        `;
+        `);
           } else if (eventType === 'email.delivery_delayed') {
-            await sql`
+            await requireDeliveryUpdate(sql`
           UPDATE email_delivery_logs
           SET
             status = CASE
@@ -1464,9 +1470,9 @@ export class EmailService {
             updated_at = NOW()
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
-        `;
+        `);
           } else if (eventType === 'email.bounced') {
-            await sql`
+            await requireDeliveryUpdate(sql`
           UPDATE email_delivery_logs
           SET
             status = ${EmailStatus.BOUNCED},
@@ -1480,9 +1486,9 @@ export class EmailService {
             updated_at = NOW()
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
-        `;
+        `);
           } else if (eventType === 'email.complained') {
-            await sql`
+            await requireDeliveryUpdate(sql`
           UPDATE email_delivery_logs
           SET
             status = ${EmailStatus.COMPLAINED},
@@ -1496,9 +1502,9 @@ export class EmailService {
             updated_at = NOW()
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
-        `;
+        `);
           } else if (eventType === 'email.failed') {
-            await sql`
+            await requireDeliveryUpdate(sql`
           UPDATE email_delivery_logs
           SET
             status = CASE
@@ -1517,7 +1523,7 @@ export class EmailService {
             updated_at = NOW()
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
-        `;
+        `);
           }
 
           if (meta?.svixId) {

@@ -380,6 +380,21 @@ describe('EmailService', () => {
     expect(db.withTransaction).toHaveBeenCalledTimes(1);
   });
 
+  it('does not process a supported webhook when no delivery row matches', async () => {
+    const db = makeDb();
+    db.sql
+      .mockResolvedValueOnce([{ id: 'wh-no-match' }])
+      .mockResolvedValueOnce(Object.assign([], { count: 0 }));
+    const service = new EmailService(makeConfig(), db as never);
+
+    await expect(
+      service.recordWebhookEvent('email.delivered', 're_missing', undefined, {
+        svixId: 'svix_no_match'
+      })
+    ).rejects.toThrow('No email delivery record matched');
+    expect(db.transactions).toEqual({ committed: 0, rolledBack: 1 });
+  });
+
   it('rolls back the entire transaction when processed_at update fails', async () => {
     const db = makeDb();
     db.sql
