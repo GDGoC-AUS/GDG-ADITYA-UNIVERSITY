@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import { ProjectsThreadsBand } from '@/components/editorial/ProjectsThreadsBand';
-import { DecryptAccent, GdgGradientWord, HeroBlurText } from '@/components/editorial/PageTypography';
+import {
+  DecryptAccent,
+  GdgGradientWord,
+  HeroBlurText
+} from '@/components/editorial/PageTypography';
 import StatusMark from '@/components/react-bits/StatusMark';
 
 export const metadata = {
@@ -22,7 +26,9 @@ export default function ProjectsPage() {
             <h1>
               <HeroBlurText text="Built in the" className="inline-flex" />
               <br />
-              <em><GdgGradientWord>open.</GdgGradientWord></em>
+              <em>
+                <GdgGradientWord>open.</GdgGradientWord>
+              </em>
             </h1>
           </div>
           <p className="intro-dark-band__lede">
@@ -47,7 +53,10 @@ export default function ProjectsPage() {
             <code>docs/public-content-api-requirements.md</code>). No fabricated projects are shown.
           </span>
         </div>
-        <Link className="button button--ink bg-white text-[#101114] hover:bg-[#e5e7eb]" href="/events">
+        <Link
+          className="button button--ink bg-white text-[#101114] hover:bg-[#e5e7eb]"
+          href="/events"
+        >
           Explore live events <span aria-hidden="true">↗</span>
         </Link>
       </main>

@@ -11,7 +11,12 @@ import {
 } from '@/components/editorial/PageTypography';
 import { StackLogoLoop } from '@/components/editorial/StackLogoLoop';
 import { EventQuickViewGrid } from '@/components/editorial/EventQuickViewGrid';
-import { HeroEntrance, PageReveal, StaggerGroup, StaggerItem } from '@/components/editorial/EditorialMotion';
+import {
+  HeroEntrance,
+  PageReveal,
+  StaggerGroup,
+  StaggerItem
+} from '@/components/editorial/EditorialMotion';
 
 function dateLabel(value?: string | null) {
   if (!value) return 'Registration date to be announced';
@@ -40,7 +45,9 @@ export default async function HomePage() {
           <HeroEntrance className="hero-copy">
             <p className="eyebrow">
               <span className="signal-dot" />{' '}
-              <IntroTextType text={['Google Developer Groups on Campus', 'Aditya University Chapter']} />
+              <IntroTextType
+                text={['Google Developer Groups on Campus', 'Aditya University Chapter']}
+              />
             </p>
             <h1 id="home-title">
               <HeroBlurText text="Build what" className="inline-flex" />
@@ -58,12 +65,20 @@ export default async function HomePage() {
             </p>
             <div className="hero-actions">
               <Link className="button button--ink" href="/events">
-                <span className="roll-text" data-text="Explore events">Explore events</span>{' '}
-                <span className="roll-arrow" aria-hidden="true">↗</span>
+                <span className="roll-text" data-text="Explore events">
+                  Explore events
+                </span>{' '}
+                <span className="roll-arrow" aria-hidden="true">
+                  ↗
+                </span>
               </Link>
               <Link className="text-link roll-link" href="/team">
-                <span className="roll-text" data-text="Meet the chapter">Meet the chapter</span>{' '}
-                <span className="roll-arrow" aria-hidden="true">→</span>
+                <span className="roll-text" data-text="Meet the chapter">
+                  Meet the chapter
+                </span>{' '}
+                <span className="roll-arrow" aria-hidden="true">
+                  →
+                </span>
               </Link>
             </div>
           </HeroEntrance>
@@ -102,121 +117,132 @@ export default async function HomePage() {
       <StackLogoLoop />
 
       <PageReveal>
-      <section className="event-signal" aria-labelledby="next-event-title">
-        <div className="event-signal__label">
-          <DecryptAccent text="Next on the calendar" />
-          <span className="signal-bar" />
-        </div>
-        {nextEvent ? (
-          <div className="event-signal__content">
-            <div>
-              <p className="eyebrow">
-                Registration opens {dateLabel(nextEvent.registrationOpenAt)} · {nextEvent.eventType}
-              </p>
-              <h2 id="next-event-title">{nextEvent.title}</h2>
-              <p>
-                {nextEvent.shortDescription ||
-                  'Details and registration are available on the event page.'}
-              </p>
-            </div>
-            <Link className="button button--outline" href={`/events/${nextEvent.slug}`}>
-              View event <span aria-hidden="true">↗</span>
-            </Link>
+        <section className="event-signal" aria-labelledby="next-event-title">
+          <div className="event-signal__label">
+            <DecryptAccent text="Next on the calendar" />
+            <span className="signal-bar" />
           </div>
-        ) : (
-          <div className="event-signal__content">
-            <div>
-              <p className="eyebrow">Calendar check</p>
-              <h2 id="next-event-title">The next event is taking shape.</h2>
-              <p>
-                There are no upcoming events published yet. Check back soon for workshops, talks,
-                and build sessions.
-              </p>
+          {nextEvent ? (
+            <div className="event-signal__content">
+              <div>
+                <p className="eyebrow">
+                  Registration opens {dateLabel(nextEvent.registrationOpenAt)} ·{' '}
+                  {nextEvent.eventType}
+                </p>
+                <h2 id="next-event-title">{nextEvent.title}</h2>
+                <p>
+                  {nextEvent.shortDescription ||
+                    'Details and registration are available on the event page.'}
+                </p>
+              </div>
+              <Link className="button button--outline" href={`/events/${nextEvent.slug}`}>
+                View event <span aria-hidden="true">↗</span>
+              </Link>
             </div>
-            <Link className="button button--outline" href="/events">
-              Browse events <span aria-hidden="true">↗</span>
-            </Link>
-          </div>
-        )}
-      </section>
+          ) : (
+            <div className="event-signal__content">
+              <div>
+                <p className="eyebrow">Calendar check</p>
+                <h2 id="next-event-title">The next event is taking shape.</h2>
+                <p>
+                  There are no upcoming events published yet. Check back soon for workshops, talks,
+                  and build sessions.
+                </p>
+              </div>
+              <Link className="button button--outline" href="/events">
+                Browse events <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
+          )}
+        </section>
       </PageReveal>
 
       <PageReveal delay={0.05}>
-      <section className="manifesto-grid" aria-label="About the chapter">
-        <div className="manifesto-grid__intro">
-          <p className="eyebrow">Why this chapter exists</p>
-          <h2>
-            Less spectators.
-            <br />
-            More <GdgGradientWord>builders.</GdgGradientWord>
-          </h2>
-        </div>
-        <div className="manifesto-grid__body">
-          <p>
-            GDG on Campus is where curious students turn questions into projects. Come for the code,
-            stay for the people who make the hard parts feel possible.
-          </p>
-          <StaggerGroup className="note-list">
-            <StaggerItem>
-              <div>
-                <strong>01</strong>
-                <span>Learn by doing</span>
-              </div>
-            </StaggerItem>
-            <StaggerItem>
-              <div>
-                <strong>02</strong>
-                <span>Share the work</span>
-              </div>
-            </StaggerItem>
-            <StaggerItem>
-              <div>
-                <strong>03</strong>
-                <span>Make room for others</span>
-              </div>
-            </StaggerItem>
-          </StaggerGroup>
-        </div>
-      </section>
-      </PageReveal>
-
-      <PageReveal delay={0.05}>
-      <section className="home-events" aria-labelledby="events-heading">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">The chapter calendar</p>
-            <h2 id="events-heading">
-              Make time for
+        <section className="manifesto-grid" aria-label="About the chapter">
+          <div className="manifesto-grid__intro">
+            <p className="eyebrow">Why this chapter exists</p>
+            <h2>
+              Less spectators.
               <br />
-              <em>something new.</em>
+              More <GdgGradientWord>builders.</GdgGradientWord>
             </h2>
           </div>
-          <Link className="text-link" href="/events">
-            See all events <span aria-hidden="true">↗</span>
-          </Link>
-        </div>
-        <EventQuickViewGrid events={events} />
-      </section>
+          <div className="manifesto-grid__body">
+            <p>
+              GDG on Campus is where curious students turn questions into projects. Come for the
+              code, stay for the people who make the hard parts feel possible.
+            </p>
+            <StaggerGroup className="note-list">
+              <StaggerItem>
+                <div>
+                  <strong>01</strong>
+                  <span>Learn by doing</span>
+                </div>
+              </StaggerItem>
+              <StaggerItem>
+                <div>
+                  <strong>02</strong>
+                  <span>Share the work</span>
+                </div>
+              </StaggerItem>
+              <StaggerItem>
+                <div>
+                  <strong>03</strong>
+                  <span>Make room for others</span>
+                </div>
+              </StaggerItem>
+            </StaggerGroup>
+          </div>
+        </section>
       </PageReveal>
 
       <PageReveal delay={0.05}>
-      <section className="closing-callout">
-        <p className="eyebrow">A place to start</p>
-        <h2>
-          Bring the question
-          <br />
-          you keep <em>coming back to.</em>
-        </h2>
-        <div className="flex flex-wrap gap-4 relative z-10">
-          <Link className="button button--ink" href="/events">
-            <span className="roll-text" data-text="Find your next room">Find your next room</span>{' '}
-            <span className="roll-arrow" aria-hidden="true">↗</span>
-          </Link>
-          <Link className="button button--outline" href="/contact" style={{ borderColor: '#101114' }}>
-            <span className="roll-text" data-text="Contact the chapter">Contact the chapter</span>
-          </Link>
-        </div>
-      </section>
+        <section className="home-events" aria-labelledby="events-heading">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">The chapter calendar</p>
+              <h2 id="events-heading">
+                Make time for
+                <br />
+                <em>something new.</em>
+              </h2>
+            </div>
+            <Link className="text-link" href="/events">
+              See all events <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+          <EventQuickViewGrid events={events} />
+        </section>
+      </PageReveal>
+
+      <PageReveal delay={0.05}>
+        <section className="closing-callout">
+          <p className="eyebrow">A place to start</p>
+          <h2>
+            Bring the question
+            <br />
+            you keep <em>coming back to.</em>
+          </h2>
+          <div className="flex flex-wrap gap-4 relative z-10">
+            <Link className="button button--ink" href="/events">
+              <span className="roll-text" data-text="Find your next room">
+                Find your next room
+              </span>{' '}
+              <span className="roll-arrow" aria-hidden="true">
+                ↗
+              </span>
+            </Link>
+            <Link
+              className="button button--outline"
+              href="/contact"
+              style={{ borderColor: '#101114' }}
+            >
+              <span className="roll-text" data-text="Contact the chapter">
+                Contact the chapter
+              </span>
+            </Link>
+          </div>
+        </section>
       </PageReveal>
     </div>
   );

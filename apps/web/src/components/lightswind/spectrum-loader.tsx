@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import React, { useId } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { cn } from "@/lib/utils";
+import React, { useId } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { cn } from '@/lib/utils';
 
 interface SpectrumLoaderProps {
   size?: number;
@@ -17,18 +17,18 @@ export const SpectrumLoader = ({
   size = 48,
   strokeWidth = 4,
   duration = 2,
-  colors = ["#ff8000", "#00ff19", "#9900ff", "#ffff00", "#FF0000", "#00CCFF"],
+  colors = ['#ff8000', '#00ff19', '#9900ff', '#ffff00', '#FF0000', '#00CCFF'],
   glow = true,
-  className,
+  className
 }: SpectrumLoaderProps) => {
-  const id = useId().replace(/:/g, "");
+  const id = useId().replace(/:/g, '');
   const maskId = `mask-${id}`;
   const filterId = `glow-${id}`;
   const reduced = useReducedMotion();
 
   return (
-    <div 
-      className={cn("relative flex items-center justify-center overflow-visible", className)}
+    <div
+      className={cn('relative flex items-center justify-center overflow-visible', className)}
       style={{ width: size, height: size }}
     >
       <svg
@@ -44,7 +44,7 @@ export const SpectrumLoader = ({
               <feComposite in="SourceGraphic" operator="over" />
             </filter>
           )}
-          
+
           {/* Gradients */}
           <radialGradient id={`${id}-a`} cx="0" cy="24" r="24" gradientUnits="userSpaceOnUse">
             <stop offset="0" stopColor={colors[0]} />
@@ -80,16 +80,24 @@ export const SpectrumLoader = ({
               stroke="white"
               strokeWidth={strokeWidth}
               pathLength="1.025"
-              animate={reduced ? undefined : { 
-                strokeDashoffset: [1.05, 2.1, 3.15],
-              }}
-              transition={reduced ? undefined : {
-                duration: duration,
-                repeat: Infinity,
-                ease: "easeInOut",
-                times: [0, 0.5, 1],
-              }}
-              style={{ strokeDasharray: "1.05" }}
+              animate={
+                reduced
+                  ? undefined
+                  : {
+                      strokeDashoffset: [1.05, 2.1, 3.15]
+                    }
+              }
+              transition={
+                reduced
+                  ? undefined
+                  : {
+                      duration: duration,
+                      repeat: Infinity,
+                      ease: 'easeInOut',
+                      times: [0, 0.5, 1]
+                    }
+              }
+              style={{ strokeDasharray: '1.05' }}
             />
           </mask>
         </defs>
@@ -108,8 +116,10 @@ export const SpectrumLoader = ({
         {/* Rotating Content Group */}
         <motion.g
           animate={reduced ? undefined : { rotate: -360 }}
-          transition={reduced ? undefined : { duration: duration * 1.5, repeat: Infinity, ease: "linear" }}
-          style={{ transformOrigin: "center", transformBox: "fill-box" }}
+          transition={
+            reduced ? undefined : { duration: duration * 1.5, repeat: Infinity, ease: 'linear' }
+          }
+          style={{ transformOrigin: 'center', transformBox: 'fill-box' }}
           filter={glow ? `url(#${filterId})` : undefined}
         >
           <g mask={`url(#${maskId})`}>

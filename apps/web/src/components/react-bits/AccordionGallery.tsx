@@ -1,6 +1,14 @@
 'use client';
 
-import { useRef, useEffect, useState, useCallback, CSSProperties, KeyboardEvent, MouseEvent } from 'react';
+import {
+  useRef,
+  useEffect,
+  useState,
+  useCallback,
+  CSSProperties,
+  KeyboardEvent,
+  MouseEvent
+} from 'react';
 import { gsap } from 'gsap';
 
 export interface AccordionGalleryItem {
@@ -128,7 +136,11 @@ const AccordionGallery = ({
 
         if (showLabels && bar && text) {
           if (isActive) {
-            tl.to([bar, text], { opacity: 1, x: 0, duration: dur, ease, stagger: prefersReduced ? 0 : stagger }, 0);
+            tl.to(
+              [bar, text],
+              { opacity: 1, x: 0, duration: dur, ease, stagger: prefersReduced ? 0 : stagger },
+              0
+            );
           } else {
             tl.to([bar, text], { opacity: 0, x: -14, duration: dur * 0.6, ease }, 0);
           }
@@ -210,7 +222,10 @@ const AccordionGallery = ({
     <div
       ref={rootRef}
       className={`flex ${vertical ? 'flex-col' : 'flex-row'} w-full max-w-full [perspective:1400px] max-[520px]:!flex-col max-[520px]:[perspective:none] ${className}`}
-      style={{ gap: `${gap}px`, height: vertical ? `${Math.round(height * 1.6)}px` : `${height}px` }}
+      style={{
+        gap: `${gap}px`,
+        height: vertical ? `${Math.round(height * 1.6)}px` : `${height}px`
+      }}
       role="list"
       aria-label="Image accordion gallery"
     >
@@ -232,10 +247,10 @@ const AccordionGallery = ({
               } as CSSProperties
             }
             href={item.link || undefined}
-            onClick={e => handleClick(i, e)}
+            onClick={(e) => handleClick(i, e)}
             onMouseEnter={() => handleEnter(i)}
             onFocus={() => setActive(i)}
-            onKeyDown={e => handleKeyDown(i, e)}
+            onKeyDown={(e) => handleKeyDown(i, e)}
             role="listitem"
             tabIndex={0}
             aria-current={isActive ? 'true' : undefined}

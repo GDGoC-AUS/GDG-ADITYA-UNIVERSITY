@@ -381,7 +381,8 @@ void main() {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-const toLinear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+const toLinear = (value: number) =>
+  value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 
 const toLab = ([r, g, b]: number[]): number[] => {
   const lr = toLinear(r);
@@ -457,7 +458,7 @@ const sizeTarget = (gl: WebGL2RenderingContext, target: Target, width: number, h
 };
 
 const buildAtlas = (gl: WebGL2RenderingContext, characters: string, fontFamily: string): Atlas => {
-  const list = [...new Set([...characters].filter(char => char !== '\n' && char !== '\r'))];
+  const list = [...new Set([...characters].filter((char) => char !== '\n' && char !== '\r'))];
   if (!list.length) list.push(' ');
   const font = `300 ${Math.round(ATLAS_CELL_H * FONT_SCALE)}px ${fontFamily}`;
   const columns = Math.min(ATLAS_COLUMNS, list.length);
@@ -474,7 +475,11 @@ const buildAtlas = (gl: WebGL2RenderingContext, characters: string, fontFamily: 
     list.forEach((char, index) => {
       const column = index % columns;
       const row = Math.floor(index / columns);
-      context.fillText(char, column * ATLAS_CELL_W + ATLAS_CELL_W / 2, row * ATLAS_CELL_H + ATLAS_CELL_H / 2 + 3);
+      context.fillText(
+        char,
+        column * ATLAS_CELL_W + ATLAS_CELL_W / 2,
+        row * ATLAS_CELL_H + ATLAS_CELL_H / 2 + 3
+      );
     });
   }
   const texture = gl.createTexture();
@@ -520,7 +525,10 @@ const GradientASCII = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const palette = (Array.isArray(colors) && colors.length ? colors : DEFAULT_COLORS).slice(0, MAX_COLORS);
+  const palette = (Array.isArray(colors) && colors.length ? colors : DEFAULT_COLORS).slice(
+    0,
+    MAX_COLORS
+  );
   const settings: Settings = {
     colors: palette.length > 1 ? palette : [palette[0], palette[0]],
     shape: SHAPES[shape] ?? 0,
@@ -568,8 +576,8 @@ const GradientASCII = ({
     const composite = link(gl, COMPOSITE);
     if (!field || !halo || !blur || !composite) return undefined;
     const programs = [field, halo, blur, composite];
-    if (!parallel && !programs.every(item => resolve(gl, item))) {
-      programs.forEach(item => gl.deleteProgram(item.program));
+    if (!parallel && !programs.every((item) => resolve(gl, item))) {
+      programs.forEach((item) => gl.deleteProgram(item.program));
       return undefined;
     }
     const vao = gl.createVertexArray();
@@ -619,7 +627,10 @@ const GradientASCII = ({
     let ready = !parallel;
 
     const linked = () =>
-      !parallel || programs.every(item => gl.getProgramParameter(item.program, parallel.COMPLETION_STATUS_KHR));
+      !parallel ||
+      programs.every((item) =>
+        gl.getProgramParameter(item.program, parallel.COMPLETION_STATUS_KHR)
+      );
 
     const release = () => {
       if (gl.isContextLost()) return;
@@ -627,7 +638,7 @@ const GradientASCII = ({
         requestAnimationFrame(release);
         return;
       }
-      programs.forEach(item => gl.deleteProgram(item.program));
+      programs.forEach((item) => gl.deleteProgram(item.program));
     };
 
     const syncAtlas = () => {
@@ -780,7 +791,7 @@ const GradientASCII = ({
     };
 
     const updateInput = (dt: number) => {
-      trail.forEach(point => {
+      trail.forEach((point) => {
         point.age += dt;
       });
       while (trail.length && trail[trail.length - 1].age > TRAIL_LIFE) trail.pop();
@@ -793,7 +804,7 @@ const GradientASCII = ({
         const k = 1 - point.age / TRAIL_LIFE;
         trailData.set([point.x, point.y, k * k, 0], i * 4);
       }
-      clicks.forEach(click => {
+      clicks.forEach((click) => {
         click.age += dt;
       });
       while (clicks.length && clicks[clicks.length - 1].age > CLICK_LIFE) clicks.pop();
@@ -817,7 +828,7 @@ const GradientASCII = ({
           raf = requestAnimationFrame(frame);
           return;
         }
-        if (!programs.every(item => resolve(gl, item))) {
+        if (!programs.every((item) => resolve(gl, item))) {
           dispose();
           return;
         }
@@ -868,7 +879,11 @@ const GradientASCII = ({
         const steps = Math.min(6, Math.floor(gap / (TRAIL_STEP * 2)));
         for (let i = 1; i <= steps; i++) {
           const k = i / (steps + 1);
-          trail.unshift({ x: head.x + (pointer.x - head.x) * k, y: head.y + (pointer.y - head.y) * k, age: 0 });
+          trail.unshift({
+            x: head.x + (pointer.x - head.x) * k,
+            y: head.y + (pointer.y - head.y) * k,
+            age: 0
+          });
         }
       }
       trail.unshift({ x: pointer.x, y: pointer.y, age: 0 });
@@ -892,8 +907,8 @@ const GradientASCII = ({
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const intersection = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
       if (visible) {
         last = 0;
         wake();
@@ -916,8 +931,8 @@ const GradientASCII = ({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('visibilitychange', onVisibility);
-      [fieldTarget, haloA, haloB].forEach(target => {
-        target.textures.forEach(texture => gl.deleteTexture(texture));
+      [fieldTarget, haloA, haloB].forEach((target) => {
+        target.textures.forEach((texture) => gl.deleteTexture(texture));
         gl.deleteFramebuffer(target.framebuffer);
       });
       if (atlas) gl.deleteTexture(atlas.texture);
@@ -925,7 +940,7 @@ const GradientASCII = ({
       if (canvas.isConnected) {
         release();
       } else {
-        programs.forEach(item => gl.deleteProgram(item.program));
+        programs.forEach((item) => gl.deleteProgram(item.program));
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
     };

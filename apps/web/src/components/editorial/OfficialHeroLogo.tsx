@@ -21,11 +21,7 @@ export function OfficialHeroLogo() {
       <motion.div
         className="hero-official-logo__stage"
         animate={reduced ? undefined : { y: [0, -5, 0] }}
-        transition={
-          reduced
-            ? undefined
-            : { duration: 7.5, repeat: Infinity, ease: 'easeInOut' }
-        }
+        transition={reduced ? undefined : { duration: 7.5, repeat: Infinity, ease: 'easeInOut' }}
       >
         <img
           src="/gdg-official-logo.png"

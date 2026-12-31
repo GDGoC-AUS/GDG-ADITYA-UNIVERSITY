@@ -57,7 +57,7 @@ const TrueFocus: FC<TrueFocusProps> = ({
   borderWidth = 3,
   unfocusedOpacity = 1
 }) => {
-  const words = sentence.split(separator).filter(word => word.trim() !== '');
+  const words = sentence.split(separator).filter((word) => word.trim() !== '');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [focusRect, setFocusRect] = useState<FocusRect | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -75,7 +75,7 @@ const TrueFocus: FC<TrueFocusProps> = ({
     const interval = setInterval(
       () => {
         const roll = Math.random();
-        setCurrentIndex(prev => {
+        setCurrentIndex((prev) => {
           const current = prev % words.length;
           if (order !== 'random') return (current + 1) % words.length;
           const next = Math.floor(roll * (words.length - 1));
@@ -93,9 +93,18 @@ const TrueFocus: FC<TrueFocusProps> = ({
     if (!container || !word) return;
 
     const measure = () => {
-      const next = { x: word.offsetLeft, y: word.offsetTop, width: word.offsetWidth, height: word.offsetHeight };
-      setFocusRect(prev =>
-        prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height
+      const next = {
+        x: word.offsetLeft,
+        y: word.offsetTop,
+        width: word.offsetWidth,
+        height: word.offsetHeight
+      };
+      setFocusRect((prev) =>
+        prev &&
+        prev.x === next.x &&
+        prev.y === next.y &&
+        prev.width === next.width &&
+        prev.height === next.height
           ? prev
           : next
       );
@@ -105,7 +114,7 @@ const TrueFocus: FC<TrueFocusProps> = ({
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(container);
-    wordRefs.current.forEach(node => node && observer.observe(node));
+    wordRefs.current.forEach((node) => node && observer.observe(node));
     return () => observer.disconnect();
   }, [activeIndex, sentence, separator]);
 
@@ -158,7 +167,9 @@ const TrueFocus: FC<TrueFocusProps> = ({
         <motion.span
           className="pointer-events-none absolute left-0 top-0 rounded-md"
           aria-hidden="true"
-          style={{ backgroundColor: `color-mix(in srgb, ${highlightColor ?? borderColor} 30%, transparent)` }}
+          style={{
+            backgroundColor: `color-mix(in srgb, ${highlightColor ?? borderColor} 30%, transparent)`
+          }}
           initial={{ ...shapes.highlight, opacity: 0 }}
           animate={{ ...shapes.highlight, opacity: 1 }}
           transition={transition}
@@ -170,7 +181,7 @@ const TrueFocus: FC<TrueFocusProps> = ({
         return (
           <span
             key={index}
-            ref={el => {
+            ref={(el) => {
               wordRefs.current[index] = el;
             }}
             className="relative text-[3rem] font-black cursor-pointer outline-none select-none"
@@ -211,7 +222,7 @@ const TrueFocus: FC<TrueFocusProps> = ({
           )}
           {focusStyle !== 'box' &&
             focusStyle !== 'underline' &&
-            CORNERS.map(corner => {
+            CORNERS.map((corner) => {
               const top = corner.startsWith('top');
               const left = corner.endsWith('left');
               return (

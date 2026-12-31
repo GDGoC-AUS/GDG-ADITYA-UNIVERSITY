@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Team — GDG on Campus Aditya University',
-  description: 'Meet the students and organizers of Google Developer Groups on Campus at Aditya University.'
+  description:
+    'Meet the students and organizers of Google Developer Groups on Campus at Aditya University.'
 };
 
 async function fetchPublicTeam(): Promise<PublicTeamMember[]> {
@@ -38,7 +39,9 @@ export default async function TeamPage() {
             <h1>
               <HeroBlurText text="The students" className="inline-flex" />
               <br />
-              <em><GdgGradientWord>behind the room.</GdgGradientWord></em>
+              <em>
+                <GdgGradientWord>behind the room.</GdgGradientWord>
+              </em>
             </h1>
           </div>
           <p className="intro-light-band__lede">

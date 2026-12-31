@@ -100,7 +100,13 @@ const buildEffect = (
     const rotate = axis === 'y' ? 'rotateX' : 'rotateY';
     const lean = axis === 'y' ? -sign : sign;
     return {
-      from: { filter: blurTo(b), opacity: 0, [rotate]: lean * 55, [axis]: sign * d * 0.5, transformPerspective: 600 },
+      from: {
+        filter: blurTo(b),
+        opacity: 0,
+        [rotate]: lean * 55,
+        [axis]: sign * d * 0.5,
+        transformPerspective: 600
+      },
       steps: [
         {
           filter: blurTo(b * 0.15),
@@ -111,12 +117,21 @@ const buildEffect = (
         },
         { filter: blurTo(0), opacity: 1, [rotate]: 0, [axis]: 0, transformPerspective: 600 }
       ],
-      exit: { filter: blurTo(b), opacity: 0, [rotate]: -lean * 40, [axis]: -sign * d * 0.3, transformPerspective: 600 },
+      exit: {
+        filter: blurTo(b),
+        opacity: 0,
+        [rotate]: -lean * 40,
+        [axis]: -sign * d * 0.3,
+        transformPerspective: 600
+      },
       times: [0, 0.6, 1],
       fade: EASE_OUT,
       bounce: 0.3,
       settle: 0.8,
-      origin: { originX: axis === 'x' ? (sign < 0 ? 0 : 1) : 0.5, originY: axis === 'y' ? (sign < 0 ? 0 : 1) : 0.5 },
+      origin: {
+        originX: axis === 'x' ? (sign < 0 ? 0 : 1) : 0.5,
+        originY: axis === 'y' ? (sign < 0 ? 0 : 1) : 0.5
+      },
       exitEase: EASE_IN
     };
   }
@@ -172,26 +187,31 @@ const buildEffect = (
 };
 
 const buildKeyframes = (from: Snapshot, steps: Snapshot[]): Keyframes => {
-  const keys = new Set<string>([...Object.keys(from), ...steps.flatMap(s => Object.keys(s))]);
+  const keys = new Set<string>([...Object.keys(from), ...steps.flatMap((s) => Object.keys(s))]);
 
   const keyframes: Keyframes = {};
-  keys.forEach(k => {
-    keyframes[k] = [from[k], ...steps.map(s => s[k])];
+  keys.forEach((k) => {
+    keyframes[k] = [from[k], ...steps.map((s) => s[k])];
   });
   return keyframes;
 };
 
-const buildRanks = (count: number, staggerFrom: BlurTextStaggerFrom, seedText: string): number[] => {
+const buildRanks = (
+  count: number,
+  staggerFrom: BlurTextStaggerFrom,
+  seedText: string
+): number[] => {
   const ranks = Array.from({ length: count }, (_, i) => i);
-  if (staggerFrom === 'end') return ranks.map(i => count - 1 - i);
+  if (staggerFrom === 'end') return ranks.map((i) => count - 1 - i);
   if (staggerFrom === 'center') {
     const mid = (count - 1) / 2;
     const offset = count % 2 === 0 ? 0.5 : 0;
-    return ranks.map(i => Math.abs(i - mid) - offset);
+    return ranks.map((i) => Math.abs(i - mid) - offset);
   }
   if (staggerFrom === 'random') {
     let seed = 2166136261;
-    for (let i = 0; i < seedText.length; i++) seed = Math.imul(seed ^ seedText.charCodeAt(i), 16777619) >>> 0;
+    for (let i = 0; i < seedText.length; i++)
+      seed = Math.imul(seed ^ seedText.charCodeAt(i), 16777619) >>> 0;
     const next = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -243,7 +263,10 @@ const BlurText = ({
   const completeRef = useRef(onAnimationComplete);
   completeRef.current = onAnimationComplete;
 
-  const fx = useMemo(() => buildEffect(effect, direction, blur, distance), [effect, direction, blur, distance]);
+  const fx = useMemo(
+    () => buildEffect(effect, direction, blur, distance),
+    [effect, direction, blur, distance]
+  );
 
   const custom = Boolean(animationFrom || animationTo || easing);
   const fromSnapshot = animationFrom ?? fx.from;
@@ -274,7 +297,9 @@ const BlurText = ({
         list.push({ word: w, content: isLast ? word : `${word}\u00A0`, key: `word-${w}` });
         return;
       }
-      Array.from(word).forEach((char, c) => list.push({ word: w, content: char, key: `char-${w}-${c}` }));
+      Array.from(word).forEach((char, c) =>
+        list.push({ word: w, content: char, key: `char-${w}-${c}` })
+      );
       if (!isLast) list.push({ word: w, content: '\u00A0', key: `space-${w}` });
     });
     return list;
@@ -286,9 +311,13 @@ const BlurText = ({
     return list;
   }, [words, pieces]);
 
-  const ranks = useMemo(() => buildRanks(pieces.length, staggerFrom, text), [pieces.length, staggerFrom, text]);
+  const ranks = useMemo(
+    () => buildRanks(pieces.length, staggerFrom, text),
+    [pieces.length, staggerFrom, text]
+  );
   const maxRank = ranks.reduce((max, rank) => Math.max(max, rank), 0);
-  const inTotal = (totalDuration * (custom ? 1 : Math.max(1, fx.settle * 2.2)) + maxRank * stagger) * 1000;
+  const inTotal =
+    (totalDuration * (custom ? 1 : Math.max(1, fx.settle * 2.2)) + maxRank * stagger) * 1000;
   const outTotal = (exitDuration + maxRank * exitStagger) * 1000;
 
   useEffect(() => {
@@ -306,7 +335,7 @@ const BlurText = ({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setPhase(current => (current === 'from' ? 'in' : current));
+          setPhase((current) => (current === 'from' ? 'in' : current));
           observer.disconnect();
         }
       },
@@ -347,17 +376,32 @@ const BlurText = ({
   const inTransition = (rank: number): Transition => {
     const delayed = rank * stagger;
     if (custom) return { duration: totalDuration, times, delay: delayed, ease: easing ?? 'linear' };
-    const transition: Record<string, unknown> = { duration: totalDuration, delay: delayed, ease: fx.fade };
+    const transition: Record<string, unknown> = {
+      duration: totalDuration,
+      delay: delayed,
+      ease: fx.fade
+    };
     if (fx.bounce === null) return transition as Transition;
-    const move = { type: 'spring', visualDuration: totalDuration * fx.settle, bounce: fx.bounce, delay: delayed };
-    MOVE_KEYS.forEach(key => {
+    const move = {
+      type: 'spring',
+      visualDuration: totalDuration * fx.settle,
+      bounce: fx.bounce,
+      delay: delayed
+    };
+    MOVE_KEYS.forEach((key) => {
       if (key in fromSnapshot) transition[key] = move;
     });
     return transition as Transition;
   };
 
   const target =
-    phase === 'in' ? animateKeyframes : phase === 'out' ? exitSnapshot : phase === 'rest' ? restSnapshot : fromSnapshot;
+    phase === 'in'
+      ? animateKeyframes
+      : phase === 'out'
+        ? exitSnapshot
+        : phase === 'rest'
+          ? restSnapshot
+          : fromSnapshot;
   const tinted = Boolean(fromColor) && (phase === 'from' || phase === 'out');
   const dim = Math.min(6, Math.max(2, blur * 0.3));
   const pieceStyle: MotionStyle | undefined = fx.origin && !custom ? fx.origin : undefined;

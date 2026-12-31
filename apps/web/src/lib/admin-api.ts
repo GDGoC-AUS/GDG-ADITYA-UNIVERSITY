@@ -58,9 +58,5 @@ export async function fetchCurrentAdmin(): Promise<SessionUser | null> {
 }
 
 export async function adminLogout(): Promise<void> {
-  await fetch('/api/v1/auth/logout', {
-    method: 'POST',
-    credentials: 'include',
-    cache: 'no-store'
-  }).catch(() => {});
+  await apiRequest('/auth/logout', { method: 'POST' });
 }

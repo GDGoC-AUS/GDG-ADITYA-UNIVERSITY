@@ -47,7 +47,9 @@ export default async function EventsPage({
             <h1>
               <HeroBlurText text="Rooms for" className="inline-flex" />
               <br />
-              <em><GdgGradientWord>curiosity.</GdgGradientWord></em>
+              <em>
+                <GdgGradientWord>curiosity.</GdgGradientWord>
+              </em>
             </h1>
           </div>
           <p className="intro-dark-band__lede">
@@ -61,7 +63,11 @@ export default async function EventsPage({
 
       <div
         className="events-page events-content-over-tunnel"
-        style={{ width: 'min(1200px, calc(100% - 40px))', margin: '0 auto', padding: '48px 0 120px' }}
+        style={{
+          width: 'min(1200px, calc(100% - 40px))',
+          margin: '0 auto',
+          padding: '48px 0 120px'
+        }}
       >
         <Suspense fallback={null}>
           <EventsFilterControls
@@ -97,11 +103,23 @@ export default async function EventsPage({
           <section style={{ marginTop: 32 }} aria-label="Published events">
             <div className="event-list events-list-dark">
               {data.events.map((event) => (
-                <Link key={event.id} href={`/events/${event.slug}`} className="event-row event-row--dark">
+                <Link
+                  key={event.id}
+                  href={`/events/${event.slug}`}
+                  className="event-row event-row--dark"
+                >
                   <span className="event-row__date">{dateLabel(event.registrationOpenAt)}</span>
                   <span className="event-row__title">
                     {event.title}
-                    <small style={{ display: 'block', color: '#9ca3af', fontSize: 12, fontWeight: 400, marginTop: 7 }}>
+                    <small
+                      style={{
+                        display: 'block',
+                        color: '#9ca3af',
+                        fontSize: 12,
+                        fontWeight: 400,
+                        marginTop: 7
+                      }}
+                    >
                       {event.shortDescription || event.eventType}
                     </small>
                   </span>

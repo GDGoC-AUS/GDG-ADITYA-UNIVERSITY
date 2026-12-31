@@ -56,9 +56,7 @@ export function PublicFooter() {
               Google Developer Groups on Campus &bull; Aditya University
             </span>
           </div>
-          <p className="text-sm font-semibold text-[#9ec5fe]">
-            Build. Learn. Ship together.
-          </p>
+          <p className="text-sm font-semibold text-[#9ec5fe]">Build. Learn. Ship together.</p>
         </div>
 
         <div className="public-footer-dark__grid">

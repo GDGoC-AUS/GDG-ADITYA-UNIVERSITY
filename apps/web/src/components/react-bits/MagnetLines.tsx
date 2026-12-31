@@ -303,11 +303,11 @@ const parseColor = (value: string): number[] => {
   const text = String(value || '').trim();
   const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
   if (hex) {
-    const full = hex[1].length === 3 ? hex[1].replace(/./g, digit => digit + digit) : hex[1];
-    return [0, 2, 4].map(index => parseInt(full.slice(index, index + 2), 16) / 255);
+    const full = hex[1].length === 3 ? hex[1].replace(/./g, (digit) => digit + digit) : hex[1];
+    return [0, 2, 4].map((index) => parseInt(full.slice(index, index + 2), 16) / 255);
   }
   const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text);
-  if (rgb) return [rgb[1], rgb[2], rgb[3]].map(channel => clamp(parseFloat(channel) / 255, 0, 1));
+  if (rgb) return [rgb[1], rgb[2], rgb[3]].map((channel) => clamp(parseFloat(channel) / 255, 0, 1));
   if (typeof document !== 'undefined') {
     const context = document.createElement('canvas').getContext('2d');
     if (context) {
@@ -345,7 +345,10 @@ const link = (gl: WebGL2RenderingContext): Linking | null => {
   return { program, vertex, fragment };
 };
 
-const finish = (gl: WebGL2RenderingContext, { program, vertex, fragment }: Linking): Program | null => {
+const finish = (
+  gl: WebGL2RenderingContext,
+  { program, vertex, fragment }: Linking
+): Program | null => {
   const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
   if (!linked) {
     let compiled = true;
@@ -371,8 +374,15 @@ const finish = (gl: WebGL2RenderingContext, { program, vertex, fragment }: Linki
   return { program, uniforms };
 };
 
-const retire = (gl: WebGL2RenderingContext, parallel: KHR_parallel_shader_compile | null, linking: Linking): void => {
-  if (parallel && gl.getProgramParameter(linking.program, parallel.COMPLETION_STATUS_KHR) === false) {
+const retire = (
+  gl: WebGL2RenderingContext,
+  parallel: KHR_parallel_shader_compile | null,
+  linking: Linking
+): void => {
+  if (
+    parallel &&
+    gl.getProgramParameter(linking.program, parallel.COMPLETION_STATUS_KHR) === false
+  ) {
     requestAnimationFrame(() => retire(gl, parallel, linking));
     return;
   }
@@ -397,9 +407,17 @@ const invert = (m: Matrix): Matrix => {
   const B = f * g - d * i;
   const C = d * h - e * g;
   const det = a * A + b * B + c * C;
-  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map(
-    value => value / det
-  );
+  return [
+    A,
+    c * h - b * i,
+    b * f - c * e,
+    B,
+    a * i - c * g,
+    c * d - a * f,
+    C,
+    b * g - a * h,
+    a * e - b * d
+  ].map((value) => value / det);
 };
 
 const apply = (m: Matrix, x: number, y: number) => {
@@ -407,7 +425,13 @@ const apply = (m: Matrix, x: number, y: number) => {
   return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w, w];
 };
 
-const viewFor = (tiltX: number, tiltY: number, width: number, height: number, fill: boolean): View => {
+const viewFor = (
+  tiltX: number,
+  tiltY: number,
+  width: number,
+  height: number,
+  fill: boolean
+): View => {
   const ax = (tiltX * Math.PI) / 180;
   const ay = (tiltY * Math.PI) / 180;
   const depth = Math.max(width, height) * 1.25;
@@ -432,8 +456,8 @@ const viewFor = (tiltX: number, tiltY: number, width: number, height: number, fi
     [width / 2, height / 2],
     [-width / 2, height / 2]
   ].map(([x, y]) => apply(tilt, x, y));
-  const xs = corners.map(point => point[0]);
-  const ys = corners.map(point => point[1]);
+  const xs = corners.map((point) => point[0]);
+  const ys = corners.map((point) => point[1]);
   const spanX = Math.max(...xs) - Math.min(...xs);
   const spanY = Math.max(...ys) - Math.min(...ys);
   const fit = Math.min(1, width / Math.max(1, spanX), height / Math.max(1, spanY));
@@ -441,11 +465,22 @@ const viewFor = (tiltX: number, tiltY: number, width: number, height: number, fi
   const midY = (Math.max(...ys) + Math.min(...ys)) / 2;
   const place = [fit, 0, width / 2 - midX * fit, 0, fit, height / 2 - midY * fit, 0, 0, 1];
   const forward = multiply(place, tilt);
-  const scales = corners.map(point => fit / Math.abs(point[2]));
-  return { forward, inverse: invert(forward), minScale: Math.min(...scales), maxScale: Math.max(...scales) };
+  const scales = corners.map((point) => fit / Math.abs(point[2]));
+  return {
+    forward,
+    inverse: invert(forward),
+    minScale: Math.min(...scales),
+    maxScale: Math.max(...scales)
+  };
 };
 
-const visibleRange = (view: View, width: number, height: number, cellX: number, cellY: number): Range | null => {
+const visibleRange = (
+  view: View,
+  width: number,
+  height: number,
+  cellX: number,
+  cellY: number
+): Range | null => {
   const inverse = view.inverse;
   const edge = Math.max(cellX, cellY) * 2;
   const corners = [
@@ -496,10 +531,12 @@ const nearestFirst = (depths: Float64Array) => {
   }
   const scale = far > near ? (total - 1) / (far - near) : 0;
   const starts = new Uint32Array(total + 1);
-  for (let index = 0; index < total; index++) starts[Math.floor((depths[index] - near) * scale) + 1] += 1;
+  for (let index = 0; index < total; index++)
+    starts[Math.floor((depths[index] - near) * scale) + 1] += 1;
   for (let index = 0; index < total; index++) starts[index + 1] += starts[index];
   const order = new Uint32Array(total);
-  for (let index = 0; index < total; index++) order[starts[Math.floor((depths[index] - near) * scale)]++] = index;
+  for (let index = 0; index < total; index++)
+    order[starts[Math.floor((depths[index] - near) * scale)]++] = index;
   for (let index = 1; index < total; index++) {
     const item = order[index];
     const depth = depths[item];
@@ -710,7 +747,12 @@ const MagnetLines = ({
             if (tiled) {
               if (w <= 0 || w > FAR) continue;
               const margin = slack / w;
-              if (screenX < -margin || screenX > width + margin || screenY < -margin || screenY > height + margin)
+              if (
+                screenX < -margin ||
+                screenX > width + margin ||
+                screenY < -margin ||
+                screenY > height + margin
+              )
                 continue;
             }
             if (visit) visit(seen, column, row, x, y, w, screenX, screenY);
@@ -736,7 +778,8 @@ const MagnetLines = ({
       const [firstColumn, firstRow, spanColumns, spanRows] = field.span;
       const previous = new Int32Array(spanColumns * spanRows);
       for (let index = 0; index < count; index++) {
-        previous[(cells[index * 2 + 1] - firstRow) * spanColumns + cells[index * 2] - firstColumn] = index + 1;
+        previous[(cells[index * 2 + 1] - firstRow) * spanColumns + cells[index * 2] - firstColumn] =
+          index + 1;
       }
       const next = {
         centers: new Float32Array(total * 2),
@@ -778,7 +821,10 @@ const MagnetLines = ({
         span[3] = Math.max(span[3], row);
         const u = column - firstColumn;
         const v = row - firstRow;
-        const old = u >= 0 && u < spanColumns && v >= 0 && v < spanRows ? previous[v * spanColumns + u] - 1 : -1;
+        const old =
+          u >= 0 && u < spanColumns && v >= 0 && v < spanRows
+            ? previous[v * spanColumns + u] - 1
+            : -1;
         if (old < 0) {
           next.pending[index] = 1;
           return;
@@ -794,7 +840,9 @@ const MagnetLines = ({
       state = new Float32Array(total * 4);
       field.introSpeed = Math.max(INTRO_SPEED, farthest / INTRO_TIME);
       field.bounds = total ? bounds : [0, 0, 0, 0];
-      field.span = total ? [span[0], span[1], span[2] - span[0] + 1, span[3] - span[1] + 1] : [0, 0, 0, 0];
+      field.span = total
+        ? [span[0], span[1], span[2] - span[0] + 1, span[3] - span[1] + 1]
+        : [0, 0, 0, 0];
       field.minScale = total ? 1 / deepest : 1;
       field.maxScale = total ? 1 / nearest : 1;
       gl.bindBuffer(gl.ARRAY_BUFFER, centerBuffer);
@@ -815,8 +863,14 @@ const MagnetLines = ({
       const view = viewFor(s.tiltX, s.tiltY, width, height, fill);
       const ratio = Math.min(window.devicePixelRatio || 1, s.maxRatio);
 
-      let columnCount = Math.max(1, Math.round(s.columns || (s.rows ? (s.rows * width) / height : width / s.spacing)));
-      let rowCount = Math.max(1, Math.round(s.rows || (s.columns ? (s.columns * height) / width : height / s.spacing)));
+      let columnCount = Math.max(
+        1,
+        Math.round(s.columns || (s.rows ? (s.rows * width) / height : width / s.spacing))
+      );
+      let rowCount = Math.max(
+        1,
+        Math.round(s.rows || (s.columns ? (s.columns * height) / width : height / s.spacing))
+      );
       if (columnCount * rowCount > MAX_LINES) {
         const shrink = Math.sqrt((columnCount * rowCount) / MAX_LINES);
         columnCount = Math.max(1, Math.floor(columnCount / shrink));
@@ -838,7 +892,9 @@ const MagnetLines = ({
 
       const minScale = fill ? field.minScale : view.minScale;
       const maxScale = fill ? field.maxScale : view.maxScale;
-      const pad = fill ? 0 : Math.ceil((length * (1 + s.stretch) + thickness * 2) * Math.max(1, maxScale) + 8);
+      const pad = fill
+        ? 0
+        : Math.ceil((length * (1 + s.stretch) + thickness * 2) * Math.max(1, maxScale) + 8);
       const canvasWidth = width + pad * 2;
       const canvasHeight = height + pad * 2;
       canvas.style.left = `${-pad}px`;
@@ -907,7 +963,8 @@ const MagnetLines = ({
 
       const period = s.shape === 'line' ? Math.PI : TAU;
       const spread = s.scatter * Math.PI * 0.5;
-      for (let index = 0; index < count; index++) rests[index] = s.baseAngle + Math.PI / 2 + seeds[index] * spread;
+      for (let index = 0; index < count; index++)
+        rests[index] = s.baseAngle + Math.PI / 2 + seeds[index] * spread;
 
       const wandering = s.idle && !reduced && (!pointer.seen || pointer.away > 1.2);
       if (pointer.seen && !pointer.inside) pointer.away += dt;
@@ -933,7 +990,8 @@ const MagnetLines = ({
       const introTime = introLive ? clock - introStart : Infinity;
       let introBusy = false;
 
-      const stiffness = s.inertia <= 0 || reduced ? 0 : Math.pow(6 + 42 * Math.pow(1 - s.inertia, 2), 2);
+      const stiffness =
+        s.inertia <= 0 || reduced ? 0 : Math.pow(6 + 42 * Math.pow(1 - s.inertia, 2), 2);
       const damping = stiffness ? 2 * Math.sqrt(stiffness) * (1 - 0.75 * s.bounce) : 0;
       const steps = stiffness ? Math.max(1, Math.ceil(dt / (1 / 240))) : 0;
       const h = steps ? dt / steps : 0;
@@ -961,7 +1019,8 @@ const MagnetLines = ({
           const k = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
           seenX[index] += (target.x - seenX[index]) * k;
           seenY[index] += (target.y - seenY[index]) * k;
-          if (Math.abs(target.x - seenX[index]) + Math.abs(target.y - seenY[index]) > 0.05) moving = true;
+          if (Math.abs(target.x - seenX[index]) + Math.abs(target.y - seenY[index]) > 0.05)
+            moving = true;
         }
         const sx = seenX[index];
         const sy = seenY[index];
@@ -1074,7 +1133,11 @@ const MagnetLines = ({
       const rect = container.getBoundingClientRect();
       const [x, y, w] = apply(field.view.inverse, clientX - rect.left, clientY - rect.top);
       if (w <= 0) return null;
-      const inside = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      const inside =
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom;
       return { x, y, inside };
     };
 
@@ -1138,7 +1201,7 @@ const MagnetLines = ({
       cancelAnimationFrame(raf);
       raf = 0;
     };
-    const onRestored = () => setGeneration(value => value + 1);
+    const onRestored = () => setGeneration((value) => value + 1);
     canvas.addEventListener('webglcontextlost', onLost);
     canvas.addEventListener('webglcontextrestored', onRestored);
 
@@ -1153,8 +1216,8 @@ const MagnetLines = ({
     };
     window.addEventListener('resize', onResize);
 
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const intersection = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
       wake();
     });
     intersection.observe(container);
@@ -1197,7 +1260,11 @@ const MagnetLines = ({
       style={square ? { width: size, ...style } : style}
     >
       <canvas ref={canvasRef} className="pointer-events-none absolute block" aria-hidden="true" />
-      <span ref={probeRef} className="pointer-events-none invisible absolute left-0 top-0 h-0" aria-hidden="true" />
+      <span
+        ref={probeRef}
+        className="pointer-events-none invisible absolute left-0 top-0 h-0"
+        aria-hidden="true"
+      />
     </div>
   );
 };

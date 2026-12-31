@@ -25,7 +25,9 @@ export default function AdminEditEventPage({ params }: { params: Promise<{ id: s
     <main className="mx-auto max-w-4xl space-y-6 p-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">{event?.title ? `Edit: ${event.title}` : 'Edit event'}</h1>
+          <h1 className="text-3xl font-bold">
+            {event?.title ? `Edit: ${event.title}` : 'Edit event'}
+          </h1>
           <p className="mt-1 text-sm text-[#6d706f]">
             Update details, schedule, venue, and cover imagery.
           </p>
@@ -39,7 +41,10 @@ export default function AdminEditEventPage({ params }: { params: Promise<{ id: s
       </div>
 
       {error ? (
-        <div role="alert" className="rounded border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="rounded border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           {error}
         </div>
       ) : null}

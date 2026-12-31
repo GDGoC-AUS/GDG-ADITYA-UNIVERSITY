@@ -18,10 +18,7 @@ export function FooterShapeWaves() {
 
   if (!canRender || failed) {
     return (
-      <div
-        aria-hidden="true"
-        className="footer-shapewaves-fallback"
-      >
+      <div aria-hidden="true" className="footer-shapewaves-fallback">
         <span>&lt;/&gt; GDGoC AUS</span>
       </div>
     );

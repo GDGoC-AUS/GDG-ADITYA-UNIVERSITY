@@ -68,9 +68,9 @@ const INTRO_SECONDS = 1.4;
 const STYLES: Record<string, number> = { lines: 0, dashed: 1, dots: 2, crosses: 3 };
 
 const FALLOFF_CURVES: Record<string, (t: number) => number> = {
-  linear: t => t,
-  smooth: t => t * t * (3 - 2 * t),
-  sharp: t => t * t * t
+  linear: (t) => t,
+  smooth: (t) => t * t * (3 - 2 * t),
+  sharp: (t) => t * t * t
 };
 
 const VERTEX = `#version 300 es
@@ -248,7 +248,7 @@ const parseHex = (hex: string): number[] => {
     h = h
       .slice(0, 3)
       .split('')
-      .map(c => c + c)
+      .map((c) => c + c)
       .join('');
   const num = parseInt(h.slice(0, 6), 16);
   if (Number.isNaN(num)) return [1, 1, 1];
@@ -405,7 +405,8 @@ const CursorGrid = ({
       if (s.highlight === 'cell') {
         const col = Math.floor((x - grid.offX) / size);
         const row = Math.floor((y - grid.offY) / size);
-        if (col >= 0 && row >= 0 && col < grid.cols && row < grid.rows) light(row * grid.cols + col, 1);
+        if (col >= 0 && row >= 0 && col < grid.cols && row < grid.rows)
+          light(row * grid.cols + col, 1);
         return;
       }
       const r = s.radius;
@@ -475,14 +476,28 @@ const CursorGrid = ({
       if (dirty) {
         for (let i = 0; i < levels.length; i++)
           pixels[i] = Math.round(clamp(Math.max(levels[i], waves[i]), 0, 1) * 255);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, grid.cols, grid.rows, gl.RED, gl.UNSIGNED_BYTE, pixels);
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          0,
+          grid.cols,
+          grid.rows,
+          gl.RED,
+          gl.UNSIGNED_BYTE,
+          pixels
+        );
         dirty = false;
       }
       const lineDevice = s.lineWidth * ratio;
       const snap = Math.round(lineDevice) % 2 === 1 ? 0.5 : 0;
       gl.uniform1i(u.uState, 0);
       gl.uniform2f(u.uResolution, canvas.width, canvas.height);
-      gl.uniform2f(u.uOffset, Math.round(grid.offX * ratio) + snap, Math.round(grid.offY * ratio) + snap);
+      gl.uniform2f(
+        u.uOffset,
+        Math.round(grid.offX * ratio) + snap,
+        Math.round(grid.offY * ratio) + snap
+      );
       gl.uniform1f(u.uCellSize, s.cellSize * ratio);
       gl.uniform2i(u.uCells, grid.cols, grid.rows);
       gl.uniform3fv(u.uColor, hexToRgb(s.color));
@@ -522,10 +537,11 @@ const CursorGrid = ({
       if (s.ambient > 0 && !reduce && levels.length) {
         const chance = s.ambient * dt * levels.length * 0.04;
         let spawns = Math.floor(chance) + (Math.random() < chance % 1 ? 1 : 0);
-        while (spawns-- > 0) light(Math.floor(Math.random() * levels.length), 0.25 + Math.random() * 0.45);
+        while (spawns-- > 0)
+          light(Math.floor(Math.random() * levels.length), 0.25 + Math.random() * 0.45);
       }
       if (pulses.length) sweepPulses(s);
-      else if (waves.length && waves.some(value => value > 0)) {
+      else if (waves.length && waves.some((value) => value > 0)) {
         waves.fill(0);
         dirty = true;
       }
@@ -545,7 +561,8 @@ const CursorGrid = ({
         if (levels[i] !== before) dirty = true;
         if (levels[i] > 0 || targets[i] > 0) active = true;
       }
-      if (Math.abs(mouse.x - pointer.x) + Math.abs(mouse.y - pointer.y) > 0.05 && presence > 0.002) active = true;
+      if (Math.abs(mouse.x - pointer.x) + Math.abs(mouse.y - pointer.y) > 0.05 && presence > 0.002)
+        active = true;
       if (s.ambient > 0 && !reduce) active = true;
 
       draw();
@@ -605,8 +622,8 @@ const CursorGrid = ({
       wake();
     });
     resizeObserver.observe(container);
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const intersection = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
       if (visible) wake();
     });
     intersection.observe(container);
@@ -615,7 +632,8 @@ const CursorGrid = ({
     document.documentElement.addEventListener('pointerleave', onPointerLeave);
     document.addEventListener('visibilitychange', onVisibility);
     rebuild();
-    if (introClock < 1) pulses.push({ x: view.width / 2, y: view.height / 2, t0: 0.15, strength: 0.6 });
+    if (introClock < 1)
+      pulses.push({ x: view.width / 2, y: view.height / 2, t0: 0.15, strength: 0.6 });
     draw();
     wake();
     wakeRef.current = () => {
@@ -652,7 +670,11 @@ const CursorGrid = ({
       className={['relative h-full w-full overflow-hidden', className].filter(Boolean).join(' ')}
       style={style}
     >
-      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 block h-full w-full" aria-hidden="true" />
+      <canvas
+        ref={canvasRef}
+        className="pointer-events-none absolute inset-0 block h-full w-full"
+        aria-hidden="true"
+      />
       {children ? <div className="relative h-full w-full">{children}</div> : null}
     </div>
   );

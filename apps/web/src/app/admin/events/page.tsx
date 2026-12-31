@@ -1,5 +1,7 @@
 'use client';
 
+import { lifecycleActions, registrationTransition } from '@/lib/event-status';
+
 import { useEffect, useState } from 'react';
 import {
   archiveEvent,
@@ -31,6 +33,12 @@ export default function AdminEventsPage() {
   }, []);
 
   async function changeStatus(event: ApiEvent, status: string) {
+    if (
+      registrationTransition(event.status) !== status &&
+      !lifecycleActions(event.status).some((action) => action.status === status)
+    )
+      return;
+    if (!window.confirm(`Change “${event.title}” to ${status.replaceAll('_', ' ')}?`)) return;
     try {
       await updateEventStatus(event.id, status, getSessionToken());
       await load();
@@ -100,18 +108,25 @@ export default function AdminEventsPage() {
                     <button onClick={() => router.push(`/admin/events/${event.id}/edit`)}>
                       Edit
                     </button>
-                    <button
-                      onClick={() =>
-                        void changeStatus(
-                          event,
-                          event.status === 'REGISTRATION_OPEN'
-                            ? 'REGISTRATION_CLOSED'
-                            : 'REGISTRATION_OPEN'
-                        )
-                      }
-                    >
-                      {event.status === 'REGISTRATION_OPEN' ? 'Close' : 'Open'}
-                    </button>
+                    {registrationTransition(event.status) && (
+                      <button
+                        onClick={() =>
+                          void changeStatus(event, registrationTransition(event.status)!)
+                        }
+                      >
+                        {event.status === 'REGISTRATION_OPEN'
+                          ? 'Close registration'
+                          : 'Open registration'}
+                      </button>
+                    )}
+                    {lifecycleActions(event.status).map((action) => (
+                      <button
+                        key={action.status}
+                        onClick={() => void changeStatus(event, action.status)}
+                      >
+                        {action.label}
+                      </button>
+                    ))}
                     <button className="text-red-700" onClick={() => void archive(event.id)}>
                       Archive
                     </button>

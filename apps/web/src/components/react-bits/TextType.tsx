@@ -109,12 +109,16 @@ const EFFECTS: Record<'fade' | 'blur' | 'rise', Effect> = {
 const SHAPES: Record<'bar' | 'block' | 'underscore', string> = {
   bar: 'ml-[0.06em] inline-block h-[1.1em] w-[max(2px,0.07em)] rounded-[1px] bg-current align-[-0.2em]',
   block: 'ml-[0.06em] inline-block h-[1.1em] w-[0.56em] rounded-[0.06em] bg-current align-[-0.2em]',
-  underscore: 'ml-[0.06em] inline-block h-[max(2px,0.075em)] w-[0.56em] rounded-[1px] bg-current align-[-0.12em]'
+  underscore:
+    'ml-[0.06em] inline-block h-[max(2px,0.075em)] w-[0.56em] rounded-[1px] bg-current align-[-0.12em]'
 };
 
 const graphemes = (value: string): string[] => {
   if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value), part => part.segment);
+    return Array.from(
+      new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value),
+      (part) => part.segment
+    );
   }
   return Array.from(value);
 };
@@ -223,7 +227,11 @@ const TextType = ({
     const timeline = gsap.timeline({ repeat: -1 });
     timeline
       .to(blink, { opacity: 0, duration: fade, ease: 'sine.inOut' }, hold)
-      .to(blink, { opacity: 1, duration: fade, ease: 'sine.inOut' }, hold + fade + cursorBlinkDuration * 0.4);
+      .to(
+        blink,
+        { opacity: 1, duration: fade, ease: 'sine.inOut' },
+        hold + fade + cursorBlinkDuration * 0.4
+      );
     blinkTimeline.current = timeline;
 
     return () => {
@@ -291,19 +299,24 @@ const TextType = ({
           wait(0, () => setTypo(null));
         } else if (!typo.fixing) {
           if (typo.tail.length < typo.plan.length) {
-            wait(speed(), () => setTypo({ ...typo, tail: typo.plan.slice(0, typo.tail.length + 1) }));
+            wait(speed(), () =>
+              setTypo({ ...typo, tail: typo.plan.slice(0, typo.tail.length + 1) })
+            );
           } else {
             wait(260 + Math.random() * 320, () => setTypo({ ...typo, fixing: true }));
           }
         } else if (typo.tail.length) {
-          wait(Math.max(45, deletingSpeed), () => setTypo({ ...typo, tail: typo.tail.slice(0, -1) }));
+          wait(Math.max(45, deletingSpeed), () =>
+            setTypo({ ...typo, tail: typo.tail.slice(0, -1) })
+          );
         } else {
           wait(90 + Math.random() * 140, () => setTypo(null));
         }
       } else if (shown < total) {
         const lead = shown === 0 ? initialDelay : 0;
         const next = reverseMode ? total - shown - 1 : shown;
-        const wrong = mistakes > 0 && shown > 0 && lastTypo.current !== next ? typoFor(chars[next]) : null;
+        const wrong =
+          mistakes > 0 && shown > 0 && lastTypo.current !== next ? typoFor(chars[next]) : null;
 
         if (reduceMotion) {
           wait(lead, () => setCount(total));
@@ -382,7 +395,11 @@ const TextType = ({
       <span
         key={start + i}
         ref={animateChar}
-        className={isMarked ? 'relative bg-[color:color-mix(in_srgb,currentColor_25%,transparent)]' : 'relative'}
+        className={
+          isMarked
+            ? 'relative bg-[color:color-mix(in_srgb,currentColor_25%,transparent)]'
+            : 'relative'
+        }
       >
         {char}
       </span>
@@ -403,7 +420,8 @@ const TextType = ({
   const color = textColors.length ? textColors[index % textColors.length] : 'inherit';
   const typing = shown < total || isDeleting || typo !== null;
   const hideCursor = hideCursorWhileTyping && typing;
-  const customCursorColor = cursorColor && cursorColor !== 'currentColor' ? { color: cursorColor } : undefined;
+  const customCursorColor =
+    cursorColor && cursorColor !== 'currentColor' ? { color: cursorColor } : undefined;
 
   return createElement(
     Component,
@@ -416,7 +434,9 @@ const TextType = ({
     <span aria-hidden="true">
       {prefix ? <span style={{ color: prefixColor }}>{prefix}</span> : null}
       {reverseMode && caret}
-      <span style={{ color }}>{reverseMode ? [...mistyped, ...correct] : [...correct, ...mistyped]}</span>
+      <span style={{ color }}>
+        {reverseMode ? [...mistyped, ...correct] : [...correct, ...mistyped]}
+      </span>
       {!reverseMode && caret}
     </span>,
     showCursor && (
@@ -426,8 +446,15 @@ const TextType = ({
         className={`pointer-events-none absolute left-0 top-0 whitespace-pre transition-opacity duration-200 will-change-transform ${hideCursor ? 'opacity-0' : ''} ${cursorClassName}`}
         style={customCursorColor}
       >
-        <span ref={blinkRef} className={cursorStyle === 'character' ? 'ml-1 inline-block' : 'inline-block'}>
-          {cursorStyle === 'character' ? cursorCharacter : <span className={SHAPES[cursorStyle] ?? SHAPES.bar} />}
+        <span
+          ref={blinkRef}
+          className={cursorStyle === 'character' ? 'ml-1 inline-block' : 'inline-block'}
+        >
+          {cursorStyle === 'character' ? (
+            cursorCharacter
+          ) : (
+            <span className={SHAPES[cursorStyle] ?? SHAPES.bar} />
+          )}
         </span>
       </span>
     )

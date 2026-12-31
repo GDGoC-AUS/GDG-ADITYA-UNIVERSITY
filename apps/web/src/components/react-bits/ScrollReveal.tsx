@@ -64,7 +64,8 @@ const easeBack = (value: number, overshoot: number) => {
   const shifted = value - 1;
   return 1 + (overshoot + 1) * shifted * shifted * shifted + overshoot * shifted * shifted;
 };
-const glowAt = (t: number) => (t <= 0 || t >= 1 ? 0 : t < 0.35 ? smooth(t / 0.35) : 1 - smooth((t - 0.35) / 0.65));
+const glowAt = (t: number) =>
+  t <= 0 || t >= 1 ? 0 : t < 0.35 ? smooth(t / 0.35) : 1 - smooth((t - 0.35) / 0.65);
 
 const paintPiece = (piece: HTMLElement, t: number, look: RevealLook) => {
   let reveal = t;
@@ -90,13 +91,19 @@ const paintPiece = (piece: HTMLElement, t: number, look: RevealLook) => {
   if (look.highlightColor) fadeIn = Math.max(fadeIn, clamp01(t / 0.35));
   const settle = clamp01(reveal);
   const lift = look.offset * (1 - settle);
-  piece.style.opacity = t >= 1 ? '' : (look.baseOpacity + (1 - look.baseOpacity) * fadeIn).toFixed(3);
-  piece.style.transform = [lift ? `translateY(${lift.toFixed(2)}px)` : '', motion].filter(Boolean).join(' ');
-  piece.style.filter = look.blur && settle < 1 ? `blur(${(look.blur * (1 - settle)).toFixed(2)}px)` : '';
+  piece.style.opacity =
+    t >= 1 ? '' : (look.baseOpacity + (1 - look.baseOpacity) * fadeIn).toFixed(3);
+  piece.style.transform = [lift ? `translateY(${lift.toFixed(2)}px)` : '', motion]
+    .filter(Boolean)
+    .join(' ');
+  piece.style.filter =
+    look.blur && settle < 1 ? `blur(${(look.blur * (1 - settle)).toFixed(2)}px)` : '';
   if (look.highlightColor) {
     const glow = glowAt(t);
     piece.style.color =
-      glow > 0.002 ? `color-mix(in srgb, ${look.highlightColor} ${(glow * 100).toFixed(1)}%, currentColor)` : '';
+      glow > 0.002
+        ? `color-mix(in srgb, ${look.highlightColor} ${(glow * 100).toFixed(1)}%, currentColor)`
+        : '';
   }
 };
 
@@ -125,7 +132,9 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
 
   const text = useMemo(() => {
     const parts = Children.toArray(children);
-    return parts.every(part => typeof part === 'string' || typeof part === 'number') ? parts.join('') : null;
+    return parts.every((part) => typeof part === 'string' || typeof part === 'number')
+      ? parts.join('')
+      : null;
   }, [children]);
 
   const splitText = useMemo(() => {
@@ -163,8 +172,11 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
 
     const scroller = scrollContainerRef?.current || window;
     const wrappers = Array.from(el.querySelectorAll<HTMLElement>('[data-word]'));
-    const pieces = wrappers.length ? Array.from(el.querySelectorAll<HTMLElement>('[data-piece]')) : [textEl];
-    const viewportHeight = () => (scroller instanceof HTMLElement ? scroller.clientHeight : window.innerHeight);
+    const pieces = wrappers.length
+      ? Array.from(el.querySelectorAll<HTMLElement>('[data-piece]'))
+      : [textEl];
+    const viewportHeight = () =>
+      scroller instanceof HTMLElement ? scroller.clientHeight : window.innerHeight;
     const scrub = smoothing > 0 ? smoothing : true;
     const span = mode === 'enter' ? Math.max(0.05, duration) : SCRUB_SPAN;
     const gap = Math.max(0, stagger);
@@ -212,13 +224,17 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
       };
 
       measure();
-      pieces.forEach(piece => {
+      pieces.forEach((piece) => {
         piece.style.willChange =
-          pieces.length > 80 ? '' : effect === 'fade' && !baseOffset ? 'opacity' : 'opacity, transform';
+          pieces.length > 80
+            ? ''
+            : effect === 'fade' && !baseOffset
+              ? 'opacity'
+              : 'opacity, transform';
         piece.style.transformOrigin = effect === 'flip' ? '50% 100%' : '';
       });
       if (look.masked) {
-        wrappers.forEach(wrapper => {
+        wrappers.forEach((wrapper) => {
           wrapper.style.clipPath = RISE_MASK;
         });
       }
@@ -230,7 +246,8 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
           if (played) return;
           played = true;
           gsap.to(state, { p: 1, duration: total(), ease: 'none', onUpdate: render });
-          if (baseRotation) gsap.to(el, { rotate: 0, duration: Math.min(total(), 1.4), ease: 'power3.out' });
+          if (baseRotation)
+            gsap.to(el, { rotate: 0, duration: Math.min(total(), 1.4), ease: 'power3.out' });
         };
         const startAt = () => {
           const view = viewportHeight();
@@ -297,7 +314,7 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
 
       return () => {
         resizeObserver?.disconnect();
-        pieces.forEach(piece => {
+        pieces.forEach((piece) => {
           piece.style.opacity = '';
           piece.style.transform = '';
           piece.style.transformOrigin = '';
@@ -305,7 +322,7 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
           piece.style.color = '';
           piece.style.willChange = '';
         });
-        wrappers.forEach(wrapper => {
+        wrappers.forEach((wrapper) => {
           wrapper.style.clipPath = '';
         });
       };

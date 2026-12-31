@@ -16,7 +16,10 @@ export interface PublicTeamMember {
   websiteUrl: string | null;
 }
 
-const GROUP_META: Record<string, { label: string; accent: string; style: 'tilt' | 'spotlight' | 'reveal' | 'magic' }> = {
+const GROUP_META: Record<
+  string,
+  { label: string; accent: string; style: 'tilt' | 'spotlight' | 'reveal' | 'magic' }
+> = {
   TECHNICAL: { label: 'Technical', accent: '#4285F4', style: 'tilt' },
   EVENTS: { label: 'Events', accent: '#EA4335', style: 'spotlight' },
   DESIGN: { label: 'Design', accent: '#FBBC04', style: 'reveal' },
@@ -116,8 +119,13 @@ function MemberCard({
           </div>
         )}
         <div className="min-w-0">
-          <h3 className="truncate text-lg font-bold tracking-tight text-[#101114]">{member.name}</h3>
-          <p className="text-xs font-semibold uppercase tracking-[0.08em]" style={{ color: accent }}>
+          <h3 className="truncate text-lg font-bold tracking-tight text-[#101114]">
+            {member.name}
+          </h3>
+          <p
+            className="text-xs font-semibold uppercase tracking-[0.08em]"
+            style={{ color: accent }}
+          >
             {member.role}
           </p>
         </div>

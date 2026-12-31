@@ -306,7 +306,13 @@ const Threads = ({
       'uColor',
       'uAccent'
     ]);
-    const screenUniforms = locate(gl, screenProgram, ['uLines', 'uResolution', 'uFade', 'uOpacity', 'uCurve']);
+    const screenUniforms = locate(gl, screenProgram, [
+      'uLines',
+      'uResolution',
+      'uFade',
+      'uOpacity',
+      'uCurve'
+    ]);
 
     const lineVao = gl.createVertexArray();
     const lineBuffer = gl.createBuffer();
@@ -360,7 +366,7 @@ const Threads = ({
     let alive = true;
 
     const toRgb = (value: string | number[]): number[] => {
-      if (Array.isArray(value)) return [0, 1, 2].map(i => clamp(Number(value[i] ?? 1), 0, 1));
+      if (Array.isArray(value)) return [0, 1, 2].map((i) => clamp(Number(value[i] ?? 1), 0, 1));
       if (!probeContext) return [1, 1, 1];
       probeContext.clearRect(0, 0, 1, 1);
       probeContext.fillStyle = '#ffffff';
@@ -374,7 +380,8 @@ const Threads = ({
       if (s.colorKey === state.colorKey) return;
       state.colorKey = s.colorKey;
       state.color = toRgb(s.color);
-      state.accent = s.accentColor === undefined || s.accentColor === null ? state.color : toRgb(s.accentColor);
+      state.accent =
+        s.accentColor === undefined || s.accentColor === null ? state.color : toRgb(s.accentColor);
     };
 
     const buildStrip = (segments: number) => {
@@ -400,7 +407,17 @@ const Threads = ({
       state.width = width;
       state.height = height;
       gl.bindTexture(gl.TEXTURE_2D, target);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        canvas.width,
+        canvas.height,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        null
+      );
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -484,7 +501,8 @@ const Threads = ({
       const glide = 1 - Math.exp(-dt * 10);
       state.pointer[0] += (state.targetPointer[0] - state.pointer[0]) * glide;
       state.pointer[1] += (state.targetPointer[1] - state.pointer[1]) * glide;
-      state.presence += ((state.inside && s.parting > 0 ? 1 : 0) - state.presence) * (1 - Math.exp(-dt * 4));
+      state.presence +=
+        ((state.inside && s.parting > 0 ? 1 : 0) - state.presence) * (1 - Math.exp(-dt * 4));
       render();
       const settling =
         Math.abs(state.targetMouse[0] - state.mouse[0]) > 0.0005 ||
@@ -532,8 +550,8 @@ const Threads = ({
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const intersection = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
       if (visible) {
         last = 0;
         wake();
@@ -577,7 +595,11 @@ const Threads = ({
   const { className = '', ...attributes } = rest;
 
   return (
-    <div ref={containerRef} className={`relative h-full w-full${className ? ` ${className}` : ''}`} {...attributes}>
+    <div
+      ref={containerRef}
+      className={`relative h-full w-full${className ? ` ${className}` : ''}`}
+      {...attributes}
+    >
       <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full" aria-hidden="true" />
     </div>
   );

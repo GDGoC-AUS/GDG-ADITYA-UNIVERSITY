@@ -219,7 +219,9 @@ function createRenderer(canvas: HTMLCanvasElement, items: LiquidDragItem[], refr
   ]) {
     uniforms[key] = gl.getUniformLocation(program, key);
   }
-  ['titleA', 'imageA', 'titleB', 'imageB'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
+  ['titleA', 'imageA', 'titleB', 'imageB'].forEach((name, i) =>
+    gl.uniform1i(gl.getUniformLocation(program, name), i)
+  );
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 
   const buffer = document.createElement('canvas');
@@ -246,7 +248,7 @@ function createRenderer(canvas: HTMLCanvasElement, items: LiquidDragItem[], refr
     buffer.height = Math.round(buffer.width / 3);
     swatch.fillStyle = background || '#d4d7e5';
     swatch.fillRect(0, 0, 1, 1);
-    entry.bg = Array.from(swatch.getImageData(0, 0, 1, 1).data.slice(0, 3), v => v / 255);
+    entry.bg = Array.from(swatch.getImageData(0, 0, 1, 1).data.slice(0, 3), (v) => v / 255);
     ctx.font = lastFont;
     ctx.letterSpacing = '-8px';
     const width = ctx.measureText(text).width;
@@ -323,7 +325,8 @@ function createRenderer(canvas: HTMLCanvasElement, items: LiquidDragItem[], refr
       lastFont = '';
     },
     draw(position: number, speed: number, y: number, options: Settings, at: (n: number) => number) {
-      const { distortion, dispersion, shine, titleSize, imageSize, fontFamily, fontWeight } = options;
+      const { distortion, dispersion, shine, titleSize, imageSize, fontFamily, fontWeight } =
+        options;
       const font = `${fontWeight} 200px ${fontFamily}`;
       if (lastFont !== font) {
         lastFont = font;
@@ -426,7 +429,18 @@ export default function LiquidDrag({
 
   useEffect(() => {
     controls.current?.refresh();
-  }, [loop, titleSize, imageSize, rotateImages, distortion, dispersion, shine, fontFamily, fontWeight, maxDpr]);
+  }, [
+    loop,
+    titleSize,
+    imageSize,
+    rotateImages,
+    distortion,
+    dispersion,
+    shine,
+    fontFamily,
+    fontWeight,
+    maxDpr
+  ]);
 
   useEffect(() => {
     if (!count) return;
@@ -434,7 +448,8 @@ export default function LiquidDrag({
     const canvas = surface.current!;
     const slides: LiquidDragItem[] = JSON.parse(playlist);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const at = (n: number) => (latest.current.loop ? ((n % count) + count) % count : clamp(n, 0, count - 1));
+    const at = (n: number) =>
+      latest.current.loop ? ((n % count) + count) % count : clamp(n, 0, count - 1);
     let frame = 0;
     let last = 0;
     let selected = start;
@@ -442,8 +457,21 @@ export default function LiquidDrag({
     let target = start;
     let velocity = 0;
     let pointerY = 0.5;
-    let drag: { id: number; x: number; origin: number; bounds: DOMRect; time: number; speed: number } | null = null;
-    let tween: { from: number; to: number; start: number; length: number; momentum: number | null } | null = null;
+    let drag: {
+      id: number;
+      x: number;
+      origin: number;
+      bounds: DOMRect;
+      time: number;
+      speed: number;
+    } | null = null;
+    let tween: {
+      from: number;
+      to: number;
+      start: number;
+      length: number;
+      momentum: number | null;
+    } | null = null;
 
     function refresh() {
       if (!frame) frame = requestAnimationFrame(tick);
@@ -470,11 +498,14 @@ export default function LiquidDrag({
         }
       } else if (tween) {
         const t =
-          !renderer || motion.matches || tween.length <= 0 ? 1 : clamp((now - tween.start) / tween.length, 0, 1);
+          !renderer || motion.matches || tween.length <= 0
+            ? 1
+            : clamp((now - tween.start) / tween.length, 0, 1);
         let ease = t * t * (3 - 2 * t);
         if (tween.momentum !== null) {
           const slope = 1 - tween.momentum;
-          ease = (1 - (1 + 7 * t * slope) * Math.exp(-7 * t)) / (1 - (1 + 7 * slope) * Math.exp(-7));
+          ease =
+            (1 - (1 + 7 * t * slope) * Math.exp(-7 * t)) / (1 - (1 + 7 * slope) * Math.exp(-7));
         }
         position = tween.from + (tween.to - tween.from) * ease;
         velocity += ((position - before) / dt - velocity) * (1 - Math.exp(-dt / 0.035));
@@ -503,7 +534,10 @@ export default function LiquidDrag({
         if (!tween && !drag) setFallback(!ready);
       } else if (!renderer) setFallback(true);
 
-      if (tween || (drag && renderer && !motion.matches && (position !== target || Math.abs(velocity) > 0.001)))
+      if (
+        tween ||
+        (drag && renderer && !motion.matches && (position !== target || Math.abs(velocity) > 0.001))
+      )
         refresh();
     }
 
@@ -550,7 +584,14 @@ export default function LiquidDrag({
       host.setPointerCapture(e.pointerId);
       host.style.cursor = 'grabbing';
       host.focus({ preventScroll: true });
-      drag = { id: e.pointerId, x: e.clientX, origin: position, time: e.timeStamp, speed: 0, bounds };
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        origin: position,
+        time: e.timeStamp,
+        speed: 0,
+        bounds
+      };
       tween = null;
       velocity = 0;
       target = position;
@@ -577,7 +618,11 @@ export default function LiquidDrag({
       const delta = target - origin;
       const flick = e.timeStamp - time < 100 && Math.abs(speed) > 0.55 && Math.abs(delta) > 0.025;
       const advance = e.type === 'pointerup' && (Math.abs(delta) > 0.15 || flick);
-      const to = advance ? (delta > 0 ? Math.floor(origin) + 1 : Math.ceil(origin) - 1) : Math.round(origin);
+      const to = advance
+        ? delta > 0
+          ? Math.floor(origin) + 1
+          : Math.ceil(origin) - 1
+        : Math.round(origin);
       drag = null;
       host.style.cursor = latest.current.draggable ? 'grab' : '';
       animate(to, true);
@@ -641,7 +686,7 @@ export default function LiquidDrag({
       aria-label={ariaLabel}
       aria-roledescription="carousel"
       tabIndex={keyboard && count > 1 ? 0 : undefined}
-      onKeyDown={e => {
+      onKeyDown={(e) => {
         if (!keyboard || count < 2 || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -682,7 +727,9 @@ export default function LiquidDrag({
             alt=""
             src={item.image}
             draggable={false}
-            style={{ transform: `translate(-50%, -50%) scale(${imageSize * (item.imageScale ?? 1)})` }}
+            style={{
+              transform: `translate(-50%, -50%) scale(${imageSize * (item.imageScale ?? 1)})`
+            }}
           />
         </div>
       )}
@@ -691,7 +738,7 @@ export default function LiquidDrag({
       </span>
       {showArrows &&
         count > 1 &&
-        ([-1, 1] as const).map(step => (
+        ([-1, 1] as const).map((step) => (
           <button
             key={step}
             type="button"

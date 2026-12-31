@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import { AnnouncementsGlitchBand } from '@/components/editorial/AnnouncementsGlitchBand';
-import { EyebrowShiny, GlitchHeadingWord, HeroBlurText } from '@/components/editorial/PageTypography';
+import {
+  EyebrowShiny,
+  GlitchHeadingWord,
+  HeroBlurText
+} from '@/components/editorial/PageTypography';
 import StatusMark from '@/components/react-bits/StatusMark';
 
 export const metadata = {
@@ -20,9 +24,12 @@ export default function AnnouncementsPage() {
               <EyebrowShiny text="Chapter updates" />
             </p>
             <h1>
-              <GlitchHeadingWord text="Signals" className="inline-block text-[1em] font-bold" /> &amp;
+              <GlitchHeadingWord text="Signals" className="inline-block text-[1em] font-bold" />{' '}
+              &amp;
               <br />
-              <em><HeroBlurText text="notices." className="inline-flex" /></em>
+              <em>
+                <HeroBlurText text="notices." className="inline-flex" />
+              </em>
             </h1>
           </div>
           <p className="intro-dark-band__lede">
@@ -49,7 +56,10 @@ export default function AnnouncementsPage() {
           </span>
         </div>
 
-        <Link className="button button--ink bg-white text-[#101114] hover:bg-[#e5e7eb]" href="/events">
+        <Link
+          className="button button--ink bg-white text-[#101114] hover:bg-[#e5e7eb]"
+          href="/events"
+        >
           View upcoming events <span aria-hidden="true">↗</span>
         </Link>
       </main>

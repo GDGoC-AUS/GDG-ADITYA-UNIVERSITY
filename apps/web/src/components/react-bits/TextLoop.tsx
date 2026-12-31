@@ -1,6 +1,15 @@
 'use client';
 
-import { CSSProperties, SVGProps, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  CSSProperties,
+  SVGProps,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import { gsap } from 'gsap';
 
 export type TextLoopShape = 'wave' | 'circle' | 'infinity' | 'arch' | 'line';
@@ -64,9 +73,17 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 const wrap = (v: number, length: number) => ((v % length) + length) % length;
 
 const circleRadius = (curviness: number, ribbonWidth: number) =>
-  Math.min(90 + Math.max(0, curviness) * 0.95, Math.max(20, CY - Math.max(0, ribbonWidth) / 2 - EDGE_PAD));
+  Math.min(
+    90 + Math.max(0, curviness) * 0.95,
+    Math.max(20, CY - Math.max(0, ribbonWidth) / 2 - EDGE_PAD)
+  );
 
-const buildPath = (shape: TextLoopShape, curviness: number, ribbonWidth: number, mirrored = false): string => {
+const buildPath = (
+  shape: TextLoopShape,
+  curviness: number,
+  ribbonWidth: number,
+  mirrored = false
+): string => {
   const c = Math.max(0, curviness);
   const room = Math.max(20, CY - Math.max(0, ribbonWidth) / 2 - EDGE_PAD);
   const flip = mirrored ? -1 : 1;
@@ -125,15 +142,15 @@ const buildFade = (edgeFade: number): FadeStop[] => {
 const parseHex = (value?: string): number[] | null => {
   const match = /^#?([\da-f]{3}|[\da-f]{6})$/i.exec(String(value || '').trim());
   if (!match) return null;
-  const hex = match[1].length === 3 ? match[1].replace(/./g, ch => ch + ch) : match[1];
-  return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const hex = match[1].length === 3 ? match[1].replace(/./g, (ch) => ch + ch) : match[1];
+  return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
 };
 
 const tint = (color: string, amount: number): string => {
   const rgb = parseHex(color);
   if (!rgb) return color;
   return `#${rgb
-    .map(v =>
+    .map((v) =>
       Math.round(v + (255 - v) * amount)
         .toString(16)
         .padStart(2, '0')
@@ -144,7 +161,7 @@ const tint = (color: string, amount: number): string => {
 const inkOn = (color: string): string => {
   const rgb = parseHex(color);
   if (!rgb) return '#ffffff';
-  const [r, g, b] = rgb.map(v => {
+  const [r, g, b] = rgb.map((v) => {
     const c = v / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
@@ -191,7 +208,12 @@ const TextLoop = ({
   const crossTailRef = useRef<SVGTextPathElement | null>(null);
   const progressRef = useRef(0);
 
-  const [metrics, setMetrics] = useState<Metrics>({ length: 0, reps: 1, crossLength: 0, crossReps: 1 });
+  const [metrics, setMetrics] = useState<Metrics>({
+    length: 0,
+    reps: 1,
+    crossLength: 0,
+    crossReps: 1
+  });
 
   const rawId = useId();
   const pathId = `text-loop-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -202,11 +224,19 @@ const TextLoop = ({
   const underId = `${pathId}-under`;
 
   const custom = Boolean(path);
-  const d = useMemo(() => path || buildPath(shape, curviness, ribbonWidth), [path, shape, curviness, ribbonWidth]);
+  const d = useMemo(
+    () => path || buildPath(shape, curviness, ribbonWidth),
+    [path, shape, curviness, ribbonWidth]
+  );
   const crossD = useMemo(() => {
     if (!cross) return '';
     if (path) return path;
-    return buildPath(shape, curviness, ribbonWidth, shape === 'wave' || shape === 'arch' || shape === 'circle');
+    return buildPath(
+      shape,
+      curviness,
+      ribbonWidth,
+      shape === 'wave' || shape === 'arch' || shape === 'circle'
+    );
   }, [cross, path, shape, curviness, ribbonWidth]);
   const fade = useMemo(() => buildFade(edgeFade), [edgeFade]);
   const fill = color || (ribbon ? '#ffffff' : 'currentColor');
@@ -252,9 +282,10 @@ const TextLoop = ({
       }
       if (!length) return;
 
-      const repsFor = (total: number) => (unitWidth > 0 ? Math.max(1, Math.round(total / unitWidth)) : 1);
+      const repsFor = (total: number) =>
+        unitWidth > 0 ? Math.max(1, Math.round(total / unitWidth)) : 1;
       const next = { length, reps: repsFor(length), crossLength, crossReps: repsFor(crossLength) };
-      setMetrics(prev =>
+      setMetrics((prev) =>
         prev.length === next.length &&
         prev.reps === next.reps &&
         prev.crossLength === next.crossLength &&
@@ -284,7 +315,8 @@ const TextLoop = ({
 
     const crossHead = crossHeadRef.current;
     const crossTail = crossTailRef.current;
-    const crossPaths = cross && crossHead && crossTail && crossLength > 0 ? [crossHead, crossTail] : null;
+    const crossPaths =
+      cross && crossHead && crossTail && crossLength > 0 ? [crossHead, crossTail] : null;
 
     let travel = progressRef.current * length;
     const apply = () => {
@@ -388,7 +420,9 @@ const TextLoop = ({
         delta = turn * radius;
       } else {
         const scale = VIEW_W / (svg.getBoundingClientRect().width || VIEW_W);
-        delta = ((event.clientX - lastX) * Math.cos(angle) + (event.clientY - lastY) * Math.sin(angle)) * scale;
+        delta =
+          ((event.clientX - lastX) * Math.cos(angle) + (event.clientY - lastY) * Math.sin(angle)) *
+          scale;
       }
       travel += delta;
       apply();
@@ -410,7 +444,8 @@ const TextLoop = ({
 
     const onScroll = (event: Event) => {
       const source = event.target;
-      const isPage = source === document || source === document.documentElement || source === document.body;
+      const isPage =
+        source === document || source === document.documentElement || source === document.body;
       if (!isPage && !(source instanceof Node && source.contains(root))) return;
       const pos = isPage ? window.scrollY : (source as Element).scrollTop;
       const now = performance.now();
@@ -555,7 +590,12 @@ const TextLoop = ({
           )}
         </defs>
 
-        <text ref={measureRef} className="invisible pointer-events-none" style={textStyle} aria-hidden="true">
+        <text
+          ref={measureRef}
+          className="invisible pointer-events-none"
+          style={textStyle}
+          aria-hidden="true"
+        >
           {unit}
         </text>
 
@@ -605,7 +645,10 @@ const TextLoop = ({
 
           {cross && ribbon && (
             <g mask={`url(#${underId})`}>
-              <g filter={`url(#${shadowId})`} transform={`translate(0 ${Math.max(4, ribbonWidth * 0.08)})`}>
+              <g
+                filter={`url(#${shadowId})`}
+                transform={`translate(0 ${Math.max(4, ribbonWidth * 0.08)})`}
+              >
                 <g transform={mainTransform}>
                   <path
                     d={d}

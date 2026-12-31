@@ -50,9 +50,7 @@ export function EventQuickViewGrid({ events }: { events: ApiEvent[] }) {
 
   if (!events.length) {
     return (
-      <div className="empty-note">
-        Upcoming events will appear here once they are published.
-      </div>
+      <div className="empty-note">Upcoming events will appear here once they are published.</div>
     );
   }
 
@@ -92,13 +90,18 @@ export function EventQuickViewGrid({ events }: { events: ApiEvent[] }) {
                 <Link href={`/events/${event.slug}`}>{event.title}</Link>
               </h3>
               <p className="gdg-event-card__desc">
-                {event.shortDescription || 'Details and registration are available on the event page.'}
+                {event.shortDescription ||
+                  'Details and registration are available on the event page.'}
               </p>
 
               <div className="gdg-event-card__actions">
                 <Link className="roll-link text-link" href={`/events/${event.slug}`}>
-                  <span className="roll-text" data-text="View event">View event</span>
-                  <span className="roll-arrow" aria-hidden="true">↗</span>
+                  <span className="roll-text" data-text="View event">
+                    View event
+                  </span>
+                  <span className="roll-arrow" aria-hidden="true">
+                    ↗
+                  </span>
                 </Link>
                 <button
                   type="button"
@@ -163,14 +166,12 @@ export function EventQuickViewGrid({ events }: { events: ApiEvent[] }) {
                   href={`/events/${selected.slug}`}
                   onClick={() => setSelected(null)}
                 >
-                  <span className="roll-text" data-text="Open event page">Open event page</span>
+                  <span className="roll-text" data-text="Open event page">
+                    Open event page
+                  </span>
                   <span aria-hidden="true">↗</span>
                 </Link>
-                <button
-                  type="button"
-                  className="button button--outline"
-                  onClick={closeQuickView}
-                >
+                <button type="button" className="button button--outline" onClick={closeQuickView}>
                   Close
                 </button>
               </div>

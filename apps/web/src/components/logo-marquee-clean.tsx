@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 /*
  * Logo Marquee (clean) – the endless "Trusted by" strip for landing pages, in a single self-contained file.
@@ -33,7 +33,7 @@ export type LogoMarqueeProps = {
   /** Pixels per second, independent of the strip's width */
   speed?: number;
   /** Which way the first row runs; a second row runs the other way */
-  direction?: "left" | "right";
+  direction?: 'left' | 'right';
   /** 1, or 2 for a second row in the opposite direction (the logos are split between the rows) */
   rows?: 1 | 2;
   /** Space between logos in px (smaller on narrow containers) */
@@ -43,7 +43,7 @@ export type LogoMarqueeProps = {
   /** Muted, colourless logos that lift to full colour on hover */
   grayscale?: boolean;
   /** Show the brand name under each mark or beside it, like a wordmark */
-  labels?: "none" | "below" | "beside";
+  labels?: 'none' | 'below' | 'beside';
   /** Accessible name of the strip */
   label?: string;
   className?: string;
@@ -69,12 +69,15 @@ type RowState = {
 /** First letter of a name as a whole grapheme, so "🦊 Fox" gives 🦊 and "Ølafur" gives Ø */
 function initial(name: string) {
   const text = name.trim();
-  if (!text) return "?";
+  if (!text) return '?';
   const first =
-    typeof Intl !== "undefined" && "Segmenter" in Intl
-      ? new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next().value?.segment
+    typeof Intl !== 'undefined' && 'Segmenter' in Intl
+      ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+          .segment(text)
+          [Symbol.iterator]()
+          .next().value?.segment
       : Array.from(text)[0];
-  return (first ?? "?").toLocaleUpperCase();
+  return (first ?? '?').toLocaleUpperCase();
 }
 
 /**
@@ -83,7 +86,11 @@ function initial(name: string) {
  */
 function Mark({ logo, named }: { logo: MarqueeLogo; named: boolean }) {
   const [failed, setFailed] = useState(false);
-  const mark = logo.svg ?? (logo.src && !failed ? <img src={logo.src} alt="" draggable={false} onError={() => setFailed(true)} /> : null);
+  const mark =
+    logo.svg ??
+    (logo.src && !failed ? (
+      <img src={logo.src} alt="" draggable={false} onError={() => setFailed(true)} />
+    ) : null);
   if (!mark && named) return null;
   return (
     <span className="ui-lmc__mark" aria-hidden="true">
@@ -98,14 +105,14 @@ const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 export function LogoMarquee({
   logos,
   speed = 40,
-  direction = "left",
+  direction = 'left',
   rows = 1,
   gap = 56,
   pauseOnHover = true,
   grayscale = true,
-  labels = "none",
-  label = "Logos of companies using the product",
-  className,
+  labels = 'none',
+  label = 'Logos of companies using the product',
+  className
 }: LogoMarqueeProps) {
   const root = useRef<HTMLDivElement>(null);
   const tracks = useRef<(HTMLDivElement | null)[]>([]);
@@ -121,21 +128,21 @@ export function LogoMarquee({
   const split: Row[] =
     rows === 2 && logos.length > 1
       ? [
-        { logos: logos.filter((_, i) => i % 2 === 0), dir: direction === "left" ? 1 : -1 },
-        { logos: logos.filter((_, i) => i % 2 === 1), dir: direction === "left" ? -1 : 1 },
-      ]
-      : [{ logos, dir: direction === "left" ? 1 : -1 }];
+          { logos: logos.filter((_, i) => i % 2 === 0), dir: direction === 'left' ? 1 : -1 },
+          { logos: logos.filter((_, i) => i % 2 === 1), dir: direction === 'left' ? -1 : 1 }
+        ]
+      : [{ logos, dir: direction === 'left' ? 1 : -1 }];
 
   // Latest props for the loop without restarting it
   const live = useRef({ speed, pauseOnHover, split });
   live.current = { speed, pauseOnHover, split };
 
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => setReduced(mq.matches);
     sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, []);
 
   // Measure every row: one set's width and how many copies cover the viewport plus one wrap
@@ -147,13 +154,21 @@ export function LogoMarquee({
         const view = views.current[i];
         if (!set || !view) return 2;
         const w = set.getBoundingClientRect().width;
-        const s = (state.current[i] ??= { x: i * w * 0.5, v: live.current.speed * row.dir, w, drag: null, seek: 0 });
+        const s = (state.current[i] ??= {
+          x: i * w * 0.5,
+          v: live.current.speed * row.dir,
+          w,
+          drag: null,
+          seek: 0
+        });
         // Keep the same spot within the set when the width changes (container query, font load)
         if (s.w > 0 && w > 0 && s.w !== w) s.x = (s.x / s.w) * w;
         s.w = w;
         return w > 0 ? Math.ceil(view.clientWidth / w) + 1 : 2;
       });
-      setCopies((prev) => (prev.length === next.length && prev.every((c, i) => c === next[i]) ? prev : next));
+      setCopies((prev) =>
+        prev.length === next.length && prev.every((c, i) => c === next[i]) ? prev : next
+      );
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -182,7 +197,7 @@ export function LogoMarquee({
         if (!s || s.w <= 0) {
           const w = set?.getBoundingClientRect().width ?? 0;
           if (w <= 0) return;
-          s = (state.current[i] ??= { x: i * w * 0.5, v: speed * row.dir, w, drag: null, seek: 0 });
+          s = state.current[i] ??= { x: i * w * 0.5, v: speed * row.dir, w, drag: null, seek: 0 };
           s.w = w;
         }
         if (!s.drag) {
@@ -225,7 +240,7 @@ export function LogoMarquee({
 
   const onPointerDown = (i: number) => (e: React.PointerEvent<HTMLDivElement>) => {
     const s = state.current[i];
-    if (!s || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (!s || (e.pointerType === 'mouse' && e.button !== 0)) return;
     s.drag = { id: e.pointerId, lastX: e.clientX, lastT: e.timeStamp, moved: 0, captured: false };
     s.v = 0;
   };
@@ -241,7 +256,7 @@ export function LogoMarquee({
     if (!d.captured && d.moved > 4) {
       d.captured = true;
       e.currentTarget.setPointerCapture(e.pointerId);
-      e.currentTarget.setAttribute("data-dragging", "");
+      e.currentTarget.setAttribute('data-dragging', '');
     }
     s.x -= dx;
     // Smoothed release velocity in px/s
@@ -258,7 +273,7 @@ export function LogoMarquee({
     if (e.timeStamp - d.lastT > 80) s.v = 0;
     s.v = clamp(s.v, -2400, 2400);
     s.drag = null;
-    e.currentTarget.removeAttribute("data-dragging");
+    e.currentTarget.removeAttribute('data-dragging');
     if (d.captured) {
       // Swallow the click that ends a drag, so a link under the pointer doesn't open
       const view = e.currentTarget;
@@ -266,8 +281,8 @@ export function LogoMarquee({
         ev.preventDefault();
         ev.stopPropagation();
       };
-      view.addEventListener("click", stop, { capture: true, once: true });
-      setTimeout(() => view.removeEventListener("click", stop, { capture: true }), 0);
+      view.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => view.removeEventListener('click', stop, { capture: true }), 0);
     }
   };
 
@@ -287,8 +302,8 @@ export function LogoMarquee({
   const item = (logo: MarqueeLogo, i: number, interactive: boolean, index: number) => {
     const body = (
       <>
-        <Mark logo={logo} named={labels !== "none"} />
-        {labels !== "none" ? (
+        <Mark logo={logo} named={labels !== 'none'} />
+        {labels !== 'none' ? (
           <span className="ui-lmc__name" title={logo.name}>
             {logo.name}
           </span>
@@ -302,7 +317,7 @@ export function LogoMarquee({
         // Index in the key too – two logos may share a name
         key={`${index}-${logo.name}`}
         className="ui-lmc__item"
-        style={{ "--ui-lmc-brand": logo.color, "--ui-lmc-scale": logo.scale } as CSSProperties}
+        style={{ '--ui-lmc-brand': logo.color, '--ui-lmc-scale': logo.scale } as CSSProperties}
       >
         {logo.href ? (
           <a
@@ -325,10 +340,12 @@ export function LogoMarquee({
 
   const hasLinks = logos.some((l) => l.href);
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const back = e.key === "ArrowLeft";
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const back = e.key === 'ArrowLeft';
     if (e.target instanceof HTMLAnchorElement) {
-      const list = Array.from(e.target.closest("ul")?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []);
+      const list = Array.from(
+        e.target.closest('ul')?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []
+      );
       const next = list[list.indexOf(e.target) + (back ? -1 : 1)];
       if (next) {
         e.preventDefault();
@@ -344,8 +361,8 @@ export function LogoMarquee({
   // Nothing to show – no empty, labelled region
   if (logos.length === 0) return null;
 
-  const vars = { "--ui-lmc-gap": `${gap}px` } as CSSProperties;
-  const cls = ["ui-lmc", className].filter(Boolean).join(" ");
+  const vars = { '--ui-lmc-gap': `${gap}px` } as CSSProperties;
+  const cls = ['ui-lmc', className].filter(Boolean).join(' ');
 
   return (
     <>
@@ -365,11 +382,11 @@ export function LogoMarquee({
         data-grayscale={grayscale || undefined}
         data-static={reduced || undefined}
         onPointerEnter={(e) => {
-          if (e.pointerType !== "touch") hover.current = true;
+          if (e.pointerType !== 'touch') hover.current = true;
         }}
         onPointerLeave={() => (hover.current = false)}
         // Keyboard focus stops the strip; a mouse click that focuses a link does not
-        onFocus={(e) => (focus.current = e.target.matches(":focus-visible"))}
+        onFocus={(e) => (focus.current = e.target.matches(':focus-visible'))}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focus.current = false;
         }}
@@ -402,8 +419,8 @@ export function LogoMarquee({
                     ref={
                       c === 0
                         ? (n) => {
-                          sets.current[i] = n;
-                        }
+                            sets.current[i] = n;
+                          }
                         : undefined
                     }
                     className="ui-lmc__set"

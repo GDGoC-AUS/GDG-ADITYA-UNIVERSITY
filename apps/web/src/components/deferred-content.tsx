@@ -44,13 +44,7 @@ export function DeferredContent({
   );
 }
 
-export function AdminDeferredPage({
-  title,
-  requirement
-}: {
-  title: string;
-  requirement: string;
-}) {
+export function AdminDeferredPage({ title, requirement }: { title: string; requirement: string }) {
   return (
     <main className="admin-deferred">
       <p className="eyebrow">Admin workspace</p>

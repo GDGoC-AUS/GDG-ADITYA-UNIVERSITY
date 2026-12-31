@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from "react";
-import { cn } from "@/lib/utils";
+import React, { useRef, useState, useEffect } from 'react';
+import { cn } from '@/lib/utils';
 
 export interface AuroraTextEffectProps {
   text: string;
@@ -15,14 +15,7 @@ export interface AuroraTextEffectProps {
     fourth?: string;
   };
   blurAmount?:
-  | "blur-none"
-  | "blur-sm"
-  | "blur-md"
-  | "blur-lg"
-  | "blur-xl"
-  | "blur-2xl"
-  | "blur-3xl"
-  | string;
+    'blur-none' | 'blur-sm' | 'blur-md' | 'blur-lg' | 'blur-xl' | 'blur-2xl' | 'blur-3xl' | string;
   animationSpeed?: {
     border?: number;
     first?: number;
@@ -36,34 +29,34 @@ export function AuroraTextEffect({
   text,
   className,
   textClassName,
-  fontSize = "clamp(3rem, 8vw, 7rem)",
+  fontSize = 'clamp(3rem, 8vw, 7rem)',
   colors = {
-    first: "bg-cyan-400",
-    second: "bg-yellow-400",
-    third: "bg-green-400",
-    fourth: "bg-primarylw",
+    first: 'bg-cyan-400',
+    second: 'bg-yellow-400',
+    third: 'bg-green-400',
+    fourth: 'bg-primarylw'
   },
-  blurAmount = "blur-lg",
+  blurAmount = 'blur-lg',
   animationSpeed = {
     border: 6,
     first: 5,
     second: 5,
     third: 3,
-    fourth: 13,
-  },
+    fourth: 13
+  }
 }: AuroraTextEffectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isInView, setIsInView] = useState(true);
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
         setIsInView(entry.isIntersecting);
       },
-      { rootMargin: "250px" }
+      { rootMargin: '250px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -104,14 +97,14 @@ export function AuroraTextEffect({
     }
   `;
 
-  const playState = isInView ? "running" : "paused";
+  const playState = isInView ? 'running' : 'paused';
 
   return (
     <div
       ref={containerRef}
       className={cn(
         // Updated to support light and dark modes
-        "bg-[var(--lw-stage-bg,#fff)] dark:bg-[var(--lw-stage-bg,#000)] flex items-center justify-center overflow-hidden",
+        'bg-[var(--lw-stage-bg,#fff)] dark:bg-[var(--lw-stage-bg,#000)] flex items-center justify-center overflow-hidden',
         className
       )}
     >
@@ -120,7 +113,7 @@ export function AuroraTextEffect({
         <h2
           className={cn(
             // Added theme-aware text color for visibility
-            "font-extrabold tracking-tight relative overflow-hidden text-black dark:text-white",
+            'font-extrabold tracking-tight relative overflow-hidden text-black dark:text-white',
             textClassName
           )}
           style={{ fontSize }}
@@ -133,68 +126,68 @@ export function AuroraTextEffect({
             {/* First Aurora Layer */}
             <div
               className={cn(
-                "absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay",
-                colors.first || "bg-cyan-400",
+                'absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay',
+                colors.first || 'bg-cyan-400',
                 blurAmount
               )}
               style={{
-                animationName: "aurora-border, aurora-1",
+                animationName: 'aurora-border, aurora-1',
                 animationDuration: `${animationSpeed.border}s, ${animationSpeed.first}s`,
-                animationTimingFunction: "ease-in-out, ease-in-out",
-                animationIterationCount: "infinite, infinite",
-                animationDirection: "normal, alternate",
-                animationPlayState: `${playState}, ${playState}`,
+                animationTimingFunction: 'ease-in-out, ease-in-out',
+                animationIterationCount: 'infinite, infinite',
+                animationDirection: 'normal, alternate',
+                animationPlayState: `${playState}, ${playState}`
               }}
             />
 
             {/* Second Aurora Layer */}
             <div
               className={cn(
-                "absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay",
+                'absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay',
                 colors.second,
                 blurAmount
               )}
               style={{
-                animationName: "aurora-border, aurora-2",
+                animationName: 'aurora-border, aurora-2',
                 animationDuration: `${animationSpeed.border}s, ${animationSpeed.second}s`,
-                animationTimingFunction: "ease-in-out, ease-in-out",
-                animationIterationCount: "infinite, infinite",
-                animationDirection: "normal, alternate",
-                animationPlayState: `${playState}, ${playState}`,
+                animationTimingFunction: 'ease-in-out, ease-in-out',
+                animationIterationCount: 'infinite, infinite',
+                animationDirection: 'normal, alternate',
+                animationPlayState: `${playState}, ${playState}`
               }}
             />
 
             {/* Third Aurora Layer */}
             <div
               className={cn(
-                "absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay",
+                'absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay',
                 colors.third,
                 blurAmount
               )}
               style={{
-                animationName: "aurora-border, aurora-3",
+                animationName: 'aurora-border, aurora-3',
                 animationDuration: `${animationSpeed.border}s, ${animationSpeed.third}s`,
-                animationTimingFunction: "ease-in-out, ease-in-out",
-                animationIterationCount: "infinite, infinite",
-                animationDirection: "normal, alternate",
-                animationPlayState: `${playState}, ${playState}`,
+                animationTimingFunction: 'ease-in-out, ease-in-out',
+                animationIterationCount: 'infinite, infinite',
+                animationDirection: 'normal, alternate',
+                animationPlayState: `${playState}, ${playState}`
               }}
             />
 
             {/* Fourth Aurora Layer */}
             <div
               className={cn(
-                "absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay",
+                'absolute w-[60vw] h-[60vw] rounded-[37%_29%_27%_27%/28%_25%_41%_37%] filter mix-blend-overlay',
                 colors.fourth,
                 blurAmount
               )}
               style={{
-                animationName: "aurora-border, aurora-4",
+                animationName: 'aurora-border, aurora-4',
                 animationDuration: `${animationSpeed.border}s, ${animationSpeed.fourth}s`,
-                animationTimingFunction: "ease-in-out, ease-in-out",
-                animationIterationCount: "infinite, infinite",
-                animationDirection: "normal, alternate",
-                animationPlayState: `${playState}, ${playState}`,
+                animationTimingFunction: 'ease-in-out, ease-in-out',
+                animationIterationCount: 'infinite, infinite',
+                animationDirection: 'normal, alternate',
+                animationPlayState: `${playState}, ${playState}`
               }}
             />
           </div>

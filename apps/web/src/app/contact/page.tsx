@@ -22,7 +22,9 @@ export default function ContactPage() {
             <h1>
               <HeroBlurText text="Start a" className="inline-flex" />
               <br />
-              <em><GdgGradientWord>conversation.</GdgGradientWord></em>
+              <em>
+                <GdgGradientWord>conversation.</GdgGradientWord>
+              </em>
             </h1>
           </div>
           <p className="intro-light-band__lede">

@@ -1719,3 +1719,15 @@ h1 em,h2 em { font-family:Georgia,'Times New Roman',serif; font-weight:400; lett
     padding: 48px 24px;
   }
 }
+
+/* Existing management controls share the current admin palette. */
+@theme inline {
+  --color-canvas: var(--paper);
+  --color-surface: #ffffff;
+  --color-surface-muted: #f0f1eb;
+  --color-surface-elevated: #ffffff;
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+}
+.admin-management h2 { font-size: 1rem; line-height: 1.4; letter-spacing: normal; }

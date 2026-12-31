@@ -423,7 +423,8 @@ const LightTunnel = ({
       const span = 3.4;
       const travel = surge.age * 2.6;
       const surgeDepth = flow > 0 ? span - travel : -0.6 + travel;
-      const surgeLevel = surge.age < 2.4 ? Math.min(1, surge.age / 0.12) * Math.exp(-surge.age * 1.1) : 0;
+      const surgeLevel =
+        surge.age < 2.4 ? Math.min(1, surge.age / 0.12) * Math.exp(-surge.age * 1.1) : 0;
       const eased = reveal * reveal * (3 - 2 * reveal);
       gl.viewport(0, 0, width, height);
       gl.useProgram(program.program);
@@ -488,7 +489,8 @@ const LightTunnel = ({
       steer.y += (target[1] - steer.y) * follow;
 
       render();
-      const settled = Math.abs(target[0] - steer.x) < 0.0005 && Math.abs(target[1] - steer.y) < 0.0005;
+      const settled =
+        Math.abs(target[0] - steer.x) < 0.0005 && Math.abs(target[1] - steer.y) < 0.0005;
       const busy = motion > 0 || !settled || reveal < 1 || surge.age < 2.4;
       if (busy) raf = requestAnimationFrame(frame);
       else last = 0;
@@ -546,8 +548,8 @@ const LightTunnel = ({
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const intersection = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
       if (visible) {
         last = 0;
         wake();

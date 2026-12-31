@@ -23,13 +23,7 @@ export function HeroBlurText({
   delay?: number;
 }) {
   return (
-    <BlurText
-      text={text}
-      delay={delay}
-      animateBy="words"
-      direction="top"
-      className={className}
-    />
+    <BlurText text={text} delay={delay} animateBy="words" direction="top" className={className} />
   );
 }
 
@@ -52,23 +46,11 @@ export function GdgGradientWord({
   );
 }
 
-export function EyebrowShiny({
-  text,
-  className = ''
-}: {
-  text: string;
-  className?: string;
-}) {
+export function EyebrowShiny({ text, className = '' }: { text: string; className?: string }) {
   return <ShinyText text={text} speed={3.2} className={className} />;
 }
 
-export function DecryptAccent({
-  text,
-  className = ''
-}: {
-  text: string;
-  className?: string;
-}) {
+export function DecryptAccent({ text, className = '' }: { text: string; className?: string }) {
   return (
     <DecryptedText
       text={text}
@@ -80,20 +62,9 @@ export function DecryptAccent({
   );
 }
 
-export function GlitchHeadingWord({
-  text,
-  className = ''
-}: {
-  text: string;
-  className?: string;
-}) {
+export function GlitchHeadingWord({ text, className = '' }: { text: string; className?: string }) {
   return (
-    <GlitchText
-      speed={1.2}
-      enableShadows={true}
-      enableOnHover={false}
-      className={className}
-    >
+    <GlitchText speed={1.2} enableShadows={true} enableOnHover={false} className={className}>
       {text}
     </GlitchText>
   );
@@ -118,13 +89,7 @@ export function FocusHeading({
   );
 }
 
-export function CountUpStat({
-  to,
-  className = ''
-}: {
-  to: number;
-  className?: string;
-}) {
+export function CountUpStat({ to, className = '' }: { to: number; className?: string }) {
   return <CountUp from={0} to={to} duration={1.1} className={className} />;
 }
 

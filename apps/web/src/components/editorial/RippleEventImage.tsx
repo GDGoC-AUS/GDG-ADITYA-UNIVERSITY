@@ -33,14 +33,12 @@ export function RippleEventImage({
   }, []);
 
   return (
-    <div className={`relative overflow-hidden ${className}`} style={{ background: 'var(--paper-deep)' }}>
+    <div
+      className={`relative overflow-hidden ${className}`}
+      style={{ background: 'var(--paper-deep)' }}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt={alt}
-        className="w-full h-full object-cover block"
-        loading="eager"
-      />
+      <img src={src} alt={alt} className="w-full h-full object-cover block" loading="eager" />
       {canRipple && (
         <div className="absolute inset-0 z-10">
           <RippleDistortion

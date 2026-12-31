@@ -397,7 +397,7 @@ const drawTextSource = async (
 };
 
 const nextTask = () =>
-  new Promise<void>(resolve => {
+  new Promise<void>((resolve) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       channel.port1.close();
@@ -431,7 +431,9 @@ const preparePoisson = (mask: Uint8Array, width: number, height: number) => {
   const field = new Float32Array(width * height);
   const red: number[] = [];
   const black: number[] = [];
-  interior.forEach(i => (((i % width) + Math.floor(i / width)) % 2 === 0 ? red.push(i) : black.push(i)));
+  interior.forEach((i) =>
+    ((i % width) + Math.floor(i / width)) % 2 === 0 ? red.push(i) : black.push(i)
+  );
   const relax = (list: number[]) => {
     for (let k = 0; k < list.length; k++) {
       const i = list[k];
@@ -441,7 +443,7 @@ const preparePoisson = (mask: Uint8Array, width: number, height: number) => {
   };
   const peak = () => {
     let top = 0;
-    interior.forEach(i => {
+    interior.forEach((i) => {
       if (field[i] > top) top = field[i];
     });
     return top || 1;
@@ -549,12 +551,9 @@ const packChannels = async (
   height: number,
   live: () => boolean
 ): Promise<number[] | null> => {
-  const original = (source.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D).getImageData(
-    0,
-    0,
-    width,
-    height
-  ).data;
+  const original = (
+    source.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
+  ).getImageData(0, 0, width, height).data;
   const bounds = [width, height, -1, -1];
   const rows = Math.max(1, Math.floor(STRIP_PIXELS / width));
   for (let y = 0, i = 0; y < height; y++) {
@@ -582,7 +581,10 @@ const packChannels = async (
   return bounds;
 };
 
-const processShape = async (source: HTMLCanvasElement, live: () => boolean): Promise<Shape | null> => {
+const processShape = async (
+  source: HTMLCanvasElement,
+  live: () => boolean
+): Promise<Shape | null> => {
   await nextTask();
   if (!live()) return null;
   const width = source.width;
@@ -666,7 +668,11 @@ export default function MetallicPaint({
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return undefined;
-    const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false
+    });
     if (!gl) return undefined;
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
@@ -713,7 +719,17 @@ export default function MetallicPaint({
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 255, 255]));
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([255, 0, 255, 255])
+    );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -860,8 +876,10 @@ export default function MetallicPaint({
       const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
       const h = dt / steps;
       for (let i = 0; i < steps; i++) {
-        state.velocityX += (stiffness * (state.targetX * s.mouseTilt - state.tiltX) - damping * state.velocityX) * h;
-        state.velocityY += (stiffness * (state.targetY * s.mouseTilt - state.tiltY) - damping * state.velocityY) * h;
+        state.velocityX +=
+          (stiffness * (state.targetX * s.mouseTilt - state.tiltX) - damping * state.velocityX) * h;
+        state.velocityY +=
+          (stiffness * (state.targetY * s.mouseTilt - state.tiltY) - damping * state.velocityY) * h;
         state.tiltX += state.velocityX * h;
         state.tiltY += state.velocityY * h;
       }
@@ -937,8 +955,8 @@ export default function MetallicPaint({
     });
     resizeObserver.observe(container);
 
-    const visibility = new IntersectionObserver(entries => {
-      state.visible = entries.some(entry => entry.isIntersecting);
+    const visibility = new IntersectionObserver((entries) => {
+      state.visible = entries.some((entry) => entry.isIntersecting);
       if (state.visible) wake();
     });
     visibility.observe(container);
@@ -1019,15 +1037,19 @@ export default function MetallicPaint({
 
   useEffect(() => {
     let active = true;
-    const source = text ? drawTextSource(text, fontFamily, fontWeight) : imageSrc ? drawImageSource(imageSrc) : null;
+    const source = text
+      ? drawTextSource(text, fontFamily, fontWeight)
+      : imageSrc
+        ? drawImageSource(imageSrc)
+        : null;
     if (!source) {
       engineRef.current?.setImage(null);
       return undefined;
     }
     engineRef.current?.setPending(true);
     source
-      .then(canvas => (active && canvas ? processShape(canvas, () => active) : null))
-      .then(shape => {
+      .then((canvas) => (active && canvas ? processShape(canvas, () => active) : null))
+      .then((shape) => {
         if (active && shape) engineRef.current?.setImage(shape);
       })
       .catch(() => {

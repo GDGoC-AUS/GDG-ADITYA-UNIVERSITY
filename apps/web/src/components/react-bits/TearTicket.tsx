@@ -176,12 +176,13 @@ const buildGeometry = (
     const y1 = y0 + bridge;
     const steps = Math.max(2, Math.round(bridge / 2.2));
     const pts: number[][] = [];
-    for (let k = 1; k < steps; k += 1) pts.push([x + (random() - 0.5) * 2 * rough, y0 + (bridge * k) / steps]);
+    for (let k = 1; k < steps; k += 1)
+      pts.push([x + (random() - 0.5) * 2 * rough, y0 + (bridge * k) / steps]);
     bridges.push({ y0, y1, mid: (y0 + y1) / 2, pts, ...at(x, (y0 + y1) / 2) });
   }
   let body = `M${pt(R, 0)}L${pt(x - notch, 0)}${arc(notch, 0, x, notch)}`;
   bridges.forEach((b, i) => {
-    b.pts.forEach(p => {
+    b.pts.forEach((p) => {
       body += `L${pt(p[0], p[1])}`;
     });
     body += `L${pt(x, b.y1)}`;
@@ -258,7 +259,8 @@ const TearTicket: React.FC<TearTicketProps> = ({
   const fibres = useRef<(SVGPathElement | null)[]>([]);
   const vertical = orientation === 'vertical';
   const geo = useMemo(
-    () => buildGeometry(width, height, stubSize, radius, holes, holeSize, notch, roughness, vertical),
+    () =>
+      buildGeometry(width, height, stubSize, radius, holes, holeSize, notch, roughness, vertical),
     [width, height, stubSize, radius, holes, holeSize, notch, roughness, vertical]
   );
   const cfg = useRef<Cfg>({} as Cfg);
@@ -298,11 +300,11 @@ const TearTicket: React.FC<TearTicketProps> = ({
   const tiltY = useSpring(0, TILT_SPRING);
   const plane = useMotionTemplate`perspective(${perspective}px) rotate(${rotate}deg) rotateX(${tiltX}deg) rotateY(${tiltY}deg)`;
   const depth = tiltMax > 0 ? parallax / tiltMax : 0;
-  const artX = useTransform(tiltY, v => -v * depth);
-  const artY = useTransform(tiltX, v => v * depth);
+  const artX = useTransform(tiltY, (v) => -v * depth);
+  const artY = useTransform(tiltX, (v) => v * depth);
   const art = useMotionTemplate`translate(${artX}px, ${artY}px)`;
-  const inkX = useTransform(tiltY, v => v * depth * 0.22);
-  const inkY = useTransform(tiltX, v => -v * depth * 0.22);
+  const inkX = useTransform(tiltY, (v) => v * depth * 0.22);
+  const inkY = useTransform(tiltX, (v) => -v * depth * 0.22);
   const ink = useMotionTemplate`translate(${inkX}px, ${inkY}px)`;
 
   useLayoutEffect(() => {
@@ -463,7 +465,11 @@ const TearTicket: React.FC<TearTicketProps> = ({
       s.theta += s.thetaV * dt;
       s.sx += (0 - s.sx) * (1 - Math.exp(-dt / 0.07));
       s.sy += (0 - s.sy) * (1 - Math.exp(-dt / 0.07));
-      if (Math.abs(s.theta) < 0.0008 && Math.abs(s.thetaV) < 0.01 && Math.hypot(s.sx, s.sy) < 0.05) {
+      if (
+        Math.abs(s.theta) < 0.0008 &&
+        Math.abs(s.thetaV) < 0.01 &&
+        Math.hypot(s.sx, s.sy) < 0.05
+      ) {
         s.theta = 0;
         s.thetaV = 0;
         s.sx = 0;
@@ -551,7 +557,9 @@ const TearTicket: React.FC<TearTicketProps> = ({
     if (disabled || used || e.button !== 0 || s.id !== null || s.phase === 'drop') return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
-    } catch { /* noop */ }
+    } catch {
+      /* noop */
+    }
     if (s.phase === 'return' && s.snapped.some(Boolean)) reset();
     const p = local(e);
     s.id = e.pointerId;
@@ -597,11 +605,15 @@ const TearTicket: React.FC<TearTicketProps> = ({
     if (s.id !== e.pointerId) return;
     s.id = null;
     try {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch { /* noop */ }
+      if (e.currentTarget.hasPointerCapture(e.pointerId))
+        e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* noop */
+    }
     setGrabbing(false);
     if (cfg.current.reduce) {
-      if (e.type === 'pointerup' && Math.hypot(s.point.x - s.start.x, s.point.y - s.start.y) > 28) tearNow();
+      if (e.type === 'pointerup' && Math.hypot(s.point.x - s.start.x, s.point.y - s.start.y) > 28)
+        tearNow();
       else reset();
       return;
     }
@@ -634,7 +646,14 @@ const TearTicket: React.FC<TearTicketProps> = ({
       }
       return;
     }
-    if (disabled || used || s.id !== null || s.phase === 'drop' || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (
+      disabled ||
+      used ||
+      s.id !== null ||
+      s.phase === 'drop' ||
+      (e.key !== 'Enter' && e.key !== ' ')
+    )
+      return;
     e.preventDefault();
     if (!e.repeat) tearNow();
   };
@@ -654,7 +673,10 @@ const TearTicket: React.FC<TearTicketProps> = ({
       const r = el.getBoundingClientRect();
       const dx = e.clientX - r.left - r.width / 2;
       const dy = e.clientY - r.top - r.height / 2;
-      const distance = Math.hypot(Math.max(0, Math.abs(dx) - r.width / 2), Math.max(0, Math.abs(dy) - r.height / 2));
+      const distance = Math.hypot(
+        Math.max(0, Math.abs(dx) - r.width / 2),
+        Math.max(0, Math.abs(dy) - r.height / 2)
+      );
       const proximity = 1 - clamp(distance / Math.max(1, tiltReach), 0, 1);
       const strength = tiltMax * proximity * proximity * (3 - 2 * proximity);
       tiltY.set(clamp(dx / (r.width / 2 + tiltReach * 0.4), -1, 1) * strength);
@@ -752,12 +774,12 @@ const TearTicket: React.FC<TearTicketProps> = ({
             {geo.bridges.map((_b, i) => (
               <g key={i}>
                 <path
-                  ref={el => {
+                  ref={(el) => {
                     fibres.current[i * 2] = el;
                   }}
                 />
                 <path
-                  ref={el => {
+                  ref={(el) => {
                     fibres.current[i * 2 + 1] = el;
                   }}
                 />
@@ -778,7 +800,7 @@ const TearTicket: React.FC<TearTicketProps> = ({
             onPointerCancel={onStubUp}
             onLostPointerCapture={onStubUp}
             onKeyDown={onStubKey}
-            onDragStart={e => e.preventDefault()}
+            onDragStart={(e) => e.preventDefault()}
           >
             {border ? (
               <svg
@@ -800,7 +822,10 @@ const TearTicket: React.FC<TearTicketProps> = ({
           </div>
         </motion.div>
       </div>
-      <span className="absolute h-px w-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]" role="status">
+      <span
+        className="absolute h-px w-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]"
+        role="status"
+      >
         {used ? 'Used' : ''}
       </span>
     </div>

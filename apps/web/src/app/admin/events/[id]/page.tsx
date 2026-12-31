@@ -1,5 +1,7 @@
 'use client';
 
+import { registrationTransition } from '@/lib/event-status';
+
 import { use, useEffect, useState } from 'react';
 import { fetchManagementEvent, getSessionToken, updateEventStatus } from '@/lib/api';
 import type { ApiEvent } from '@/lib/api';
@@ -54,7 +56,8 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
   async function toggleStatus() {
     if (!event) return;
-    const next = event.status === 'REGISTRATION_OPEN' ? 'REGISTRATION_CLOSED' : 'REGISTRATION_OPEN';
+    const next = registrationTransition(event.status);
+    if (!next) return;
     setStatusUpdating(true);
     try {
       setEvent(await updateEventStatus(id, next, getSessionToken()));
@@ -140,7 +143,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
             </button>
             <button
               onClick={() => void toggleStatus()}
-              disabled={statusUpdating}
+              disabled={statusUpdating || !registrationTransition(event.status)}
               className={`text-xs px-3 py-2 rounded-lg transition font-medium border disabled:opacity-60 ${
                 event.status === 'REGISTRATION_OPEN'
                   ? 'bg-amber-900/30 hover:bg-amber-900/50 border-amber-700/50 text-amber-300'
@@ -151,7 +154,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
                 ? 'Updating…'
                 : event.status === 'REGISTRATION_OPEN'
                   ? '🔒 Close Registration'
-                  : '🔓 Open Registration'}
+                  : registrationTransition(event.status)
+                    ? '🔓 Open Registration'
+                    : 'Registration unavailable'}
             </button>
           </div>
         </div>

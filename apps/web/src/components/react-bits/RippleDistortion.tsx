@@ -210,7 +210,7 @@ const hexToRGB = (hex: string): [number, number, number] => {
     clean.length === 3
       ? clean
           .split('')
-          .map(c => c + c)
+          .map((c) => c + c)
           .join('')
       : clean;
   const n = parseInt(full, 16);
@@ -399,7 +399,12 @@ const RippleDistortion = ({
     const localPoint = (clientX: number, clientY: number): [number, number] | null => {
       const rect = mount.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
-      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
         return null;
       }
       return [clientX - rect.left, rect.height - (clientY - rect.top)];
@@ -446,7 +451,9 @@ const RippleDistortion = ({
       const cfg = configRef.current;
 
       const growth = reduceMotion ? 0 : 1 - Math.exp(-delta * 1.09);
-      const decay = reduceMotion ? 1 : Math.exp((-delta * LIFE_CONSTANT) / Math.max(0.15, cfg.fade));
+      const decay = reduceMotion
+        ? 1
+        : Math.exp((-delta * LIFE_CONSTANT) / Math.max(0.15, cfg.fade));
 
       for (let i = 0; i < MAX_WAVES; i += 1) {
         const wave = waves[i];

@@ -79,7 +79,8 @@ const SLICE_STOPS: [number, number][] = [
 
 const ROOT_CLASS =
   'relative mx-auto cursor-pointer select-none whitespace-nowrap text-[clamp(2rem,10vw,8rem)] font-black';
-const TEXT_CLASS = 'block origin-[0_50%] [opacity:var(--glitch-alpha,1)] [transform:skewX(var(--glitch-skew,0deg))]';
+const TEXT_CLASS =
+  'block origin-[0_50%] [opacity:var(--glitch-alpha,1)] [transform:skewX(var(--glitch-skew,0deg))]';
 const TEXT_LAYER = {
   band: '[-webkit-mask-composite:source-in] [-webkit-mask-image:var(--glitch-mask-a),var(--glitch-mask-b)] [mask-composite:intersect] [mask-image:var(--glitch-mask-a),var(--glitch-mask-b)]',
   split: 'relative z-[1]',
@@ -191,7 +192,9 @@ const GlitchText: FC<GlitchTextProps> = ({
     if (!root) return undefined;
 
     const reduce = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-    const cells = charRefs.current.slice(0, charCount).filter((cell): cell is HTMLSpanElement => Boolean(cell));
+    const cells = charRefs.current
+      .slice(0, charCount)
+      .filter((cell): cell is HTMLSpanElement => Boolean(cell));
     const written: Record<string, string> = {};
     const swaps = new Map<number, number>();
     let raf = 0;
@@ -232,13 +235,18 @@ const GlitchText: FC<GlitchTextProps> = ({
     };
 
     const isActive = (now: number) =>
-      !reduce && visible && (activeTrigger === 'always' || (activeTrigger === 'hover' && hovering) || now < burstEnd);
+      !reduce &&
+      visible &&
+      (activeTrigger === 'always' || (activeTrigger === 'hover' && hovering) || now < burstEnd);
 
     const swap = (i: number, now: number, ms: number, s: GlitchSettings) => {
       const cell = cells[i];
       if (!cell || cell.textContent === ' ') return;
       cell.setAttribute('data-glyph', GLYPHS[Math.floor(Math.random() * GLYPHS.length)]);
-      cell.style.setProperty('--glitch-glyph', s.enableShadows ? s.shadowColors[i % 2] : 'currentColor');
+      cell.style.setProperty(
+        '--glitch-glyph',
+        s.enableShadows ? s.shadowColors[i % 2] : 'currentColor'
+      );
       swaps.set(i, now + ms * (1 + Math.floor(Math.random() * 3)));
     };
 
@@ -246,7 +254,12 @@ const GlitchText: FC<GlitchTextProps> = ({
       const ms = stepLength(s.speed);
       if (event && now >= event.until) event = null;
       if (!event && Math.random() < power * power * 0.35) event = makeEvent(now, ms);
-      jitter = [0.6 + Math.random() * 0.8, 0.6 + Math.random() * 0.8, Math.random() * 2 - 1, Math.random() * 2 - 1];
+      jitter = [
+        0.6 + Math.random() * 0.8,
+        0.6 + Math.random() * 0.8,
+        Math.random() * 2 - 1,
+        Math.random() * 2 - 1
+      ];
       alpha = s.flicker && Math.random() < 0.04 + 0.16 * power ? 0.45 + Math.random() * 0.35 : 1;
 
       if (cells.length) {
@@ -283,7 +296,9 @@ const GlitchText: FC<GlitchTextProps> = ({
       clock += dt;
 
       const bursting = now < burstEnd;
-      const burstLeft = bursting ? 1 - ((now - burstStart) / Math.max(1, burstEnd - burstStart)) * 0.55 : 0;
+      const burstLeft = bursting
+        ? 1 - ((now - burstStart) / Math.max(1, burstEnd - burstStart)) * 0.55
+        : 0;
       const power = Math.max(clamp(s.intensity, 0, 1), burstLeft);
       if (now >= nextStep) step(now, s, power);
 
@@ -358,8 +373,14 @@ const GlitchText: FC<GlitchTextProps> = ({
       write('--glitch-a-y', `${ay.toFixed(2)}px`);
       write('--glitch-b-x', `${bx.toFixed(2)}px`);
       write('--glitch-b-y', `${by.toFixed(2)}px`);
-      write('--glitch-a-shadow', shadows ? `${(-ax / 2).toFixed(2)}px 0 ${s.shadowColors[0]}` : 'none');
-      write('--glitch-b-shadow', shadows ? `${(-bx / 2).toFixed(2)}px 0 ${s.shadowColors[1]}` : 'none');
+      write(
+        '--glitch-a-shadow',
+        shadows ? `${(-ax / 2).toFixed(2)}px 0 ${s.shadowColors[0]}` : 'none'
+      );
+      write(
+        '--glitch-b-shadow',
+        shadows ? `${(-bx / 2).toFixed(2)}px 0 ${s.shadowColors[1]}` : 'none'
+      );
       write('--glitch-skew', `${(live ? s.skew * live.skew : 0).toFixed(2)}deg`);
       write('--glitch-alpha', alpha.toFixed(2));
       write('--glitch-split', String(split));
@@ -429,12 +450,15 @@ const GlitchText: FC<GlitchTextProps> = ({
 
   return (
     <div ref={rootRef} className={`${ROOT_CLASS} ${className}`} style={rootStyle}>
-      <span className={`${TEXT_CLASS} ${TEXT_LAYER[layer]}`} aria-hidden={chars ? 'true' : undefined}>
+      <span
+        className={`${TEXT_CLASS} ${TEXT_LAYER[layer]}`}
+        aria-hidden={chars ? 'true' : undefined}
+      >
         {chars
           ? chars.map((char, i) => (
               <span
                 key={i}
-                ref={el => {
+                ref={(el) => {
                   charRefs.current[i] = el;
                 }}
                 className={CHAR_CLASS}

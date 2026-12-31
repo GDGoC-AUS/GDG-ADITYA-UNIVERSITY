@@ -267,8 +267,12 @@ const parseColor = (value: string | undefined, fallback: string): [number, numbe
   const source = typeof value === 'string' ? value.trim() : '';
   const match = /^#?([\da-f]{3}|[\da-f]{6})$/i.exec(source) || /^#?([\da-f]{6})$/i.exec(fallback);
   let hex = (match as RegExpExecArray)[1];
-  if (hex.length === 3) hex = hex.replace(/./g, char => char + char);
-  return [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255) as [number, number, number];
+  if (hex.length === 3) hex = hex.replace(/./g, (char) => char + char);
+  return [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255) as [
+    number,
+    number,
+    number
+  ];
 };
 
 export interface ShapeWavesProps {
@@ -536,7 +540,10 @@ export default function ShapeWaves({
 
     const measureSurface = (): [number, number] => {
       dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-      return [Math.max(1, Math.round(canvas.clientWidth * dpr)), Math.max(1, Math.round(canvas.clientHeight * dpr))];
+      return [
+        Math.max(1, Math.round(canvas.clientWidth * dpr)),
+        Math.max(1, Math.round(canvas.clientHeight * dpr))
+      ];
     };
 
     void (async () => {
@@ -550,7 +557,12 @@ export default function ShapeWaves({
         const outputFormat = (
           navigator as Navigator & { gpu: { getPreferredCanvasFormat(): string } }
         ).gpu.getPreferredCanvasFormat();
-        const output = surface(activeGpu, canvas, { dpr, size: initialSize, autoResize: false, format: outputFormat });
+        const output = surface(activeGpu, canvas, {
+          dpr,
+          size: initialSize,
+          autoResize: false,
+          format: outputFormat
+        });
 
         const params = uniforms(activeGpu, {
           resolution: [initialSize[0], initialSize[1], 1 / initialSize[0], 1 / initialSize[1]],
@@ -583,9 +595,18 @@ export default function ShapeWaves({
 
         const scene = effect(activeGpu, SCENE_SHADER, {
           label: 'shape-waves-scene',
-          set: { params, maskTexture: initialMaskTexture, maskSampler: linearSampler, charges: initialChargeBuffer }
+          set: {
+            params,
+            maskTexture: initialMaskTexture,
+            maskSampler: linearSampler,
+            charges: initialChargeBuffer
+          }
         });
-        const sceneTarget = target(activeGpu, { size: initialSize, format: 'rgba8unorm', label: 'shape-waves-scene' });
+        const sceneTarget = target(activeGpu, {
+          size: initialSize,
+          format: 'rgba8unorm',
+          label: 'shape-waves-scene'
+        });
         const glowSize = (size: readonly [number, number]): [number, number] => [
           Math.max(1, Math.ceil(size[0] / 2)),
           Math.max(1, Math.ceil(size[1] / 2))
@@ -613,7 +634,12 @@ export default function ShapeWaves({
         const compositeParams = uniforms(activeGpu, { strength: [2, 0, 0, 0] });
         const composite = effect(activeGpu, COMPOSITE_SHADER, {
           label: 'shape-waves-composite',
-          set: { composite: compositeParams, sceneTexture: sceneTarget, glowTexture: glowB, linearSampler }
+          set: {
+            composite: compositeParams,
+            sceneTexture: sceneTarget,
+            glowTexture: glowB,
+            linearSampler
+          }
         });
         await Promise.all([
           scene.compile({ colors: [outputFormat] }),
@@ -661,7 +687,12 @@ export default function ShapeWaves({
               const left = base + (col === 0 ? col : col - 1);
               const right = base + (col === lastCol ? col : col + 1);
               const height = heights[index];
-              const laplacian = heights[left] + heights[right] + heights[up + col] + heights[down + col] - 4 * height;
+              const laplacian =
+                heights[left] +
+                heights[right] +
+                heights[up + col] +
+                heights[down + col] -
+                4 * height;
               const velocity = (height - previousHeights[index]) * WAVE_FRICTION;
               const next = (height + velocity + WAVE_SPEED * laplacian) * WAVE_DECAY;
               previousHeights[index] = next;
@@ -696,7 +727,13 @@ export default function ShapeWaves({
 
         const isAnimating = () => {
           const settings = settingsRef.current;
-          return visible && !document.hidden && !settings.paused && settings.speed > 0 && !reduceMotion.matches;
+          return (
+            visible &&
+            !document.hidden &&
+            !settings.paused &&
+            settings.speed > 0 &&
+            !reduceMotion.matches
+          );
         };
 
         const render = (now: number) => {
@@ -720,7 +757,10 @@ export default function ShapeWaves({
           }
           const introPlaying = introProgress < INTRO_END;
           if (introPlaying) {
-            introProgress = Math.min(INTRO_END, ((now - introStart) / 1000 / settings.introDuration) * INTRO_END);
+            introProgress = Math.min(
+              INTRO_END,
+              ((now - introStart) / 1000 / settings.introDuration) * INTRO_END
+            );
           }
           params.set({ placement: [gridOrigin[0], gridOrigin[1], rows, introProgress] });
           params.set({
@@ -733,7 +773,7 @@ export default function ShapeWaves({
           });
           params.set({ motion: [drift[0], drift[1], settings.text.trim() ? 1 : 0, settings.fade] });
           try {
-            frame(activeGpu, currentFrame => {
+            frame(activeGpu, (currentFrame) => {
               if (!glowEnabled()) {
                 currentFrame.pass(output, scene);
                 return;
@@ -765,7 +805,9 @@ export default function ShapeWaves({
           const content = settings.text.trim();
           const [surfaceWidth, surfaceHeight] = output.size;
           const hasText = content.length > 0;
-          const maskScale = hasText ? Math.min(1, MAX_MASK_SIZE / Math.max(surfaceWidth, surfaceHeight)) : 0;
+          const maskScale = hasText
+            ? Math.min(1, MAX_MASK_SIZE / Math.max(surfaceWidth, surfaceHeight))
+            : 0;
           const maskWidth = hasText ? Math.max(1, Math.round(surfaceWidth * maskScale)) : 1;
           const maskHeight = hasText ? Math.max(1, Math.round(surfaceHeight * maskScale)) : 1;
 
@@ -786,17 +828,20 @@ export default function ShapeWaves({
             maskContext.textAlign = 'center';
             maskContext.textBaseline = 'alphabetic';
             const metrics = maskContext.measureText(content);
-            const x = (maskWidth + metrics.actualBoundingBoxLeft - metrics.actualBoundingBoxRight) / 2;
-            const y = (maskHeight + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+            const x =
+              (maskWidth + metrics.actualBoundingBoxLeft - metrics.actualBoundingBoxRight) / 2;
+            const y =
+              (maskHeight + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
             maskContext.fillStyle = '#fff';
             maskContext.fillText(content, x, y);
           }
 
           const nextTexture = createMaskTexture(maskWidth, maskHeight);
-          activeGpu.gpu.queue.copyExternalImageToTexture({ source: maskCanvas }, { texture: nextTexture.gpu }, [
-            maskWidth,
-            maskHeight
-          ]);
+          activeGpu.gpu.queue.copyExternalImageToTexture(
+            { source: maskCanvas },
+            { texture: nextTexture.gpu },
+            [maskWidth, maskHeight]
+          );
           scene.set({ maskTexture: nextTexture });
           maskTexture?.destroy();
           maskTexture = nextTexture;
@@ -808,7 +853,12 @@ export default function ShapeWaves({
           configureGrid();
           params.set({
             placement: [gridOrigin[0], gridOrigin[1], rows, introProgress],
-            grid: [cellPx, Math.min(1, Math.max(0.1, settings.dotSize)), SHAPE_MODES[settings.shapes] ?? 0, cols],
+            grid: [
+              cellPx,
+              Math.min(1, Math.max(0.1, settings.dotSize)),
+              SHAPE_MODES[settings.shapes] ?? 0,
+              cols
+            ],
             color: [...parseColor(settings.color, '#929292'), 1],
             hover: [...parseColor(settings.hoverColor, '#ffffff'), glowEnabled() ? 1 : 0],
             background: [...parseColor(settings.backgroundColor, '#000000'), 1]
@@ -848,7 +898,8 @@ export default function ShapeWaves({
           if (disposed || failed) return;
           invalidateBounds();
           const nextSize = measureSurface();
-          if (nextSize[0] !== output.size[0] || nextSize[1] !== output.size[1]) output.resize(nextSize);
+          if (nextSize[0] !== output.size[0] || nextSize[1] !== output.size[1])
+            output.resize(nextSize);
           const [width, height] = output.size;
           sceneTarget.resize([width, height]);
           const half = glowSize([width, height]);
@@ -872,8 +923,8 @@ export default function ShapeWaves({
         resizeObserver = new ResizeObserver(resize);
         resizeObserver.observe(root);
         visibilityObserver = new IntersectionObserver(
-          entries => {
-            visible = entries.some(entry => entry.isIntersecting);
+          (entries) => {
+            visible = entries.some((entry) => entry.isIntersecting);
             if (visible) wakeRenderer();
           },
           { threshold: 0 }
@@ -900,7 +951,9 @@ export default function ShapeWaves({
       document.removeEventListener('visibilitychange', handleWake);
       reduceMotion.removeEventListener('change', handleWake);
       window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('scroll', invalidateBounds, { capture: true } as EventListenerOptions);
+      window.removeEventListener('scroll', invalidateBounds, {
+        capture: true
+      } as EventListenerOptions);
       resizeObserver?.disconnect();
       visibilityObserver?.disconnect();
       unsubscribeGpuError?.();
