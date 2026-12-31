@@ -150,6 +150,22 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
+  EMAIL_WORKER_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  EMAIL_REMINDER_WINDOWS_HOURS?: string;
+
+  @IsNumber()
+  @IsOptional()
+  EMAIL_MAX_ATTEMPTS?: number = 5;
+
+  @IsNumber()
+  @IsOptional()
+  EMAIL_BATCH_SIZE?: number = 25;
+
+  @IsString()
+  @IsOptional()
   NEXT_PUBLIC_SITE_URL?: string;
 
   @IsString()

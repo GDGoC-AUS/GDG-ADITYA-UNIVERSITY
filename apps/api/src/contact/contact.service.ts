@@ -52,32 +52,73 @@ export class ContactService {
       throw new BadRequestException('Message cannot be empty');
     }
 
-    const [record] = await this.db.sql<
-      Array<{ id: string; name: string; email: string; subject: string; message: string }>
-    >`
-      INSERT INTO contact_messages (
-        id, name, email, subject, message, status, ip_address, created_at, updated_at
-      )
-      VALUES (
-        gen_random_uuid(),
-        ${dto.name.trim()},
-        ${dto.email.trim().toLowerCase()},
-        ${dto.subject.trim()},
-        ${dto.message.trim()},
-        ${ContactMessageStatus.NEW},
-        ${ipAddress ?? null},
-        NOW(),
-        NOW()
-      )
-      RETURNING id, name, email, subject, message
-    `;
+    const runPersist = async (sqlClient: typeof this.db.sql) => {
+      const [inserted] = await sqlClient<
+        Array<{ id: string; name: string; email: string; subject: string; message: string }>
+      >`
+        INSERT INTO contact_messages (
+          id, name, email, subject, message, status, ip_address, created_at, updated_at
+        )
+        VALUES (
+          gen_random_uuid(),
+          ${dto.name.trim()},
+          ${dto.email.trim().toLowerCase()},
+          ${dto.subject.trim()},
+          ${dto.message.trim()},
+          ${ContactMessageStatus.NEW},
+          ${ipAddress ?? null},
+          NOW(),
+          NOW()
+        )
+        RETURNING id, name, email, subject, message
+      `;
+      return inserted;
+    };
 
-    void this.emailService
-      .sendContactNotification(record.name, record.email, record.subject, record.message, record.id)
-      .catch(() => {});
-    void this.emailService
-      .sendContactAcknowledgement(record.email, record.name, record.subject, record.id)
-      .catch(() => {});
+    const record =
+      typeof this.db.withTransaction === 'function' &&
+      typeof this.emailService.enqueue === 'function'
+        ? await this.db.withTransaction(async (tx) => {
+            const inserted = await runPersist(tx as unknown as typeof this.db.sql);
+            await this.emailService.enqueue(
+              this.emailService.buildContactNotificationOptions({
+                name: inserted.name,
+                senderEmail: inserted.email,
+                subject: inserted.subject,
+                message: inserted.message,
+                contactId: inserted.id
+              }),
+              tx
+            );
+            await this.emailService.enqueue(
+              this.emailService.buildContactAcknowledgementOptions({
+                to: inserted.email,
+                name: inserted.name,
+                subject: inserted.subject,
+                contactId: inserted.id
+              }),
+              tx
+            );
+            return inserted;
+          })
+        : await runPersist(this.db.sql);
+
+    if (typeof this.emailService.triggerOutboxFlush === 'function') {
+      this.emailService.triggerOutboxFlush();
+    } else {
+      void this.emailService
+        .sendContactNotification(
+          record.name,
+          record.email,
+          record.subject,
+          record.message,
+          record.id
+        )
+        .catch(() => {});
+      void this.emailService
+        .sendContactAcknowledgement(record.email, record.name, record.subject, record.id)
+        .catch(() => {});
+    }
 
     return {
       success: true,

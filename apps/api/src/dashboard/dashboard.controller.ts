@@ -1,4 +1,4 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@gdg/types';
 import { AuthGuard } from '../auth/auth.guard';
@@ -26,8 +26,17 @@ export class DashboardController {
 
   @Get('email-logs')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ORGANIZER)
-  getEmailLogs() {
-    return this.service.getEmailLogs();
+  getEmailLogs(
+    @Query('status') status?: string,
+    @Query('template') template?: string,
+    @Query('limit') limit?: string
+  ) {
+    const parsedLimit = limit ? parseInt(limit, 10) : undefined;
+    return this.service.getEmailLogs({
+      status: status?.trim() || undefined,
+      template: template?.trim() || undefined,
+      limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined
+    });
   }
 
   @Post('email-logs/retry')

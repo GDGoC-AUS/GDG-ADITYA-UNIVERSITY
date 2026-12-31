@@ -48,8 +48,21 @@ export interface AppConfig {
   supportEmail: string | undefined;
   adminEmail: string | undefined;
   adminContactEmail: string | undefined;
+  emailWorkerSecret: string | undefined;
+  emailReminderWindowsHours: number[];
+  emailMaxAttempts: number;
+  emailBatchSize: number;
   siteUrl: string;
   enableSwagger: boolean;
+}
+
+function parseReminderWindows(raw: string | undefined): number[] {
+  const source = (raw || '24,2')
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((num) => Number.isFinite(num) && num > 0 && num <= 720);
+  const unique = Array.from(new Set(source));
+  return unique.length > 0 ? unique.sort((a, b) => b - a) : [24, 2];
 }
 
 export default (): AppConfig => {
@@ -118,6 +131,13 @@ export default (): AppConfig => {
     supportEmail: process.env.SUPPORT_EMAIL,
     adminEmail: process.env.ADMIN_EMAIL || process.env.ADMIN_CONTACT_EMAIL,
     adminContactEmail: process.env.ADMIN_CONTACT_EMAIL || process.env.ADMIN_EMAIL,
+    emailWorkerSecret: process.env.EMAIL_WORKER_SECRET,
+    emailReminderWindowsHours: parseReminderWindows(process.env.EMAIL_REMINDER_WINDOWS_HOURS),
+    emailMaxAttempts: Math.max(
+      1,
+      Math.min(parseInt(process.env.EMAIL_MAX_ATTEMPTS || '5', 10), 10)
+    ),
+    emailBatchSize: Math.max(1, Math.min(parseInt(process.env.EMAIL_BATCH_SIZE || '25', 10), 100)),
     siteUrl,
     enableSwagger:
       process.env.ENABLE_SWAGGER !== undefined

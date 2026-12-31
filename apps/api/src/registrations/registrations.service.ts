@@ -227,13 +227,30 @@ export class RegistrationsService {
           >`
             SELECT
               id, title, slug, event_type AS "eventType", mode, status,
+              start_date AS "startDate", venue_text AS "venueText",
               capacity, capacity_type AS "capacityType", max_team_size AS "maxTeamSize",
               registration_open_at AS "registrationOpenAt", registration_close_at AS "registrationCloseAt"
             FROM events
             WHERE id = ${dto.eventId}
             LIMIT 1
           `;
-          const event = eventRows[0];
+          const event = eventRows[0] as
+            | {
+                id: string;
+                title: string;
+                slug: string;
+                eventType: string;
+                mode: string;
+                status: string;
+                startDate?: Date | null;
+                venueText?: string | null;
+                capacity: number | null;
+                capacityType: string;
+                maxTeamSize: number | null;
+                registrationOpenAt: Date | null;
+                registrationCloseAt: Date | null;
+              }
+            | undefined;
           if (!event) throw new NotFoundException('Event not found');
 
           this.validateRegistrationOpen(event);
@@ -349,6 +366,41 @@ export class RegistrationsService {
             });
           }
 
+          if (typeof this.emailService.enqueue === 'function') {
+            const userRows = await tx<Array<{ email: string; name: string }>>`
+              SELECT email, name FROM users WHERE id = ${userId} LIMIT 1
+            `;
+            const user = userRows[0];
+            if (user?.email) {
+              await this.emailService.enqueue(
+                this.emailService.buildRegistrationEmailOptions({
+                  to: user.email,
+                  name: user.name || 'Attendee',
+                  eventTitle: event.title,
+                  registrationNumber,
+                  status: RegistrationStatus.CONFIRMED,
+                  eventDate: event.startDate,
+                  venue: event.venueText,
+                  eventMode: event.mode,
+                  eventSlug: event.slug,
+                  registrationId: String(created.id)
+                }),
+                tx
+              );
+              await this.emailService.enqueue(
+                this.emailService.buildAdminRegistrationOptions({
+                  eventTitle: event.title,
+                  attendeeName: user.name || 'Attendee',
+                  attendeeEmail: user.email,
+                  registrationNumber,
+                  status: RegistrationStatus.CONFIRMED,
+                  registrationId: String(created.id)
+                }),
+                tx
+              );
+            }
+          }
+
           return {
             ...created,
             event: {
@@ -360,7 +412,11 @@ export class RegistrationsService {
             },
             team: teamObj,
             answers: savedAnswers
-          } as unknown as { event: { title: string }; registrationNumber: string | null };
+          } as unknown as {
+            id?: string;
+            event: { title: string };
+            registrationNumber: string | null;
+          };
         });
         break;
       } catch (error) {
@@ -372,16 +428,20 @@ export class RegistrationsService {
     }
 
     if (registration) {
-      const userRows = await this.db.sql<Array<{ email: string; name: string }>>`
-        SELECT email, name FROM users WHERE id = ${userId} LIMIT 1
-      `;
-      if (userRows[0]) {
-        await this.emailService.sendRegistrationConfirmation(
-          userRows[0].email,
-          userRows[0].name,
-          registration.event.title,
-          registration.registrationNumber || ''
-        );
+      if (typeof this.emailService.triggerOutboxFlush === 'function') {
+        this.emailService.triggerOutboxFlush();
+      } else {
+        const userRows = await this.db.sql<Array<{ email: string; name: string }>>`
+          SELECT email, name FROM users WHERE id = ${userId} LIMIT 1
+        `;
+        if (userRows[0]) {
+          await this.emailService.sendRegistrationConfirmation(
+            userRows[0].email,
+            userRows[0].name,
+            registration.event.title,
+            registration.registrationNumber || ''
+          );
+        }
       }
       if (this.notificationsService) {
         try {
@@ -713,15 +773,37 @@ export class RegistrationsService {
         id: string;
         userId: string | null;
         status: string;
+        registrationNumber?: string | null;
+        attendeeName?: string | null;
+        attendeeEmail?: string | null;
         eventId: string;
+        eventTitle?: string | null;
+        eventSlug?: string | null;
+        eventMode?: string | null;
+        eventStartDate?: Date | null;
+        eventVenueText?: string | null;
         organizerId: string;
         eventStatus: string;
       }>
     >`
-      SELECT r.id, r.user_id AS "userId", r.status, r.event_id AS "eventId",
-             e.organizer_id AS "organizerId", e.status AS "eventStatus"
+      SELECT
+        r.id,
+        r.user_id AS "userId",
+        r.status,
+        r.registration_number AS "registrationNumber",
+        COALESCE(r.full_name, u.name, 'Attendee') AS "attendeeName",
+        COALESCE(r.email, u.email) AS "attendeeEmail",
+        r.event_id AS "eventId",
+        e.title AS "eventTitle",
+        e.slug AS "eventSlug",
+        e.mode AS "eventMode",
+        e.start_date AS "eventStartDate",
+        e.venue_text AS "eventVenueText",
+        e.organizer_id AS "organizerId",
+        e.status AS "eventStatus"
       FROM registrations r
       JOIN events e ON e.id = r.event_id
+      LEFT JOIN users u ON u.id = r.user_id
       WHERE r.id = ${id}
       LIMIT 1
     `;
@@ -747,7 +829,8 @@ export class RegistrationsService {
       );
     }
 
-    return this.db.withTransaction(async (tx) => {
+    const wasConfirmed = registration.status === RegistrationStatus.CONFIRMED;
+    const result = await this.db.withTransaction(async (tx) => {
       const [updated] = await tx`
         UPDATE registrations
         SET status = ${RegistrationStatus.CANCELLED}, cancelled_at = NOW(), updated_at = NOW()
@@ -760,8 +843,104 @@ export class RegistrationsService {
         WHERE registration_id = ${id}
           AND status::text = ANY(${[TicketStatus.ACTIVE, TicketStatus.EXPIRED]})
       `;
+
+      let promoted: {
+        id: string;
+        registrationNumber: string | null;
+        name: string;
+        email: string | null;
+      } | null = null;
+      if (wasConfirmed && typeof this.emailService.enqueue === 'function') {
+        const nextWaitlisted = await tx<
+          Array<{
+            id: string;
+            registrationNumber: string | null;
+            name: string | null;
+            email: string | null;
+          }>
+        >`
+          SELECT
+            r.id,
+            r.registration_number AS "registrationNumber",
+            COALESCE(r.full_name, u.name, 'Attendee') AS name,
+            COALESCE(r.email, u.email) AS email
+          FROM registrations r
+          LEFT JOIN users u ON u.id = r.user_id
+          WHERE r.event_id = ${registration.eventId}
+            AND r.status::text = ${RegistrationStatus.WAITLISTED}
+          ORDER BY r.created_at ASC
+          LIMIT 1
+          FOR UPDATE OF r
+        `;
+        if (nextWaitlisted[0]) {
+          await tx`
+            UPDATE registrations
+            SET status = ${RegistrationStatus.CONFIRMED}, confirmed_at = NOW(), updated_at = NOW()
+            WHERE id = ${nextWaitlisted[0].id}
+          `;
+          promoted = {
+            id: nextWaitlisted[0].id,
+            registrationNumber: nextWaitlisted[0].registrationNumber,
+            name: nextWaitlisted[0].name || 'Attendee',
+            email: nextWaitlisted[0].email
+          };
+        }
+      }
+
+      if (typeof this.emailService.enqueue === 'function') {
+        const cancelledBy =
+          registration.userId === userId ? 'Attendee' : `Organizer/Admin (${userRole})`;
+        if (registration.attendeeEmail && registration.eventTitle) {
+          await this.emailService.enqueue(
+            this.emailService.buildCancellationConfirmationOptions({
+              to: registration.attendeeEmail,
+              name: registration.attendeeName || 'Attendee',
+              eventTitle: registration.eventTitle,
+              registrationNumber: registration.registrationNumber || id,
+              eventSlug: registration.eventSlug,
+              registrationId: id
+            }),
+            tx
+          );
+          await this.emailService.enqueue(
+            this.emailService.buildAdminCancellationOptions({
+              eventTitle: registration.eventTitle,
+              attendeeName: registration.attendeeName || 'Attendee',
+              attendeeEmail: registration.attendeeEmail,
+              registrationNumber: registration.registrationNumber || id,
+              promotedWaitlisted: Boolean(promoted),
+              cancelledBy,
+              registrationId: id
+            }),
+            tx
+          );
+        }
+
+        if (promoted?.email && registration.eventTitle) {
+          await this.emailService.enqueue(
+            this.emailService.buildWaitlistPromotionOptions({
+              to: promoted.email,
+              name: promoted.name,
+              eventTitle: registration.eventTitle,
+              registrationNumber: promoted.registrationNumber || '',
+              eventDate: registration.eventStartDate,
+              venue: registration.eventVenueText,
+              eventMode: registration.eventMode,
+              eventSlug: registration.eventSlug,
+              registrationId: promoted.id
+            }),
+            tx
+          );
+        }
+      }
+
       return updated;
     });
+
+    if (typeof this.emailService.triggerOutboxFlush === 'function') {
+      this.emailService.triggerOutboxFlush();
+    }
+    return result;
   }
 
   async exportRegistrations(eventId: string, userId: string, userRole: UserRole): Promise<string> {

@@ -135,9 +135,29 @@ export enum ContactMessageStatus {
 
 export enum EmailStatus {
   PENDING = 'PENDING',
+  QUEUED = 'QUEUED',
+  PROCESSING = 'PROCESSING',
   SENT = 'SENT',
-  FAILED = 'FAILED'
+  DELIVERED = 'DELIVERED',
+  DELAYED = 'DELAYED',
+  FAILED = 'FAILED',
+  BOUNCED = 'BOUNCED',
+  COMPLAINED = 'COMPLAINED',
+  DEAD_LETTER = 'DEAD_LETTER'
 }
+
+export type EmailDeliveryStatus =
+  | 'queued'
+  | 'pending'
+  | 'accepted'
+  | 'sent'
+  | 'delivered'
+  | 'delayed'
+  | 'bounced'
+  | 'complained'
+  | 'failed';
+
+export type EmailErrorKind = 'TRANSIENT' | 'PERMANENT';
 
 export interface IAuthUser {
   id: string;
