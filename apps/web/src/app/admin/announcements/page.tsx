@@ -32,6 +32,8 @@ export default function AdminAnnouncementsPage() {
   const confirmDelete = useMemo(() => createConfirm(), []);
   const [target, setTarget] = useState<AnnouncementItem | null>(null);
   const [items, setItems] = useState<AnnouncementItem[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [status, setStatus] = useState('PUBLISHED');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [isPinned, setIsPinned] = useState(false);
@@ -50,16 +52,20 @@ export default function AdminAnnouncementsPage() {
     if (!title.trim() || !content.trim()) {
       throw new Error('Headline and announcement details are required.');
     }
-    await apiRequest('/announcements', {
-      method: 'POST',
+    await apiRequest(editingId ? `/announcements/${editingId}` : '/announcements', {
+      method: editingId ? 'PATCH' : 'POST',
       body: JSON.stringify({
         title: title.trim(),
         content: content.trim(),
         isPinned,
-        status: 'PUBLISHED'
+        status
       })
     });
-    toast.success('Announcement published', { description: title.trim() });
+    toast.success(editingId ? 'Announcement updated' : 'Announcement saved', {
+      description: title.trim()
+    });
+    setEditingId(null);
+    setStatus('PUBLISHED');
     setTitle('');
     setContent('');
     setIsPinned(false);
@@ -90,7 +96,22 @@ export default function AdminAnnouncementsPage() {
           }}
           className="lg:col-span-5 rounded-2xl bg-surface border border-line p-6 space-y-4"
         >
-          <h2 className="font-bold text-ink">Post Announcement</h2>
+          <h2 className="font-bold text-ink">
+            {editingId ? 'Edit Announcement' : 'Post Announcement'}
+          </h2>
+          {editingId && (
+            <GlassButton
+              onClick={() => {
+                setEditingId(null);
+                setTitle('');
+                setContent('');
+                setIsPinned(false);
+                setStatus('PUBLISHED');
+              }}
+            >
+              Cancel editing
+            </GlassButton>
+          )}
           {error && (
             <p role="alert" className="text-xs text-[#c5221f] dark:text-[#F28B82]">
               {error}
@@ -120,6 +141,18 @@ export default function AdminAnnouncementsPage() {
               className="w-full rounded-2xl border border-line bg-surface-muted/80 dark:bg-[#1a1f2c] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-[#4285F4]/40"
             />
           </Field>
+          <label className="block text-sm">
+            Status
+            <select
+              className="ml-3 border p-2"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="DRAFT">Draft</option>
+              <option value="PUBLISHED">Published</option>
+              <option value="ARCHIVED">Archived</option>
+            </select>
+          </label>
           <Switch
             size="sm"
             label="Pin to top of Announcements page"
@@ -144,7 +177,7 @@ export default function AdminAnnouncementsPage() {
                 toast.error('Publish failed', { description: msg });
               }}
             >
-              Publish
+              {editingId ? 'Save Changes' : 'Save Announcement'}
             </GlassActionButton>
           </div>
         </form>
@@ -166,6 +199,18 @@ export default function AdminAnnouncementsPage() {
                   </div>
                   <p className="text-xs text-muted line-clamp-2">{a.content}</p>
                 </div>
+                <GlassButton
+                  onClick={() => {
+                    setEditingId(a.id);
+                    setTitle(a.title);
+                    setContent(a.content);
+                    setIsPinned(a.isPinned);
+                    setStatus(a.status);
+                    setError(null);
+                  }}
+                >
+                  Edit
+                </GlassButton>
                 <GlassButton
                   size="sm"
                   material="tinted"

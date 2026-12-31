@@ -37,6 +37,7 @@ export default function AdminUsersPage() {
   const confirmDeactivate = useMemo(() => createConfirm(), []);
   const [targetUser, setTargetUser] = useState<AdminUserRow | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -53,14 +54,23 @@ export default function AdminUsersPage() {
 
   const createAccount = async () => {
     setError(null);
-    if (!name.trim() || !email.trim() || password.length < 8) {
+    if (
+      name.trim().length < 2 ||
+      !email.trim() ||
+      ((!editingId || password) && password.length < 8)
+    ) {
       throw new Error('Provide name, email, and a password of at least 8 characters.');
     }
-    await apiRequest('/admin-users', {
-      method: 'POST',
-      body: JSON.stringify({ name: name.trim(), email: email.trim(), password, role })
+    await apiRequest(editingId ? `/admin-users/${editingId}` : '/admin-users', {
+      method: editingId ? 'PATCH' : 'POST',
+      body: JSON.stringify(
+        editingId
+          ? { name: name.trim(), role, ...(password ? { password } : {}) }
+          : { name: name.trim(), email: email.trim(), password, role }
+      )
     });
-    toast.success('Account created', { description: email.trim() });
+    toast.success(editingId ? 'Account updated' : 'Account created', { description: email.trim() });
+    setEditingId(null);
     setName('');
     setEmail('');
     setPassword('');
@@ -91,7 +101,22 @@ export default function AdminUsersPage() {
           }}
           className="lg:col-span-5 rounded-2xl bg-surface border border-line p-6 space-y-4"
         >
-          <h2 className="font-bold text-ink">Invite Administrator / Editor</h2>
+          <h2 className="font-bold text-ink">
+            {editingId ? 'Edit Administrator / Editor' : 'Invite Administrator / Editor'}
+          </h2>
+          {editingId && (
+            <GlassButton
+              onClick={() => {
+                setEditingId(null);
+                setName('');
+                setEmail('');
+                setPassword('');
+                setRole('ORGANIZER');
+              }}
+            >
+              Cancel editing
+            </GlassButton>
+          )}
           {error && (
             <p role="alert" className="text-xs text-[#c5221f] dark:text-[#F28B82]">
               {error}
@@ -115,6 +140,7 @@ export default function AdminUsersPage() {
             <GlassInput
               required
               type="email"
+              disabled={!!editingId}
               size="md"
               clearable={false}
               material="tinted"
@@ -127,7 +153,7 @@ export default function AdminUsersPage() {
           <Field name="adminPass" className="flex flex-col gap-1.5">
             <FieldLabel className="text-xs font-semibold text-ink">Password</FieldLabel>
             <GlassInput
-              required
+              required={!editingId}
               type="password"
               minLength={8}
               size="md"
@@ -154,8 +180,8 @@ export default function AdminUsersPage() {
               size="lg"
               material="tinted"
               className="bg-[#1a73e8] text-white"
-              pendingLabel="Creating"
-              successLabel="Created"
+              pendingLabel="Saving"
+              successLabel="Saved"
               errorLabel="Try Again"
               resetAfter={1800}
               onAction={createAccount}
@@ -165,7 +191,7 @@ export default function AdminUsersPage() {
                 toast.error('Create failed', { description: msg });
               }}
             >
-              Create Account
+              {editingId ? 'Save Changes' : 'Create Account'}
             </GlassActionButton>
           </div>
         </form>
@@ -185,6 +211,18 @@ export default function AdminUsersPage() {
                     </span>
                   </p>
                 </div>
+                <GlassButton
+                  onClick={() => {
+                    setEditingId(u.id);
+                    setName(u.name);
+                    setEmail(u.email);
+                    setRole(u.role);
+                    setPassword('');
+                    setError(null);
+                  }}
+                >
+                  Edit
+                </GlassButton>
                 <GlassButton
                   size="sm"
                   material="tinted"

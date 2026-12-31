@@ -1,69 +1,59 @@
-import React from 'react';
-import { Mail, MapPin } from 'lucide-react';
-import { SiteHeader } from '@/components/public/SiteHeader';
-import { SiteFooter } from '@/components/public/SiteFooter';
-import { ContactForm } from '@/components/public/ContactForm';
-import { getPublicSettings } from '@/lib/public-api';
+import Link from 'next/link';
+import { ContactWaveBg } from '@/components/editorial/PageAmbientBackgrounds';
+import { EyebrowShiny, GdgGradientWord, HeroBlurText } from '@/components/editorial/PageTypography';
+import StatusMark from '@/components/react-bits/StatusMark';
 
-export const dynamic = 'force-dynamic';
+export const metadata = {
+  title: 'Contact — GDG on Campus Aditya University',
+  description: 'Get in touch with Google Developer Groups on Campus at Aditya University.'
+};
 
-export default async function ContactPage() {
-  const { siteProfile } = await getPublicSettings();
-
+export default function ContactPage() {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <SiteHeader />
+    <div className="contact-page relative overflow-hidden">
+      <ContactWaveBg />
 
-      <main className="max-w-[1060px] mx-auto px-6 sm:px-8 py-14 lg:py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-          <div className="lg:col-span-5 space-y-6">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#4285F4] dark:text-[#8AB4F8] mb-2">
-                Get In Touch
-              </p>
-              <h1 className="text-4xl font-bold tracking-tight text-ink">Contact us</h1>
-              <p className="mt-3 text-muted leading-relaxed">
-                Have a question about upcoming events, want to propose a talk, sponsor a workshop,
-                or share a student project? Send us a message.
-              </p>
-            </div>
-
-            <div className="space-y-4 pt-2">
-              <div className="flex items-start gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-[#E8F0FE] text-[#1967d2] dark:bg-[#1a2944] dark:text-[#8AB4F8] flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
-                </span>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted">Email</p>
-                  <a
-                    href={`mailto:${siteProfile.email}`}
-                    className="text-sm font-medium text-[#1967d2] dark:text-[#8AB4F8] hover:underline"
-                  >
-                    {siteProfile.email}
-                  </a>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-[#E6F4EA] text-[#137333] dark:bg-[#142d1f] dark:text-[#81C995] flex items-center justify-center shrink-0">
-                  <MapPin className="w-4 h-4" />
-                </span>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Campus
-                  </p>
-                  <p className="text-sm font-medium text-ink">{siteProfile.location}</p>
-                </div>
-              </div>
-            </div>
+      <section className="intro-light-band relative z-10 bg-transparent border-b border-[rgba(27,28,30,0.08)]">
+        <div className="intro-light-band__inner">
+          <div>
+            <p className="eyebrow">
+              <span className="signal-dot" /> <EyebrowShiny text="Get in touch" />
+            </p>
+            <h1>
+              <HeroBlurText text="Start a" className="inline-flex" />
+              <br />
+              <em>
+                <GdgGradientWord>conversation.</GdgGradientWord>
+              </em>
+            </h1>
           </div>
-
-          <div className="lg:col-span-7 rounded-3xl bg-surface border border-line p-6 sm:p-8 shadow-[0_8px_30px_rgba(15,23,42,0.04)] dark:shadow-none">
-            <ContactForm />
-          </div>
+          <p className="intro-light-band__lede">
+            <HeroBlurText
+              text="Reach out about speaking at a workshop, collaborating on a build sprint, or joining the chapter."
+              delay={35}
+            />
+          </p>
         </div>
-      </main>
+      </section>
 
-      <SiteFooter />
+      <main className="deferred-page relative z-10" style={{ paddingTop: 56 }}>
+        <div className="deferred-page__notice" role="status">
+          <StatusMark
+            status="pending"
+            color="#4285f4"
+            size={18}
+            label="Waiting for public contact submission endpoint"
+          />
+          <span>
+            Requires <code>POST /api/contact</code> with validation and rate limiting (documented in{' '}
+            <code>docs/public-content-api-requirements.md</code>). No nonfunctional submission form
+            is rendered.
+          </span>
+        </div>
+        <Link className="button button--ink" href="/events">
+          Explore live events <span aria-hidden="true">↗</span>
+        </Link>
+      </main>
     </div>
   );
 }

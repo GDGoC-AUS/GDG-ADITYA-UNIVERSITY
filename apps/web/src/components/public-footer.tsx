@@ -1,100 +1,126 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { AuroraTextEffect } from '@/components/lightswind/aurora-text-effect';
 
-const footerGroups = [
+const groups = [
   {
     title: 'Explore',
     links: [
       ['Home', '/'],
-      ['Events', '/events']
+      ['Events', '/events'],
+      ['Team', '/team'],
+      ['Projects', '/projects'],
+      ['Updates', '/announcements']
     ]
   },
   {
-    title: 'Account',
+    title: 'Chapter',
     links: [
-      ['Sign In', '/login'],
+      ['About', '/about'],
+      ['Contact', '/contact'],
+      ['Member sign in', '/login'],
       ['Dashboard', '/dashboard'],
-      ['My Registrations', '/dashboard/registrations'],
-      ['Admin Portal', '/admin/login']
+      ['Admin portal', '/admin/login']
     ]
   }
 ] as const;
 
-function shouldRenderPublicFooter(pathname: string | null): boolean {
-  if (!pathname) return false;
-  return pathname === '/' || pathname === '/login' || pathname.startsWith('/events');
-}
-
 export function PublicFooter() {
   const pathname = usePathname();
-  if (!shouldRenderPublicFooter(pathname)) return null;
+  if (!pathname || pathname.startsWith('/admin')) return null;
 
   return (
-    <>
-      <footer className="mx-auto mt-10 max-w-6xl px-4 pb-6 sm:px-6">
-        <div className="rounded-[32px] border border-white/[0.07] bg-[#090d16] p-6 shadow-2xl shadow-black/20 sm:p-8 lg:p-10">
-          <div className="grid gap-10 lg:grid-cols-[1.7fr_1fr_1fr]">
-            <div className="max-w-sm">
-              <div className="flex items-center gap-3">
-                <div className="flex gap-1" aria-hidden="true">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#4285F4]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#EA4335]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#FBBC04]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#34A853]" />
-                </div>
-                <span className="font-semibold text-white">GDG on Campus</span>
-              </div>
-              <p className="mt-4 text-sm leading-6 text-gray-500">
-                A developer community at Aditya University for learning, building, shipping and
-                connecting through technology.
-              </p>
-            </div>
+    <footer className="public-footer-dark dark bg-black">
+      <div className="footer-gdg-ribbon" aria-hidden="true">
+        <span style={{ background: '#4285f4' }} />
+        <span style={{ background: '#ea4335' }} />
+        <span style={{ background: '#fbbc04' }} />
+        <span style={{ background: '#34a853' }} />
+      </div>
 
-            {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className="text-sm font-semibold text-white">{group.title}</h2>
-                <ul className="mt-4 space-y-3">
-                  {group.links.map(([label, href]) => (
-                    <li key={href}>
-                      <Link
-                        href={href}
-                        className="text-sm text-gray-500 transition hover:text-white"
-                      >
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+      <div className="public-footer-dark__inner pb-0">
+        {/* Info section above the giant Aurora GDGoC AUS display */}
+        <div className="public-footer-dark__brand-mark flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <Image
+              src="/gdg-aditya-logo.svg"
+              alt="GDG on Campus logo"
+              width={48}
+              height={28}
+              className="shrink-0"
+            />
+            <span className="text-sm sm:text-base font-medium text-[#e5e7eb]">
+              Google Developer Groups on Campus &bull; Aditya University
+            </span>
           </div>
-
-          <div className="my-8 h-px bg-white/[0.07]" />
-
-          <div className="flex flex-col gap-4 text-xs text-gray-600 sm:flex-row sm:items-center sm:justify-between">
-            <p>© {new Date().getFullYear()} GDG on Campus Aditya University.</p>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              <Link href="/events" className="transition hover:text-gray-300">
-                Events
-              </Link>
-              <Link href="/login" className="transition hover:text-gray-300">
-                Sign In
-              </Link>
-              <Link href="/admin/login" className="transition hover:text-gray-300">
-                Admin Portal
-              </Link>
-            </div>
-          </div>
+          <p className="text-sm font-semibold text-[#9ec5fe]">Build. Learn. Ship together.</p>
         </div>
-      </footer>
 
-      <div aria-hidden="true" className="pointer-events-none -mt-2 overflow-hidden select-none">
-        <div className="mx-auto max-w-[1500px] whitespace-nowrap text-center text-[clamp(7rem,22vw,20rem)] font-semibold leading-[0.72] tracking-[-0.08em] text-white/[0.075]">
-          Codeblooded
+        <div className="public-footer-dark__grid">
+          <div className="max-w-sm">
+            <p className="text-sm leading-6 text-[#d1d5db]">
+              A student-led developer community at Aditya University for learning, building,
+              shipping, and connecting through technology.
+            </p>
+          </div>
+
+          {groups.map((group) => (
+            <div key={group.title}>
+              <h2 className="text-sm font-semibold text-white tracking-normal leading-normal">
+                {group.title}
+              </h2>
+              <ul className="mt-4 space-y-2.5">
+                {group.links.map(([label, href]) => (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      className="text-sm text-[#d1d5db] transition-colors duration-300 hover:text-white"
+                    >
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="public-footer-dark__bar">
+          <p>© {new Date().getFullYear()} Google Developer Groups on Campus — Aditya University.</p>
+          <div className="flex flex-wrap gap-5">
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/contact">Contact</Link>
+          </div>
         </div>
       </div>
-    </>
+
+      {/* Prominent AuroraTextEffect brand mark at the bottom of the footer */}
+      <div className="w-full overflow-hidden bg-black px-3 pt-4 pb-6">
+        <AuroraTextEffect
+          text="GDGoC AUS"
+          className="bg-black w-full"
+          textClassName="text-white leading-[0.95] whitespace-nowrap"
+          fontSize="clamp(2.8rem, 15.5vw, 13.5rem)"
+          blurAmount="blur-none"
+          colors={{
+            first: 'bg-[#4285F4]',
+            second: 'bg-[#EA4335]',
+            third: 'bg-[#FBBC04]',
+            fourth: 'bg-[#34A853]'
+          }}
+          animationSpeed={{
+            border: 6,
+            first: 5,
+            second: 6,
+            third: 4,
+            fourth: 8
+          }}
+        />
+      </div>
+    </footer>
   );
 }

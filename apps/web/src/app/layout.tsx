@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { Analytics } from '@vercel/analytics/next';
-import { GlassAppProvider } from '@/components/providers/GlassAppProvider';
 import './globals.css';
+import { PublicFooter } from '@/components/public-footer';
+import { SiteHeader } from '@/components/site-header';
+import { GdgLoader } from '@/components/gdg-loader';
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
 
@@ -21,6 +23,7 @@ export const metadata: Metadata = {
     'Hackathons',
     'Developer Community'
   ],
+  authors: [{ name: 'GDG Aditya University Core Team' }],
   alternates: {
     canonical: '/'
   },
@@ -43,13 +46,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f8f9fb' },
-    { media: '(prefers-color-scheme: dark)', color: '#0b0d12' }
-  ]
+  themeColor: '#f7f7f2'
 };
-
-const THEME_INIT_SCRIPT = `(function(){try{var k='gdg-theme';var s=localStorage.getItem(k);var d=s==='dark'||(s!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');r.style.colorScheme='dark';r.dataset.theme='dark';}else{r.classList.remove('dark');r.style.colorScheme='light';r.dataset.theme='light';}}catch(e){}})();`;
 
 export default function RootLayout({
   children
@@ -57,12 +55,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
-      <body className="min-h-screen bg-canvas text-ink antialiased selection:bg-[#4285F4]/25 selection:text-[#174ea6] dark:selection:text-[#8AB4F8]">
-        <GlassAppProvider>{children}</GlassAppProvider>
+    <html lang="en">
+      <body>
+        <GdgLoader />
+        <SiteHeader />
+
+        <main>{children}</main>
+
+        <PublicFooter />
         <Analytics />
       </body>
     </html>

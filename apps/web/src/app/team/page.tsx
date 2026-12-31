@@ -1,36 +1,70 @@
-import React from 'react';
-import { SiteHeader } from '@/components/public/SiteHeader';
-import { SiteFooter } from '@/components/public/SiteFooter';
-import { TeamDirectory } from '@/components/public/TeamDirectory';
-import { getPublicTeamMembers } from '@/lib/public-api';
+import Link from 'next/link';
+import { API_URL } from '@/lib/api';
+import { TeamMagnetLinesBand } from '@/components/editorial/TeamMagnetLinesBand';
+import { EyebrowShiny, GdgGradientWord, HeroBlurText } from '@/components/editorial/PageTypography';
+import { TeamGroupShowcase, type PublicTeamMember } from '@/components/editorial/TeamGroupShowcase';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = {
+  title: 'Team — GDG on Campus Aditya University',
+  description:
+    'Meet the students and organizers of Google Developer Groups on Campus at Aditya University.'
+};
+
+async function fetchPublicTeam(): Promise<PublicTeamMember[]> {
+  try {
+    const res = await fetch(`${API_URL}/api/v1/team-members`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function TeamPage() {
-  const members = await getPublicTeamMembers();
+  const members = await fetchPublicTeam();
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <SiteHeader />
+    <div className="team-page relative overflow-hidden">
+      <TeamMagnetLinesBand />
 
-      <main className="max-w-[1160px] mx-auto px-6 sm:px-8 py-14 lg:py-20 space-y-12">
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#4285F4] dark:text-[#8AB4F8] mb-2">
-            Our People
-          </p>
-          <h1 className="text-4xl font-bold tracking-tight text-ink">
-            Meet the GDG on Campus Team
-          </h1>
-          <p className="mt-3 text-muted">
-            The students and faculty coordinator organizing workshops, talks, and developer
-            community initiatives at Aditya University.
+      <section className="intro-light-band relative z-10 bg-transparent border-b border-[rgba(27,28,30,0.08)]">
+        <div className="intro-light-band__inner">
+          <div>
+            <p className="eyebrow">
+              <span className="signal-dot" /> <EyebrowShiny text="People & chapter groups" />
+            </p>
+            <h1>
+              <HeroBlurText text="The students" className="inline-flex" />
+              <br />
+              <em>
+                <GdgGradientWord>behind the room.</GdgGradientWord>
+              </em>
+            </h1>
+          </div>
+          <p className="intro-light-band__lede">
+            <HeroBlurText
+              text="Organizers, designers, engineers, and community builders across Aditya University."
+              delay={35}
+            />
           </p>
         </div>
+      </section>
 
-        <TeamDirectory members={members} />
+      <main className="deferred-page relative z-10" style={{ paddingTop: 56 }}>
+        <TeamGroupShowcase members={members} />
+
+        <div className="mt-10 flex flex-wrap gap-3">
+          <Link className="button button--ink" href="/events">
+            Explore live events <span aria-hidden="true">↗</span>
+          </Link>
+          <Link className="button button--outline" href="/about">
+            About the chapter
+          </Link>
+        </div>
       </main>
-
-      <SiteFooter />
     </div>
   );
 }

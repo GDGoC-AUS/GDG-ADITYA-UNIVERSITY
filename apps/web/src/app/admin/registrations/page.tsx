@@ -19,7 +19,7 @@ interface RegItem {
   status: string;
   checkedInAt: string | null;
   createdAt: string;
-  event: { id: string; title: string };
+  event: { id: string; title: string } | null;
 }
 
 const STATUS_OPTIONS = [
@@ -31,22 +31,27 @@ const STATUS_OPTIONS = [
 
 export default function AdminRegistrationsPage() {
   const [items, setItems] = useState<RegItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = async (q = search, s = status) => {
+  const load = async (q = search, s = status, requestedPage = page) => {
     setLoading(true);
     setError(null);
     try {
-      const sp = new URLSearchParams();
+      const sp = new URLSearchParams({ page: String(requestedPage) });
       if (q.trim()) sp.set('search', q.trim());
       if (s && s !== 'ALL') sp.set('status', s);
-      const data = await apiRequest<{ items: RegItem[] }>(
-        `/registrations/admin${sp.toString() ? `?${sp.toString()}` : ''}`
-      );
+      const data = await apiRequest<{
+        items: RegItem[];
+        pagination: { page: number; pages: number };
+      }>(`/registrations/admin${sp.toString() ? `?${sp.toString()}` : ''}`);
       setItems(data.items || []);
+      setPage(data.pagination.page);
+      setPages(data.pagination.pages);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load registrations');
     } finally {
@@ -95,7 +100,7 @@ export default function AdminRegistrationsPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void load(search, status);
+          void load(search, status, 1);
         }}
         className="flex flex-col md:flex-row md:items-end gap-3 mb-5"
       >
@@ -124,7 +129,7 @@ export default function AdminRegistrationsPage() {
           onValueChange={(next) => {
             const val = next || 'ALL';
             setStatus(val);
-            void load(search, val);
+            void load(search, val, 1);
           }}
           className="w-full md:w-52 [&_label]:text-xs [&_label]:font-semibold [&_label]:text-ink"
         />
@@ -178,7 +183,7 @@ export default function AdminRegistrationsPage() {
                       <p className="font-medium text-ink">{r.fullName}</p>
                       <p className="text-xs text-muted">{r.email}</p>
                     </td>
-                    <td className="px-4 py-3 text-ink/90">{r.event.title}</td>
+                    <td className="px-4 py-3 text-ink/90">{r.event?.title || '—'}</td>
                     <td className="px-4 py-3 text-xs text-muted">
                       {[r.department, r.academicYear].filter(Boolean).join(' · ') || '—'}
                     </td>
@@ -218,6 +223,23 @@ export default function AdminRegistrationsPage() {
           </table>
         </div>
       </div>
+      <nav aria-label="Registration pages" className="mt-4 flex items-center gap-4">
+        <GlassButton
+          disabled={loading || page <= 1}
+          onClick={() => void load(search, status, page - 1)}
+        >
+          Previous
+        </GlassButton>
+        <span>
+          Page {page} of {pages}
+        </span>
+        <GlassButton
+          disabled={loading || page >= pages}
+          onClick={() => void load(search, status, page + 1)}
+        >
+          Next
+        </GlassButton>
+      </nav>
     </AdminShell>
   );
 }

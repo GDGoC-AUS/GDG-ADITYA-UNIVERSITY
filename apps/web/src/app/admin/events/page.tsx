@@ -1,259 +1,142 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass';
-import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-  createConfirm
-} from '@/components/liquid-glass/glass-dialog';
-import {
-  GlassDropdownMenu,
-  GlassDropdownMenuContent,
-  GlassDropdownMenuItem,
-  GlassDropdownMenuSeparator,
-  GlassDropdownMenuTrigger
-} from '@/components/liquid-glass/glass-dropdown-menu';
-import { toast } from '@/components/liquid-glass/glass-toast';
-import { AdminShell } from '@/components/admin/AdminShell';
-import { apiRequest } from '@/lib/admin-api';
+import { lifecycleActions, registrationTransition } from '@/lib/event-status';
 
-interface ManagedEvent {
-  id: string;
-  title: string;
-  slug: string;
-  eventType: string;
-  mode: string;
-  status: string;
-  capacity: number | null;
-  startDate: string | null;
-  _count?: { registrations: number };
-}
+import { useEffect, useState } from 'react';
+import {
+  archiveEvent,
+  fetchManagementEvents,
+  getSessionToken,
+  updateEventStatus,
+  ApiEvent
+} from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { CountUpStat, HeroBlurText } from '@/components/editorial/PageTypography';
 
 export default function AdminEventsPage() {
   const router = useRouter();
-  const confirmArchive = useMemo(() => createConfirm(), []);
-  const [targetEvent, setTargetEvent] = useState<ManagedEvent | null>(null);
-  const [events, setEvents] = useState<ManagedEvent[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [events, setEvents] = useState<ApiEvent[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [message, setMessage] = useState('');
 
-  const load = async () => {
-    setLoading(true);
+  async function load() {
+    setState('loading');
     try {
-      const list = await apiRequest<ManagedEvent[]>('/events/management');
-      setEvents(list);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load events');
-    } finally {
-      setLoading(false);
+      setEvents(await fetchManagementEvents(getSessionToken()));
+      setState('ready');
+    } catch {
+      setState('error');
     }
-  };
-
+  }
   useEffect(() => {
     void load();
   }, []);
 
-  const changeStatus = async (id: string, status: string) => {
-    setError(null);
+  async function changeStatus(event: ApiEvent, status: string) {
+    if (
+      registrationTransition(event.status) !== status &&
+      !lifecycleActions(event.status).some((action) => action.status === status)
+    )
+      return;
+    if (!window.confirm(`Change “${event.title}” to ${status.replaceAll('_', ' ')}?`)) return;
     try {
-      await apiRequest(`/events/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status })
-      });
-      toast.success('Event status updated', { description: status.replace(/_/g, ' ') });
+      await updateEventStatus(event.id, status, getSessionToken());
       await load();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Status update failed';
-      setError(msg);
-      toast.error('Update failed', { description: msg });
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to update event.');
     }
-  };
+  }
 
-  const archive = async (ev: ManagedEvent) => {
-    setTargetEvent(ev);
-    const agreed = await confirmArchive();
-    if (!agreed) return;
+  async function archive(id: string) {
+    if (!window.confirm('Archive this event?')) return;
     try {
-      await apiRequest(`/events/${ev.id}`, { method: 'DELETE' });
-      toast.info('Event archived', { description: ev.title });
+      await archiveEvent(id, getSessionToken());
       await load();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Archive failed';
-      setError(msg);
-      toast.error('Archive failed', { description: msg });
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to archive event.');
     }
-  };
+  }
 
+  if (state === 'loading') return <main className="p-8">Loading events…</main>;
+  if (state === 'error')
+    return (
+      <main className="p-8">
+        <p>Unable to load events.</p>
+        <button onClick={() => void load()}>Retry</button>
+      </main>
+    );
   return (
-    <AdminShell
-      title="Events"
-      subtitle="Create, publish, cancel, and archive chapter events"
-      actions={
-        <GlassButton
-          asChild
-          size="md"
-          material="tinted"
-          icon={<Plus />}
-          iconPosition="start"
-          className="bg-[#1a73e8] text-white"
-        >
-          <Link href="/admin/events/new">Create Event</Link>
-        </GlassButton>
-      }
-    >
-      {error && (
-        <div
-          role="alert"
-          className="mb-4 rounded-xl bg-[#FCE8E6] border border-[#f5c2c0] dark:bg-[#3a1818] dark:border-[#6e2a2a] px-4 py-3 text-sm text-[#c5221f] dark:text-[#F28B82]"
-        >
-          {error}
+    <main className="mx-auto max-w-6xl space-y-6 p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">
+            <HeroBlurText text="Manage events" delay={45} />
+          </h1>
+          <p className="mt-1 text-sm text-[#6d706f]">
+            <CountUpStat to={events.length} className="font-semibold text-[#101114]" /> total events
+          </p>
         </div>
-      )}
-
-      <div className="rounded-2xl bg-surface border border-line overflow-hidden">
+        <button
+          className="rounded bg-blue-600 px-4 py-2 text-white"
+          onClick={() => router.push('/admin/events/new')}
+        >
+          New event
+        </button>
+      </div>
+      {message ? <p className="rounded bg-red-50 p-3 text-red-700">{message}</p> : null}
+      {!events.length ? (
+        <p>No events found.</p>
+      ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-muted text-xs text-muted uppercase">
+          <table className="w-full border-collapse text-left">
+            <thead>
               <tr>
-                <th className="px-5 py-3 text-left font-semibold">Event</th>
-                <th className="px-5 py-3 text-left font-semibold">Status</th>
-                <th className="px-5 py-3 text-left font-semibold">Registrations</th>
-                <th className="px-5 py-3 text-right font-semibold">Actions</th>
+                <th className="border p-2">Title</th>
+                <th className="border p-2">Type</th>
+                <th className="border p-2">Status</th>
+                <th className="border p-2">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="px-5 py-8 text-center text-muted">
-                    Loading events…
+            <tbody>
+              {events.map((event) => (
+                <tr key={event.id}>
+                  <td className="border p-2">{event.title}</td>
+                  <td className="border p-2">{event.eventType}</td>
+                  <td className="border p-2">{event.status}</td>
+                  <td className="space-x-2 border p-2">
+                    <button onClick={() => router.push(`/admin/events/${event.id}`)}>View</button>
+                    <button onClick={() => router.push(`/admin/events/${event.id}/edit`)}>
+                      Edit
+                    </button>
+                    {registrationTransition(event.status) && (
+                      <button
+                        onClick={() =>
+                          void changeStatus(event, registrationTransition(event.status)!)
+                        }
+                      >
+                        {event.status === 'REGISTRATION_OPEN'
+                          ? 'Close registration'
+                          : 'Open registration'}
+                      </button>
+                    )}
+                    {lifecycleActions(event.status).map((action) => (
+                      <button
+                        key={action.status}
+                        onClick={() => void changeStatus(event, action.status)}
+                      >
+                        {action.label}
+                      </button>
+                    ))}
+                    <button className="text-red-700" onClick={() => void archive(event.id)}>
+                      Archive
+                    </button>
                   </td>
                 </tr>
-              ) : events.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-5 py-10 text-center text-muted">
-                    No events yet. Click &ldquo;Create Event&rdquo; to publish your first session.
-                  </td>
-                </tr>
-              ) : (
-                events.map((ev) => (
-                  <tr key={ev.id}>
-                    <td className="px-5 py-3">
-                      <p className="font-semibold text-ink">{ev.title}</p>
-                      <p className="text-xs text-muted">
-                        {ev.eventType} · {ev.mode}
-                        {ev.startDate
-                          ? ` · ${new Date(ev.startDate).toLocaleDateString('en-IN')}`
-                          : ''}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-muted text-ink border border-line">
-                        {ev.status.replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-muted">
-                      {ev._count?.registrations ?? 0}
-                      {ev.capacity ? ` / ${ev.capacity}` : ''}
-                    </td>
-                    <td className="px-5 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex justify-end">
-                        <GlassDropdownMenu>
-                          <GlassButtonGroup
-                            aria-label={`Actions for ${ev.title}`}
-                            size="sm"
-                            material="tinted"
-                            className="bg-surface-muted text-ink border border-line"
-                          >
-                            <GlassButtonGroupItem
-                              onClick={() => router.push(`/admin/events/${ev.id}/edit`)}
-                            >
-                              <Pencil /> Edit
-                            </GlassButtonGroupItem>
-                            <GlassDropdownMenuTrigger asChild>
-                              <GlassButtonGroupItem aria-label={`More actions for ${ev.title}`}>
-                                <Ellipsis />
-                              </GlassButtonGroupItem>
-                            </GlassDropdownMenuTrigger>
-                          </GlassButtonGroup>
-                          <GlassDropdownMenuContent
-                            align="end"
-                            className="bg-surface/95 dark:bg-surface-elevated/95 border border-line text-ink dark:text-white shadow-lg"
-                          >
-                            {ev.status === 'DRAFT' && (
-                              <GlassDropdownMenuItem
-                                onSelect={() => void changeStatus(ev.id, 'PUBLISHED')}
-                              >
-                                Publish Event
-                              </GlassDropdownMenuItem>
-                            )}
-                            {ev.status === 'PUBLISHED' && (
-                              <GlassDropdownMenuItem
-                                onSelect={() => void changeStatus(ev.id, 'REGISTRATION_OPEN')}
-                              >
-                                Open Registration
-                              </GlassDropdownMenuItem>
-                            )}
-                            {ev.status === 'REGISTRATION_OPEN' && (
-                              <GlassDropdownMenuItem
-                                onSelect={() => void changeStatus(ev.id, 'REGISTRATION_CLOSED')}
-                              >
-                                Close Registration
-                              </GlassDropdownMenuItem>
-                            )}
-                            {ev.status !== 'COMPLETED' && ev.status !== 'CANCELLED' && (
-                              <GlassDropdownMenuItem
-                                onSelect={() => void changeStatus(ev.id, 'COMPLETED')}
-                              >
-                                Mark Completed
-                              </GlassDropdownMenuItem>
-                            )}
-                            {ev.status !== 'CANCELLED' && ev.status !== 'COMPLETED' && (
-                              <GlassDropdownMenuItem
-                                onSelect={() => void changeStatus(ev.id, 'CANCELLED')}
-                              >
-                                Cancel Event
-                              </GlassDropdownMenuItem>
-                            )}
-                            <GlassDropdownMenuSeparator />
-                            <GlassDropdownMenuItem destructive onSelect={() => void archive(ev)}>
-                              <Trash2 /> Archive Event
-                            </GlassDropdownMenuItem>
-                          </GlassDropdownMenuContent>
-                        </GlassDropdownMenu>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
-      </div>
-
-      <GlassDialog alert controller={confirmArchive.controller}>
-        <GlassDialogContent>
-          <GlassDialogTitle>Archive this event?</GlassDialogTitle>
-          <GlassDialogDescription>
-            {targetEvent
-              ? `“${targetEvent.title}” will be removed from public event listings.`
-              : 'This event will be removed from public listings.'}
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>Cancel</GlassDialogClose>
-            <GlassDialogClose variant="solid" value="confirm">
-              Archive Event
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-    </AdminShell>
+      )}
+    </main>
   );
 }

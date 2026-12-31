@@ -1,48 +1,50 @@
-import type { Metadata } from 'next';
-import { SiteHeader } from '@/components/public/SiteHeader';
-import { SiteFooter } from '@/components/public/SiteFooter';
-
-export const metadata: Metadata = {
-  title: 'Terms of Service — GDG on Campus Aditya University',
-  description: 'Draft terms of service for the GDG on Campus Aditya University community platform.'
+export const metadata = {
+  title: 'Terms — GDG on Campus Aditya University',
+  description: 'Terms for using the GDG on Campus Aditya University platform.'
 };
 
 export default function TermsPage() {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <SiteHeader />
-      <main className="max-w-3xl mx-auto px-6 py-16 space-y-6">
-        <div className="rounded-2xl border border-line bg-[#FEF7E0]/60 dark:bg-[#352a14]/60 px-4 py-3 text-xs text-[#9a5700] dark:text-[#FDD663]">
-          Draft document pending final legal and university review before public launch.
-        </div>
-        <h1 className="text-3xl font-bold tracking-tight">Terms of Service</h1>
-        <p className="text-sm text-muted leading-relaxed">
-          This platform is operated for free educational community activities at Aditya University.
-          No event fees, paid plans, or subscriptions are charged.
+    <main className="legal-page">
+      <p className="eyebrow">
+        <span className="signal-dot" /> Legal information
+      </p>
+      <h1>
+        Terms of
+        <br />
+        <em>service.</em>
+      </h1>
+      <p className="legal-lede">
+        These terms describe the expected use of the GDG on Campus Aditya University platform and
+        its event workflows.
+      </p>
+      <div className="legal-notice">
+        This document is a product-level draft and should receive final university and legal review
+        before public launch.
+      </div>
+      <section>
+        <h2>Use the platform responsibly</h2>
+        <p>
+          Provide accurate information when registering, keep account credentials private, and use
+          the platform only for legitimate chapter, event, team, and organizer activities.
         </p>
-        <section className="space-y-2 text-sm text-muted leading-relaxed">
-          <h2 className="text-base font-semibold text-ink">Acceptable Use</h2>
-          <p>
-            Participants agree to provide accurate registration details, follow chapter community
-            guidelines at events, and avoid abusive automated submissions or unauthorized access
-            attempts.
-          </p>
-        </section>
-        <section className="space-y-2 text-sm text-muted leading-relaxed">
-          <h2 className="text-base font-semibold text-ink">Contact</h2>
-          <p>
-            Questions about these terms may be sent to{' '}
-            <a
-              href="mailto:gdgaus.support@gmail.com"
-              className="text-[#1967d2] dark:text-[#8AB4F8] underline"
-            >
-              gdgaus.support@gmail.com
-            </a>
-            .
-          </p>
-        </section>
-      </main>
-      <SiteFooter />
-    </div>
+      </section>
+      <section>
+        <h2>Events and registration</h2>
+        <p>
+          Registration status, capacity, payment state, ticket state, and check-in state are
+          determined by the event system. A registration or ticket should not be treated as
+          confirmed until the platform reports the corresponding status.
+        </p>
+      </section>
+      <section>
+        <h2>Access and changes</h2>
+        <p>
+          Organizer access is limited by the permissions associated with an account. The chapter may
+          update event information, suspend access, or revise these terms as the platform and
+          university requirements change.
+        </p>
+      </section>
+    </main>
   );
 }

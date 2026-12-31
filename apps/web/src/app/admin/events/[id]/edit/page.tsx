@@ -1,51 +1,60 @@
 'use client';
 
-import React, { use, useEffect, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
-import { AdminShell } from '@/components/admin/AdminShell';
-import { EventEditorForm, type EventEditorInitial } from '@/components/admin/EventEditorForm';
-import { apiRequest } from '@/lib/admin-api';
+import AdminEventForm from '@/components/events/AdminEventForm';
+import { fetchManagementEvent, getSessionToken, type ApiEvent } from '@/lib/api';
 
 export default function AdminEditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const [event, setEvent] = useState<EventEditorInitial | null>(null);
+  const router = useRouter();
+  const [event, setEvent] = useState<ApiEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void apiRequest<EventEditorInitial>(`/events/${id}`)
+    void fetchManagementEvent(id, getSessionToken())
       .then(setEvent)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load event'));
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? err.message : 'Unable to load event')
+      );
   }, [id]);
 
   return (
-    <AdminShell
-      title={event?.title ? `Edit: ${event.title}` : 'Edit Event'}
-      subtitle="Update details, replace poster/banner, or manage gallery images"
-      actions={
-        <GlassButton
-          asChild
-          size="md"
-          material="tinted"
-          icon={<ArrowLeft />}
-          iconPosition="start"
-          className="bg-surface text-ink dark:bg-surface-elevated border border-line"
+    <main className="mx-auto max-w-4xl space-y-6 p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">
+            {event?.title ? `Edit: ${event.title}` : 'Edit event'}
+          </h1>
+          <p className="mt-1 text-sm text-[#6d706f]">
+            Update details, schedule, venue, and cover imagery.
+          </p>
+        </div>
+        <Link
+          href="/admin/events"
+          className="inline-flex items-center gap-2 rounded border border-[#d7d8d2] bg-white px-4 py-2 text-sm font-semibold text-[#101114] hover:border-[#101114]"
         >
-          <Link href="/admin/events">Events</Link>
-        </GlassButton>
-      }
-    >
-      {error && (
+          <ArrowLeft size={15} /> Back to events
+        </Link>
+      </div>
+
+      {error ? (
         <div
           role="alert"
-          className="rounded-xl bg-[#FCE8E6] border border-[#f5c2c0] dark:bg-[#3a1818] dark:border-[#6e2a2a] px-4 py-3 text-sm text-[#c5221f] dark:text-[#F28B82]"
+          className="rounded border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
           {error}
         </div>
-      )}
-      {!event && !error && <div className="text-sm text-muted">Loading event…</div>}
-      {event && <EventEditorForm initial={event} />}
-    </AdminShell>
+      ) : null}
+      {!event && !error ? <p className="text-sm text-[#6d706f]">Loading event…</p> : null}
+      {event ? (
+        <AdminEventForm
+          event={event as unknown as Record<string, unknown>}
+          onSaved={(savedId) => router.push(`/admin/events/${savedId}`)}
+        />
+      ) : null}
+    </main>
   );
 }

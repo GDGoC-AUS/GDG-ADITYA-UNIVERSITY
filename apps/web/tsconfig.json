@@ -2,6 +2,7 @@
   "extends": "@gdg/config/tsconfig.nextjs.json",
   "compilerOptions": {
     "baseUrl": ".",
+    "noUncheckedIndexedAccess": false,
     "paths": {
       "@/*": ["./src/*"]
     },

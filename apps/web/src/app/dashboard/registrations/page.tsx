@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import TearTicket from '@/components/react-bits/TearTicket';
 import {
   cancelRegistration,
   createTeam,
@@ -308,7 +309,7 @@ export default function DashboardRegistrations() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-8 p-6 md:p-8">
+    <main className="dashboard-shell mx-auto max-w-5xl space-y-8 p-6 md:p-8">
       <div>
         <h1 className="text-3xl font-bold text-white">Participant Dashboard</h1>
         <p className="mt-1 text-sm text-gray-400">
@@ -705,41 +706,45 @@ export default function DashboardRegistrations() {
               </button>
             </div>
 
-            <div className="flex flex-col items-center justify-center rounded-xl border border-gray-800 bg-gray-900/60 p-4 space-y-3">
-              <div className="flex h-44 w-44 flex-col items-center justify-center rounded-lg bg-white p-2 shadow-inner">
-                <svg
-                  className="h-full w-full"
-                  viewBox="0 0 100 100"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <rect x="5" y="5" width="25" height="25" fill="black" />
-                  <rect x="8" y="8" width="19" height="19" fill="white" />
-                  <rect x="12" y="12" width="11" height="11" fill="black" />
-
-                  <rect x="70" y="5" width="25" height="25" fill="black" />
-                  <rect x="73" y="8" width="19" height="19" fill="white" />
-                  <rect x="77" y="12" width="11" height="11" fill="black" />
-
-                  <rect x="5" y="70" width="25" height="25" fill="black" />
-                  <rect x="8" y="73" width="19" height="19" fill="white" />
-                  <rect x="12" y="77" width="11" height="11" fill="black" />
-
-                  <rect x="35" y="10" width="5" height="15" fill="black" />
-                  <rect x="45" y="5" width="10" height="8" fill="black" />
-                  <rect x="60" y="15" width="5" height="15" fill="black" />
-                  <rect x="35" y="35" width="30" height="30" fill="black" />
-                  <rect x="40" y="40" width="20" height="20" fill="white" />
-                  <rect x="45" y="45" width="10" height="10" fill="black" />
-                  <rect x="10" y="40" width="15" height="5" fill="black" />
-                  <rect x="15" y="55" width="10" height="8" fill="black" />
-                  <rect x="75" y="40" width="15" height="5" fill="black" />
-                  <rect x="80" y="50" width="10" height="10" fill="black" />
-                  <rect x="35" y="75" width="15" height="15" fill="black" />
-                  <rect x="55" y="70" width="10" height="8" fill="black" />
-                  <rect x="70" y="75" width="20" height="10" fill="black" />
-                </svg>
-              </div>
+            <div className="flex flex-col items-center justify-center rounded-xl border border-gray-800 bg-gray-900/60 p-4 space-y-3 overflow-hidden">
+              <TearTicket
+                width={310}
+                height={180}
+                stubSize={92}
+                radius={12}
+                background="#101114"
+                color="#f7f7f2"
+                tilt={true}
+                stub={
+                  <div className="flex h-full flex-col items-center justify-center border-l border-dashed border-gray-700 p-2 text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                      Ticket
+                    </span>
+                    <span className="mt-1 break-all font-mono text-[11px] font-bold text-blue-400">
+                      {selectedTicket.ticketNumber || 'ACTIVE'}
+                    </span>
+                  </div>
+                }
+              >
+                <div className="flex h-full flex-col justify-between p-4">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-red-400">
+                      GDGoC Aditya University
+                    </span>
+                    <p className="mt-1 text-sm font-bold text-white line-clamp-2">
+                      {selectedTicket.registration?.event?.title || 'GDG Event'}
+                    </p>
+                  </div>
+                  <div className="text-[11px] text-gray-400">
+                    <p className="font-mono text-white">
+                      {selectedTicket.registration?.registrationNumber || '—'}
+                    </p>
+                    <p className="text-emerald-400 font-semibold uppercase tracking-wide">
+                      {selectedTicket.status}
+                    </p>
+                  </div>
+                </div>
+              </TearTicket>
               <p className="font-mono text-xs text-gray-400 text-center break-all">
                 Ticket: {selectedTicket.ticketNumber ? `${selectedTicket.ticketNumber}` : 'ACTIVE'}
               </p>

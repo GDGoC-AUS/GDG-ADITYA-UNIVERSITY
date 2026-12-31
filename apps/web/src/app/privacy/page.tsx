@@ -1,48 +1,50 @@
-import type { Metadata } from 'next';
-import { SiteHeader } from '@/components/public/SiteHeader';
-import { SiteFooter } from '@/components/public/SiteFooter';
-
-export const metadata: Metadata = {
-  title: 'Privacy Policy — GDG on Campus Aditya University',
-  description: 'Draft privacy policy describing data collection, cookies, and deletion requests.'
+export const metadata = {
+  title: 'Privacy — GDG on Campus Aditya University',
+  description: 'Privacy information for the GDG on Campus Aditya University platform.'
 };
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <SiteHeader />
-      <main className="max-w-3xl mx-auto px-6 py-16 space-y-6">
-        <div className="rounded-2xl border border-line bg-[#FEF7E0]/60 dark:bg-[#352a14]/60 px-4 py-3 text-xs text-[#9a5700] dark:text-[#FDD663]">
-          Draft document pending final legal and university review before public launch.
-        </div>
-        <h1 className="text-3xl font-bold tracking-tight">Privacy Policy</h1>
-        <p className="text-sm text-muted leading-relaxed">
-          GDG on Campus — Aditya University collects only the information needed to operate free
-          campus developer events, contact inquiries, and organizer administration.
+    <main className="legal-page">
+      <p className="eyebrow">
+        <span className="signal-dot" /> Legal information
+      </p>
+      <h1>
+        Privacy
+        <br />
+        <em>policy.</em>
+      </h1>
+      <p className="legal-lede">
+        This page explains the information the chapter platform may handle when you sign in,
+        register for an event, join a team, or use an organizer workflow.
+      </p>
+      <div className="legal-notice">
+        This document is a product-level draft and should receive final university and legal review
+        before public launch.
+      </div>
+      <section>
+        <h2>Information used by the platform</h2>
+        <p>
+          Account and event workflows may use information you submit directly, such as your name,
+          email address, registration answers, team membership, payment state, ticket state, and
+          check-in state. Organizer workflows also record the operation needed to manage events.
         </p>
-        <section className="space-y-2 text-sm text-muted leading-relaxed">
-          <h2 className="text-base font-semibold text-ink">Data We Collect</h2>
-          <p>
-            Event registrations store your full name, email address, department, academic year, and
-            attendance status. Contact submissions store your name, email, subject, and message.
-            Organizer accounts use HttpOnly session cookies for authentication only.
-          </p>
-        </section>
-        <section className="space-y-2 text-sm text-muted leading-relaxed">
-          <h2 className="text-base font-semibold text-ink">Data Access &amp; Deletion</h2>
-          <p>
-            To request access to or deletion of your registration or contact data, email{' '}
-            <a
-              href="mailto:gdgaus.support@gmail.com"
-              className="text-[#1967d2] dark:text-[#8AB4F8] underline"
-            >
-              gdgaus.support@gmail.com
-            </a>
-            .
-          </p>
-        </section>
-      </main>
-      <SiteFooter />
-    </div>
+      </section>
+      <section>
+        <h2>How it is used</h2>
+        <p>
+          The information is used to authenticate users, operate event registration, coordinate
+          teams, issue or verify tickets, communicate operational updates, and provide the organizer
+          tools required to run a chapter event.
+        </p>
+      </section>
+      <section>
+        <h2>Questions and requests</h2>
+        <p>
+          For a data access or deletion request, use the chapter’s approved contact channel. A
+          public contact form will be added only when its backend endpoint is available.
+        </p>
+      </section>
+    </main>
   );
 }
