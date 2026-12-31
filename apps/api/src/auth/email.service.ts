@@ -1350,7 +1350,8 @@ export class EmailService {
     reason?: string,
     meta?: WebhookEventMeta
   ): Promise<{ processed: boolean; duplicate: boolean }> {
-    if (!this.db?.isConfigured) return { processed: false, duplicate: false };
+    const db = this.db;
+    if (!db?.isConfigured) return { processed: false, duplicate: false };
 
     const supportedEvents = new Set([
       'email.sent',
@@ -1361,10 +1362,13 @@ export class EmailService {
       'email.failed'
     ]);
 
-    if (meta?.svixId) {
-      try {
-        const safePayload = this.db.json(meta.rawPayload || { type: eventType });
-        const inserted = await this.db.sql<Array<{ id: string }>>`
+    try {
+      return await db.withTransaction(async (tx: PostgresTransaction) => {
+        const sql = tx;
+
+        if (meta?.svixId) {
+          const safePayload = db.json(meta.rawPayload || { type: eventType });
+          const inserted = await sql<Array<{ id: string }>>`
           INSERT INTO email_webhook_events (
             id, provider, svix_id, event_type, provider_message_id, payload, received_at
           )
@@ -1380,30 +1384,28 @@ export class EmailService {
           ON CONFLICT (provider, svix_id) DO NOTHING
           RETURNING id
         `;
-        if (inserted.length === 0) {
-          return { processed: false, duplicate: true };
+          if (inserted.length === 0) {
+            return { processed: false, duplicate: true };
+          }
         }
-      } catch (err) {
-        this.logger.warn(
-          `Could not record webhook event dedup row (${eventType}): ${formatSafeDatabaseError(err)}`
-        );
-        throw err;
-      }
-    }
 
-    if (!messageId || !supportedEvents.has(eventType)) {
-      if (meta?.svixId) {
-        await this.markWebhookProcessed(meta.svixId);
-      }
-      return { processed: false, duplicate: false };
-    }
+        if (!messageId || !supportedEvents.has(eventType)) {
+          if (meta?.svixId) {
+            await sql`
+          UPDATE email_webhook_events
+          SET processed_at = NOW()
+          WHERE provider = 'resend' AND svix_id = ${meta.svixId}
+        `;
+          }
+          return { processed: false, duplicate: false };
+        }
 
-    const safeReason = sanitizeWebhookReason(reason, `Webhook: ${eventType}`);
-    const terminalList = Array.from(TERMINAL_DELIVERY_STATUSES);
+        const safeReason = sanitizeWebhookReason(reason, `Webhook: ${eventType}`);
+        const terminalList = Array.from(TERMINAL_DELIVERY_STATUSES);
 
-    try {
-      if (eventType === 'email.sent') {
-        await this.db.sql`
+        try {
+          if (eventType === 'email.sent') {
+            await sql`
           UPDATE email_delivery_logs
           SET
             delivery_status = CASE
@@ -1415,8 +1417,8 @@ export class EmailService {
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
         `;
-      } else if (eventType === 'email.delivered') {
-        await this.db.sql`
+          } else if (eventType === 'email.delivered') {
+            await sql`
           UPDATE email_delivery_logs
           SET
             status = CASE
@@ -1438,8 +1440,8 @@ export class EmailService {
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
         `;
-      } else if (eventType === 'email.delivery_delayed') {
-        await this.db.sql`
+          } else if (eventType === 'email.delivery_delayed') {
+            await sql`
           UPDATE email_delivery_logs
           SET
             status = CASE
@@ -1463,8 +1465,8 @@ export class EmailService {
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
         `;
-      } else if (eventType === 'email.bounced') {
-        await this.db.sql`
+          } else if (eventType === 'email.bounced') {
+            await sql`
           UPDATE email_delivery_logs
           SET
             status = ${EmailStatus.BOUNCED},
@@ -1479,8 +1481,8 @@ export class EmailService {
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
         `;
-      } else if (eventType === 'email.complained') {
-        await this.db.sql`
+          } else if (eventType === 'email.complained') {
+            await sql`
           UPDATE email_delivery_logs
           SET
             status = ${EmailStatus.COMPLAINED},
@@ -1495,8 +1497,8 @@ export class EmailService {
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
         `;
-      } else if (eventType === 'email.failed') {
-        await this.db.sql`
+          } else if (eventType === 'email.failed') {
+            await sql`
           UPDATE email_delivery_logs
           SET
             status = CASE
@@ -1516,34 +1518,29 @@ export class EmailService {
           WHERE provider_message_id = ${messageId}
              OR payload->>'providerMessageId' = ${messageId}
         `;
-      }
+          }
 
-      if (meta?.svixId) {
-        await this.markWebhookProcessed(meta.svixId);
-      }
-      return { processed: true, duplicate: false };
+          if (meta?.svixId) {
+            await sql`
+          UPDATE email_webhook_events
+          SET processed_at = NOW()
+          WHERE provider = 'resend' AND svix_id = ${meta.svixId}
+        `;
+          }
+          return { processed: true, duplicate: false };
+        } catch (err) {
+          this.logger.warn(
+            `Could not apply Resend webhook (${eventType}): ${formatSafeDatabaseError(err)}`
+          );
+          throw err;
+        }
+      });
     } catch (err) {
       this.logger.warn(
-        `Could not apply Resend webhook (${eventType}): ${formatSafeDatabaseError(err)}`
+        `Could not process Resend webhook (${eventType}): ${formatSafeDatabaseError(err)}`
       );
-      if (meta?.svixId) {
-        // Remove an unprocessed marker before returning a 5xx. This keeps a
-        // transient update failure retryable without weakening Svix deduplication.
-        await this.db.sql`
-          DELETE FROM email_webhook_events
-          WHERE provider = 'resend' AND svix_id = ${meta.svixId} AND processed_at IS NULL
-        `.catch(() => undefined);
-      }
       throw err;
     }
-  }
-
-  private async markWebhookProcessed(svixId: string): Promise<void> {
-    await this.db!.sql`
-      UPDATE email_webhook_events
-      SET processed_at = NOW()
-      WHERE provider = 'resend' AND svix_id = ${svixId}
-    `;
   }
 
   // ===========================================================================

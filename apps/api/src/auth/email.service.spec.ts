@@ -31,10 +31,21 @@ describe('EmailService', () => {
 
   function makeDb() {
     const sql = jest.fn().mockResolvedValue([]);
+    const transactions = { committed: 0, rolledBack: 0 };
     return {
       isConfigured: true,
       sql,
-      withTransaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(sql)),
+      transactions,
+      withTransaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
+        try {
+          const result = await fn(sql);
+          transactions.committed += 1;
+          return result;
+        } catch (error) {
+          transactions.rolledBack += 1;
+          throw error;
+        }
+      }),
       json: jest.fn((v: unknown) => v)
     };
   }
@@ -353,12 +364,11 @@ describe('EmailService', () => {
     expect(db.sql.mock.calls[8][0].join(' ')).toContain("delivery_status = 'complained'");
   });
 
-  it('removes an unprocessed dedup marker and throws when webhook processing fails', async () => {
+  it('rolls back the dedup marker when delivery-status processing fails', async () => {
     const db = makeDb();
     db.sql
       .mockResolvedValueOnce([{ id: 'wh-failed' }])
-      .mockRejectedValueOnce(new Error('temporary database outage'))
-      .mockResolvedValueOnce([]);
+      .mockRejectedValueOnce(new Error('temporary database outage'));
     const service = new EmailService(makeConfig(), db as never);
 
     await expect(
@@ -366,6 +376,122 @@ describe('EmailService', () => {
         svixId: 'svix_failed'
       })
     ).rejects.toThrow('temporary database outage');
-    expect(db.sql.mock.calls[2][0].join(' ')).toContain('DELETE FROM email_webhook_events');
+    expect(db.transactions).toEqual({ committed: 0, rolledBack: 1 });
+    expect(db.withTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back the entire transaction when processed_at update fails', async () => {
+    const db = makeDb();
+    db.sql
+      .mockResolvedValueOnce([{ id: 'wh-marker-failed' }])
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('processed marker outage'));
+    const service = new EmailService(makeConfig(), db as never);
+
+    await expect(
+      service.recordWebhookEvent('email.delivered', 're_marker_failed', undefined, {
+        svixId: 'svix_marker_failed'
+      })
+    ).rejects.toThrow('processed marker outage');
+    expect(db.transactions).toEqual({ committed: 0, rolledBack: 1 });
+  });
+
+  it('successfully retries after a failed transaction', async () => {
+    const db = makeDb();
+    db.sql
+      .mockResolvedValueOnce([{ id: 'wh-retry' }])
+      .mockRejectedValueOnce(new Error('temporary outage'))
+      .mockResolvedValueOnce([{ id: 'wh-retry-2' }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const service = new EmailService(makeConfig(), db as never);
+
+    await expect(
+      service.recordWebhookEvent('email.delivered', 're_retry', undefined, { svixId: 'svix_retry' })
+    ).rejects.toThrow('temporary outage');
+    await expect(
+      service.recordWebhookEvent('email.delivered', 're_retry', undefined, { svixId: 'svix_retry' })
+    ).resolves.toEqual({ processed: true, duplicate: false });
+    expect(db.transactions).toEqual({ committed: 1, rolledBack: 1 });
+  });
+
+  it('commits delivery update and processed marker together', async () => {
+    const db = makeDb();
+    db.sql
+      .mockResolvedValueOnce([{ id: 'wh-commit' }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const service = new EmailService(makeConfig(), db as never);
+
+    await expect(
+      service.recordWebhookEvent('email.delivered', 're_commit', undefined, {
+        svixId: 'svix_commit'
+      })
+    ).resolves.toEqual({ processed: true, duplicate: false });
+    expect(db.transactions).toEqual({ committed: 1, rolledBack: 0 });
+    expect(db.sql).toHaveBeenCalledTimes(3);
+  });
+
+  it('acknowledges already processed events as duplicates without reapplying them', async () => {
+    const db = makeDb();
+    db.sql.mockResolvedValueOnce([]);
+    const service = new EmailService(makeConfig(), db as never);
+
+    await expect(
+      service.recordWebhookEvent('email.delivered', 're_duplicate', undefined, {
+        svixId: 'svix_processed'
+      })
+    ).resolves.toEqual({ processed: false, duplicate: true });
+    expect(db.sql).toHaveBeenCalledTimes(1);
+    expect(db.transactions).toEqual({ committed: 1, rolledBack: 0 });
+  });
+
+  it('serializes concurrent deliveries so one transaction processes and one deduplicates', async () => {
+    const db = makeDb();
+    let firstInsertStarted!: () => void;
+    const firstInsert = new Promise<void>((resolve) => {
+      firstInsertStarted = resolve;
+    });
+    let insertCount = 0;
+    let transactionTail = Promise.resolve();
+    const tx = jest.fn(
+      async <T>(strings: TemplateStringsArray, ..._values: unknown[]): Promise<T[]> => {
+        if (strings.join(' ').includes('INSERT INTO email_webhook_events')) {
+          insertCount += 1;
+          if (insertCount === 1) {
+            firstInsertStarted();
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            return [{ id: 'wh-concurrent' }] as T[];
+          }
+          return [] as T[];
+        }
+        return [] as T[];
+      }
+    );
+    db.withTransaction = jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const previous = transactionTail;
+      let release!: () => void;
+      transactionTail = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await previous;
+      try {
+        return await fn(tx);
+      } finally {
+        release();
+      }
+    });
+    const service = new EmailService(makeConfig(), db as never);
+
+    const first = service.recordWebhookEvent('email.delivered', 're_concurrent', undefined, {
+      svixId: 'svix_concurrent'
+    });
+    await firstInsert;
+    const second = service.recordWebhookEvent('email.delivered', 're_concurrent', undefined, {
+      svixId: 'svix_concurrent'
+    });
+    await expect(second).resolves.toEqual({ processed: false, duplicate: true });
+    await expect(first).resolves.toEqual({ processed: true, duplicate: false });
+    expect(insertCount).toBe(2);
   });
 });
