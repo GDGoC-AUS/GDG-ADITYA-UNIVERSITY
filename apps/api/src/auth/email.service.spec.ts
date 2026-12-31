@@ -44,6 +44,10 @@ describe('EmailService', () => {
     expect(classifyResendError(500)).toBe('TRANSIENT');
     expect(classifyResendError(503)).toBe('TRANSIENT');
     expect(classifyResendError(408)).toBe('TRANSIENT');
+    expect(classifyResendError(409, undefined, 'concurrent_idempotent_requests')).toBe('TRANSIENT');
+    expect(classifyResendError(409, undefined, 'idempotency key payload mismatch')).toBe(
+      'PERMANENT'
+    );
     expect(classifyResendError(undefined, new Error('ECONNRESET'))).toBe('TRANSIENT');
     expect(classifyResendError(400)).toBe('PERMANENT');
     expect(classifyResendError(401)).toBe('PERMANENT');
@@ -227,6 +231,23 @@ describe('EmailService', () => {
     expect(db.sql.mock.calls[1].slice(1)[6]).toBe(true);
   });
 
+  it('does not make provider-accepted delivery_delayed emails eligible for resubmission', async () => {
+    const db = makeDb();
+    const service = new EmailService(makeConfig(), db as never);
+    global.fetch = jest.fn() as unknown as typeof fetch;
+
+    await service.recordWebhookEvent('email.delivery_delayed', 're_accepted', 'provider delay');
+    const delayedUpdate = db.sql.mock.calls[0][0].join(' ');
+    expect(delayedUpdate).toContain('provider_message_id IS NOT NULL');
+    expect(delayedUpdate).toContain('next_attempt_at');
+
+    db.sql.mockResolvedValueOnce([]);
+    await service.processOutboxBatch(10, 'worker-test');
+    const claimQuery = db.sql.mock.calls[1][0].join(' ');
+    expect(claimQuery).toContain('provider_message_id IS NULL');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('handles missing Resend configuration in production by deferring queued jobs safely', async () => {
     const db = makeDb();
     db.sql
@@ -330,5 +351,21 @@ describe('EmailService', () => {
     });
     expect(complained).toEqual({ processed: true, duplicate: false });
     expect(db.sql.mock.calls[8][0].join(' ')).toContain("delivery_status = 'complained'");
+  });
+
+  it('removes an unprocessed dedup marker and throws when webhook processing fails', async () => {
+    const db = makeDb();
+    db.sql
+      .mockResolvedValueOnce([{ id: 'wh-failed' }])
+      .mockRejectedValueOnce(new Error('temporary database outage'))
+      .mockResolvedValueOnce([]);
+    const service = new EmailService(makeConfig(), db as never);
+
+    await expect(
+      service.recordWebhookEvent('email.delivered', 're_failed', undefined, {
+        svixId: 'svix_failed'
+      })
+    ).rejects.toThrow('temporary database outage');
+    expect(db.sql.mock.calls[2][0].join(' ')).toContain('DELETE FROM email_webhook_events');
   });
 });

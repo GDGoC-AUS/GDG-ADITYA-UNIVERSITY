@@ -78,10 +78,19 @@ export function computeRetryBackoffMinutes(attempts: number): number {
   return BACKOFF_MINUTES[idx];
 }
 
-export function classifyResendError(statusCode?: number, err?: unknown): EmailErrorKind {
+export function classifyResendError(
+  statusCode?: number,
+  err?: unknown,
+  providerDetail?: string
+): EmailErrorKind {
   if (typeof statusCode === 'number') {
     if (statusCode === 408 || statusCode === 425 || statusCode === 429 || statusCode >= 500) {
       return 'TRANSIENT';
+    }
+    if (statusCode === 409) {
+      return providerDetail?.toLowerCase().includes('concurrent_idempotent_requests')
+        ? 'TRANSIENT'
+        : 'PERMANENT';
     }
     if (statusCode >= 400 && statusCode < 500) {
       return 'PERMANENT';
@@ -1279,6 +1288,8 @@ export class EmailService {
               AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
               AND COALESCE(delivery_status, 'pending') <> ALL(${NON_RETRYABLE_DELIVERY_STATES})
               AND COALESCE(error_kind, '') <> 'PERMANENT'
+              AND provider_message_id IS NULL
+              AND COALESCE(payload->>'providerMessageId', '') = ''
             )
             OR (
               status::text = ${EmailStatus.PROCESSING}
@@ -1376,6 +1387,7 @@ export class EmailService {
         this.logger.warn(
           `Could not record webhook event dedup row (${eventType}): ${formatSafeDatabaseError(err)}`
         );
+        throw err;
       }
     }
 
@@ -1431,17 +1443,21 @@ export class EmailService {
           UPDATE email_delivery_logs
           SET
             status = CASE
-              WHEN status::text = ANY(${terminalList}) THEN status
+              WHEN status::text = ANY(${terminalList}) OR provider_message_id IS NOT NULL THEN status
               ELSE ${EmailStatus.DELAYED}
             END,
             delivery_status = CASE
-              WHEN status::text = ANY(${terminalList}) THEN delivery_status
+              WHEN status::text = ANY(${terminalList}) OR provider_message_id IS NOT NULL THEN delivery_status
               ELSE 'delayed'
             END,
-            delayed_at = NOW(),
+            delayed_at = COALESCE(delayed_at, NOW()),
             last_error = CASE
-              WHEN status::text = ANY(${terminalList}) THEN last_error
+              WHEN status::text = ANY(${terminalList}) OR provider_message_id IS NOT NULL THEN last_error
               ELSE ${safeReason}
+            END,
+            next_attempt_at = CASE
+              WHEN provider_message_id IS NOT NULL THEN NULL
+              ELSE next_attempt_at
             END,
             updated_at = NOW()
           WHERE provider_message_id = ${messageId}
@@ -1510,20 +1526,24 @@ export class EmailService {
       this.logger.warn(
         `Could not apply Resend webhook (${eventType}): ${formatSafeDatabaseError(err)}`
       );
-      return { processed: false, duplicate: false };
+      if (meta?.svixId) {
+        // Remove an unprocessed marker before returning a 5xx. This keeps a
+        // transient update failure retryable without weakening Svix deduplication.
+        await this.db.sql`
+          DELETE FROM email_webhook_events
+          WHERE provider = 'resend' AND svix_id = ${meta.svixId} AND processed_at IS NULL
+        `.catch(() => undefined);
+      }
+      throw err;
     }
   }
 
   private async markWebhookProcessed(svixId: string): Promise<void> {
-    try {
-      await this.db!.sql`
-        UPDATE email_webhook_events
-        SET processed_at = NOW()
-        WHERE provider = 'resend' AND svix_id = ${svixId}
-      `;
-    } catch {
-      // Non-fatal
-    }
+    await this.db!.sql`
+      UPDATE email_webhook_events
+      SET processed_at = NOW()
+      WHERE provider = 'resend' AND svix_id = ${svixId}
+    `;
   }
 
   // ===========================================================================
@@ -1594,7 +1614,7 @@ export class EmailService {
         return {
           ok: false,
           error: msg,
-          errorKind: classifyResendError(response.status)
+          errorKind: classifyResendError(response.status, undefined, detail)
         };
       }
 
